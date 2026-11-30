@@ -27,7 +27,6 @@ function fill(operations: ModelsOperations) {
   fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'private-key' } })
   fireEvent.click(screen.getByRole('button', { name: en.addModel }))
   fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'vision' } })
-  fireEvent.click(screen.getByRole('button', { name: `${en.modelAdvanced} 1` }))
 }
 
 it('displays read-only capabilities and writes fetched values before credentials', async () => {

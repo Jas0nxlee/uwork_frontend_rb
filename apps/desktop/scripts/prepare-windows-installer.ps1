@@ -1,6 +1,6 @@
-<# Compile the x86 DWM helper and raster assets embedded in the NSIS installer. #>
+﻿<# Compile the x86 DWM helper and raster assets embedded in the NSIS installer. #>
 [CmdletBinding()]
-param([string]$OutputDirectory, [switch]$TestProgress, [switch]$CompileProgressOnly)
+param([string]$OutputDirectory, [string]$ProductName = 'DeepSeek Harness', [string]$ProductIcon, [switch]$TestProgress, [switch]$CompileProgressOnly)
 $ErrorActionPreference = 'Stop'
 $installerRoot = Join-Path $PSScriptRoot '../installer'
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $PSScriptRoot '../.desktop-build/targets/win-x64/installer-ui' }
@@ -14,7 +14,11 @@ $visualStudio = & $vswhere -latest -products '*' -requires Microsoft.VisualStudi
 if (-not $visualStudio) { throw 'Visual Studio C++ Build Tools are missing.' }
 $vcvars = Join-Path $visualStudio 'VC/Auxiliary/Build/vcvars32.bat'
 $compileScript = Join-Path $output 'compile-frame.cmd'
-$compileLines = @('@echo off', ('call "{0}" >nul' -f $vcvars), 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /LD /MT /O1 /W4 /WX /EHsc "{0}" /Fo"{1}" /link /OUT:"{2}" /IMPLIB:"{3}" user32.lib gdi32.lib comctl32.lib dwmapi.lib gdiplus.lib ole32.lib shell32.lib uuid.lib advapi32.lib' -f $source, (Join-Path $output 'window-frame.obj'), $library, (Join-Path $output 'window-frame.lib')))
+$brandHeader = Join-Path $output 'installer-product.h'
+if ($ProductName -match '[\r\n\x00]') { throw 'Invalid installer product name.' }
+$escapedName = $ProductName.Replace('\', '\\').Replace('"', '\"')
+[IO.File]::WriteAllText($brandHeader, ('#define INSTALLER_PRODUCT_NAME L"{0}"' -f $escapedName), [Text.UTF8Encoding]::new($true))
+$compileLines = @('@echo off', ('call "{0}" >nul' -f $vcvars), 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /LD /MT /O1 /W4 /WX /EHsc /FI"{4}" "{0}" /Fo"{1}" /link /OUT:"{2}" /IMPLIB:"{3}" user32.lib gdi32.lib comdlg32.lib comctl32.lib dwmapi.lib gdiplus.lib ole32.lib shell32.lib uuid.lib advapi32.lib' -f $source, (Join-Path $output 'window-frame.obj'), $library, (Join-Path $output 'window-frame.lib'), $brandHeader))
 [IO.File]::WriteAllLines($compileScript, $compileLines, [Text.Encoding]::Default)
 & $env:ComSpec /d /c $compileScript
 if ($LASTEXITCODE -ne 0) { throw 'Native installer helper compilation failed.' }
@@ -23,7 +27,7 @@ if ($TestProgress -or $CompileProgressOnly) {
     # UAC installer detection demands elevation from unmanifested executables named after installation.
     $cleanupExecutable = Join-Path $output 'data-cleanup-test.exe'
     $cleanupScript = Join-Path $output 'compile-data-cleanup-test.cmd'
-    [IO.File]::WriteAllLines($cleanupScript, @('@echo off', ('call "{0}" >nul' -f $vcvars), 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /MT /W4 /WX /EHsc "{0}" /Fo"{1}" /Fe"{2}" /link shell32.lib ole32.lib uuid.lib advapi32.lib' -f $cleanupSource, (Join-Path $output 'data-cleanup-test.obj'), $cleanupExecutable)), [Text.Encoding]::Default)
+    [IO.File]::WriteAllLines($cleanupScript, @('@echo off', ('call "{0}" >nul' -f $vcvars), 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /MT /W4 /WX /EHsc "{0}" /Fo"{1}" /Fe"{2}" /link "{3}" shell32.lib ole32.lib uuid.lib advapi32.lib' -f $cleanupSource, (Join-Path $output 'data-cleanup-test.obj'), $cleanupExecutable, (Join-Path $output 'window-frame.lib'))), [Text.Encoding]::Default)
     & $env:ComSpec /d /c $cleanupScript
     if ($LASTEXITCODE -ne 0) { throw 'Uninstall data test compilation failed.' }
     if ($TestProgress) {
@@ -77,7 +81,31 @@ foreach ($asset in @('brand', 'brand-2x', 'brand-dark', 'brand-dark-2x', 'uninst
             try {
                 $background = if ($asset -like '*dark*') { [Drawing.Color]::FromArgb(21, 21, 23) } else { [Drawing.Color]::White }
                 $graphics.Clear($background)
-                $graphics.DrawImage($image, 0, 0, $image.Width, $image.Height)
+                if ($ProductIcon) {
+                    $mark = [Drawing.Image]::FromFile($ProductIcon)
+                    try {
+                        $graphics.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+                        $graphics.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+                        $sidebar = $asset -eq 'uninstaller-sidebar'
+                        $scale = if ($sidebar) { 1 } else { $image.Width / 600 }
+                        $size = if ($sidebar) { 80 } else { 70 * $scale }
+                        $fontSize = if ($sidebar) { 21 } else { 43 * $scale }
+                        $font = [Drawing.Font]::new('Segoe UI', $fontSize, [Drawing.FontStyle]::Bold, [Drawing.GraphicsUnit]::Pixel)
+                        try {
+                            $labelWidth = $graphics.MeasureString($ProductName, $font).Width
+                            $gap = 16 * $scale
+                            $x = if ($sidebar) { ($image.Width - $size) / 2 } else { ($image.Width - $size - $gap - $labelWidth) / 2 }
+                            $y = if ($sidebar) { 89 } else { ($image.Height - $size) / 2 }
+                            $graphics.DrawImage($mark, [Drawing.RectangleF]::new($x, $y, $size, $size))
+                            $textX = if ($sidebar) { ($image.Width - $labelWidth) / 2 } else { $x + $size + $gap }
+                            $textY = if ($sidebar) { $y + $size + $gap } else { ($image.Height - $font.GetHeight($graphics)) / 2 }
+                            $brush = if ($asset -like '*dark*') { [Drawing.Brushes]::White } else { [Drawing.Brushes]::Black }
+                            $graphics.DrawString($ProductName, $font, $brush, [single]$textX, [single]$textY)
+                        } finally { $font.Dispose() }
+                    } finally { $mark.Dispose() }
+                } else {
+                    $graphics.DrawImage($image, 0, 0, $image.Width, $image.Height)
+                }
             } finally { $graphics.Dispose() }
             $bitmap.Save((Join-Path $output "$asset.bmp"), [Drawing.Imaging.ImageFormat]::Bmp)
         } finally { $bitmap.Dispose() }

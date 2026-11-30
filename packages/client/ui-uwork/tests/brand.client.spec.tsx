@@ -7,7 +7,7 @@ import { ThemeRuntime, type ThemeSettings } from '@deepseek-ai/dsh-client-ui-the
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { apply, inject } from '../src/client/index.ts'
-import { UWorkFrame, UWorkMark, UWorkHeroMark, UWorkName, UWorkTitle } from '../src/client/Brand.tsx'
+import { UWorkFrame, UWorkMark, UWorkName, UWorkTitle } from '../src/client/Brand.tsx'
 import { en } from '../src/client/locales.ts'
 import { uworkTokens } from '../src/client/theme.ts'
 import { UWorkNavigation } from '../src/client/Navigation.tsx'
@@ -86,9 +86,8 @@ it('renders theme-inheriting marks and locale-owned wordmarks at their host size
   const view = render(<UWorkMark {...{ size: 24 } as Parameters<typeof UWorkMark>[0]} />)
   expect(view.container.querySelector('svg')?.getAttribute('width')).toBe('24')
   expect(view.container.querySelector('svg')?.getAttribute('fill')).toBe('currentColor')
-  view.rerender(<UWorkHeroMark {...{ size: 34, className: 'home-mark' } as Parameters<typeof UWorkHeroMark>[0]} />)
+  view.rerender(<UWorkMark {...{ size: 34 } as Parameters<typeof UWorkMark>[0]} />)
   expect(view.container.querySelector('svg')?.getAttribute('width')).toBe('34')
-  expect(view.container.querySelector('svg')?.getAttribute('class')).toBe('home-mark')
   view.rerender(<UWorkName t={makeTranslate(en)} />)
   expect(view.getByRole('img', { name: 'UWork' }).hasAttribute('data-uwork-name')).toBe(true)
   view.rerender(<UWorkTitle t={makeTranslate(en)} />)

@@ -51,7 +51,7 @@ export function readInstallerLocales(directory = defaultDirectory) {
       const actual = locale[field]
       if (Object.keys(expected).sort().join(',') !== Object.keys(actual).sort().join(',')) throw new Error(`${locale.id}: ${field} keys differ from English`)
       for (const [key, text] of Object.entries(expected)) {
-        const placeholders = (/** @type {string} */ value) => (value.match(/%.?|(?<![A-Za-z0-9/])\/[A-Z][A-Z_]*(?:=[\w-]+)?/gu) ?? []).join(',')
+        const placeholders = (/** @type {string} */ value) => (value.match(/\{productName\}|%.?|(?<![A-Za-z0-9/])\/[A-Z][A-Z_]*(?:=[\w-]+)?/gu) ?? []).join(',')
         if (placeholders(text) !== placeholders(actual[key])) throw new Error(`${locale.id}: ${key} changes format placeholders or commands`)
       }
     }
@@ -62,13 +62,21 @@ export function readInstallerLocales(directory = defaultDirectory) {
 /**
  * Generate guarded NSIS LangString declarations from validated JSON resources.
  * @param {ReturnType<typeof readInstallerLocales>} locales - Resources for all languages or one isolated native-test build.
+ * @param {string} productName - Name displayed in installer messages.
+ * @param {import('../../desktop-host/src/product.ts').DesktopProduct} [distribution] - Installed user data, default Harness home and registered protocol.
  * @returns {string} UTF-8 NSIS source, with literal dollar signs, quotes and line breaks escaped.
  */
-export function renderInstallerStrings(locales) {
+export function renderInstallerStrings(locales, productName = 'DeepSeek Harness', distribution = undefined) {
   const escape = (/** @type {string} */ text) => text.replace(/\$|"|\r|\n/gu, character => ({ '$': '$$', '"': '$\\"', '\r': '$\\r', '\n': '$\\n' })[character])
-  return '; Generated from installer/locales/*.json.\n' + locales.map(locale =>
+  const identity = distribution === undefined ? '' : [
+    `!define DSH_PRODUCT_USER_DATA "${escape(distribution.userData)}"`,
+    `!define DSH_PRODUCT_HOME "${escape(distribution.defaultHome)}"`,
+    `!define /ifndef DSH_PROTOCOL_KEY "Software\\Classes\\${escape(distribution.protocol)}"`,
+    '',
+  ].join('\n')
+  return '; Generated from installer/locales/*.json.\n' + identity + locales.map(locale =>
     `!ifdef LANG_${locale.nsisLanguage}\n` + Object.entries(locale.strings).map(([key, text]) =>
-      `LangString ${key} \${LANG_${locale.nsisLanguage}} "${escape(text)}"\n`).join('') + '!endif\n').join('')
+      `LangString ${key} \${LANG_${locale.nsisLanguage}} "${escape(text.replaceAll('{productName}', productName))}"\n`).join('') + '!endif\n').join('')
 }
 
 if (import.meta.main) {

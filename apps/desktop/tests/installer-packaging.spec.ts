@@ -45,17 +45,20 @@ describe('installer preparation preserves application dependencies', () => {
       const { createElectronBuilderConfig } = await import('../electron-builder.config.mjs')
       const config = createElectronBuilderConfig(env, platform, 'x64')
       const metadataPackager = new Packager({ projectDir: tmpdir() })
-      const metadata: unknown = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+      const metadata = { ...JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')), ...config.extraMetadata }
       Object.defineProperties(metadataPackager, {
         config: { value: config },
         metadata: { value: metadata },
       })
       const appInfo = new AppInfo(metadataPackager, undefined)
       expect(appInfo.productFilename).toBe('UWork Next')
-      expect(appInfo.companyName).toBe('Hangzhou DeepSeek Artificial Intelligence Co., Ltd.')
+      expect(appInfo.updaterCacheDirName).toBe('uwork-next-updater')
+      expect(appInfo.companyName).toBe('UWork Next')
       expect(appInfo.copyright).toBe(`Copyright © ${new Date().getFullYear()} UWork Next`)
       if (platform === 'win32') {
         expect(expandMacro(config.nsis.uninstallDisplayName, null, appInfo, {}, false)).toBe('UWork Next')
+        expect(config.nsis.installerIcon).toMatch(/uwork[/\\]icon\.ico$/u)
+        expect(config.nsis.uninstallerIcon).toBe(config.nsis.installerIcon)
         expect(config.nsis.installerLanguages).toEqual(readInstallerLocales().map(locale => locale.id))
       }
       expect(config.mac.icon).toMatch(/uwork[/\\]icon\.icns$/)
@@ -85,7 +88,8 @@ describe('installer preparation preserves application dependencies', () => {
       expect(write).toHaveBeenCalledTimes(platform === 'win32' ? 1 : 0)
       if (platform === 'win32') {
         expect(write).toHaveBeenCalledWith(expect.stringMatching(/installer-ui[\\/]strings\.nsh$/u),
-          expect.stringContaining('LangString INSTALLER_INSTALL ${LANG_JAPANESE}'), 'utf8')
+          expect.stringContaining('UWork Next'), 'utf8')
+        expect(write).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining('DeepSeek Harness'), 'utf8')
       }
     } finally {
       vi.unstubAllEnvs()

@@ -34,7 +34,7 @@ export interface ModelReadProof {
   readonly settled: (owner: string, completedCreation: number) => void
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface ResourceProtocolMap {
     'uwork-enterprise': EnterpriseData
     'uwork-enterprise-models': ModelProvisioningState

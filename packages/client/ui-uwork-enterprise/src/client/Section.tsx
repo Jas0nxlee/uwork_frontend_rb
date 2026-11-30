@@ -1,7 +1,7 @@
 /** Workbench account page reads safe resources and receives mutation actions only. */
 import { useEffect, useState, type ReactNode } from 'react'
-import { Button, Modal, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, Modal, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { EMPTY_MUTATIONS, enterpriseOwner, type EnterpriseFace, type ManagedKeyBinding } from './store.ts'
 import { ACCOUNT_ADDRESS, MODEL_ADDRESS } from './resource.ts'
 import css from './Section.module.css'

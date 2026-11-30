@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { Context } from '@deepseek-ai/cordis'
 import { SlotRegistry as Slots } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { ComposedProps, FactoryComponentPropsOf, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ComposedProps, FactoryComponentPropsOf, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ApprovalCard } from '../../ui-approval/src/client/ApprovalCard.tsx'
 import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'

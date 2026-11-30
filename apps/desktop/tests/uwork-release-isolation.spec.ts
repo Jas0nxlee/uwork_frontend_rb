@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { uploadDesktopTarget } from '../scripts/upload-target.ts'
 import { createDesktopUploadPlan } from '../scripts/desktop-upload-plan.ts'
 import { describe, expect, it } from 'vitest'
-import { resolveDesktopAutoUpdateConfig } from '../scripts/desktop-auto-update-environment.mjs'
+import { resolveDesktopAutoUpdateConfig } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 
 const product = { artifactStem: 'uwork-next' }
 const environment = {

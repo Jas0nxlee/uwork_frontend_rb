@@ -308,7 +308,7 @@ export const pt = {
 
 export const dictionaries = { en, zh, ja, de, es, fr, ru, pt }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
   interface LocaleNamespaceMap {
 

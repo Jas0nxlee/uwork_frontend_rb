@@ -5,7 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
-import { UWorkFrame, UWorkMark, UWorkHeroMark, UWorkName, UWorkTitle } from './Brand.tsx'
+import { UWorkFrame, UWorkMark, UWorkName, UWorkTitle } from './Brand.tsx'
 import { dictionaries } from './locales.ts'
 import { uworkTokens } from './theme.ts'
 import { UWorkNavigation } from './Navigation.tsx'
@@ -29,7 +29,7 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.slots.inject('conversation.hero.brand.title', () =>
     ctx.slots.register({ name: 'conversation.hero.brand.title', locale: 'uworkBrand' }, UWorkTitle)), 'uwork.brand.title')
   ctx.effect(() => ctx.slots.inject('conversation.hero.brand.mark', () =>
-    ctx.slots.register({ name: 'conversation.hero.brand.mark' }, UWorkHeroMark)), 'uwork.brand.hero-mark')
+    ctx.slots.register({ name: 'conversation.hero.brand.mark' }, UWorkMark)), 'uwork.brand.hero-mark')
   ctx.effect(() => ctx.slots.inject('conversation.hero.frame', () =>
     ctx.slots.register({ name: 'conversation.hero.frame', id: 'uwork-home' }, UWorkFrame)), 'uwork.brand.home')
 }

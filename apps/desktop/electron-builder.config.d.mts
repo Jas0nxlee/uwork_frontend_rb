@@ -49,6 +49,8 @@ export interface DesktopElectronBuilderConfig {
     }
   }
   readonly nsis: {
+    readonly installerIcon?: string
+    readonly uninstallerIcon?: string
     readonly uninstallDisplayName: '${productName}'
     readonly include: string
     readonly oneClick: false
@@ -70,8 +72,7 @@ export interface DesktopElectronBuilderConfig {
  * @param env - Packaging environment.
  * @param hostPlatform - Build-host platform used when no explicit target is present.
  * @param hostArch - Build-host architecture used when no explicit target is present.
- * @param preparedRuntime - Verified private qualification runtime; ordinary releases use target-owned resources.
- * @param preparedRuntimeVersion - Version that private runtime declares, which qualification rewrites away from the product version.
+ * @param preparedRuntime - Optional isolated dsh runtime directory; omitted uses target-owned resources.
  * @param distribution - Checkout identity by default; null selects a separate unbranded qualification carrier.
  * @returns electron-builder configuration.
  */
@@ -80,7 +81,6 @@ export function createElectronBuilderConfig(
   hostPlatform?: NodeJS.Platform,
   hostArch?: string,
   preparedRuntime?: string,
-  preparedRuntimeVersion?: string,
   distribution?: import('../desktop-host/src/product.ts').DesktopProduct | null,
 ): DesktopElectronBuilderConfig
 

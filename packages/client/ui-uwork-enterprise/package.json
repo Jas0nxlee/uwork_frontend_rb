@@ -1,5 +1,5 @@
 {
-  "version": "0.2.2-rc.2",
+  "version": "0.2.3-alpha.3",
   "publishConfig": {
     "access": "public"
   },
@@ -69,8 +69,8 @@
     "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",
     "@deepseek-ai/dsh-uwork-enterprise": "workspace:*",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "@testing-library/react": "^16.3.3",
     "@deepseek-ai/dsh-uwork-model-provisioning": "workspace:*",
     "@deepseek-ai/dsh-client-resources": "workspace:*"

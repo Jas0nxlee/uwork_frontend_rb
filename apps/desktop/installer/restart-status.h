@@ -1,3 +1,4 @@
+#include "product-name.h"
 #pragma once
 #include <shellapi.h>
 #include <memory>
@@ -8,6 +9,7 @@ namespace restart_status {
 struct Launch {
     std::wstring command;
     std::wstring program;
+    std::wstring directory;
     HANDLE job;
 };
 
@@ -28,7 +30,7 @@ static DWORD WINAPI LaunchWorker(void* data) {
             startup.lpAttributeList = attributes;
             PROCESS_INFORMATION process{};
             started = CreateProcessW(launch->program.c_str(), &launch->command[0], nullptr, nullptr, FALSE,
-                EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr, &startup.StartupInfo, &process) != FALSE;
+                EXTENDED_STARTUPINFO_PRESENT, nullptr, launch->directory.c_str(), &startup.StartupInfo, &process) != FALSE;
             if (started) {
                 CloseHandle(process.hThread);
                 CloseHandle(process.hProcess);
@@ -61,6 +63,8 @@ extern "C" __declspec(dllexport) HANDLE __cdecl InstallerStartRestartStatus(LPCW
         const UINT sysLength = GetSystemDirectoryW(system, ARRAYSIZE(system));
         if (!length || length >= ARRAYSIZE(dll) || !sysLength || sysLength >= ARRAYSIZE(system)) return nullptr;
         auto launch = std::make_unique<restart_status::Launch>();
+        // An inherited installation directory would prevent its rename while the status window is alive.
+        launch->directory = system;
         launch->program = std::wstring(system) + L"\\rundll32.exe";
         launch->command = L"\"" + launch->program + L"\" \"" + dll + L"\",ShowRestartStatus \"" +
             installer + L"\" " + std::to_wstring(language) + L" " + theme + L" " + text;
@@ -119,7 +123,7 @@ extern "C" void CALLBACK ShowRestartStatusW(HWND, HINSTANCE instance, LPWSTR raw
     layout.dialog.cy = 50;
     HWND window = CreateDialogIndirectParamW(instance, &layout.dialog, nullptr, restart_status::Dialog, 0);
     if (!window) return;
-    SetWindowTextW(window, L"DeepSeek Harness");
+    SetWindowTextW(window, INSTALLER_PRODUCT_NAME);
     const DWORD style = WS_CHILD | WS_VISIBLE;
     HWND image = CreateWindowW(L"STATIC", L"", style | SS_ICON, 0,0,0,0, window,
         reinterpret_cast<HMENU>(restart_banner::iconId), instance, nullptr);

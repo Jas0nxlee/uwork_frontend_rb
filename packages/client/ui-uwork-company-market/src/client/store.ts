@@ -2,7 +2,7 @@
 import { InstallationController, type InstallationState } from './installations.ts'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { CompanyMarketPage } from '@deepseek-ai/dsh-uwork-company-market/types'
 export type {} from '@deepseek-ai/dsh-uwork-company-market/remote'
 

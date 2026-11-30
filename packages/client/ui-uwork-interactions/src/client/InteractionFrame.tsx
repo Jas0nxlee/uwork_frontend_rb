@@ -1,5 +1,5 @@
 /** Layout-neutral UWork surface around native pending interactions. */
-import type { ComposedProps } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ComposedProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import css from './InteractionFrame.module.css'
 

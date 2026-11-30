@@ -306,6 +306,6 @@ export const pt = {
 /** All application locales registered with the account namespace. */
 export const dictionaries = { en, zh, ja, es, fr, de, ru, pt }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { uworkEnterprise: keyof typeof en }
 }

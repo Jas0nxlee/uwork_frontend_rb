@@ -2,8 +2,8 @@
 /** Product presentation leaves the native tab engine and retained bodies in control. */
 import { Context } from '@deepseek-ai/cordis'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import { DockController, DockLayout, type DockLabels, type TabRecord } from '@deepseek-ai/dsh-client-ui-dockkit'
-import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import { DockController, DockLayout, type DockLabels, type TabRecord } from '@deepseek-ai/dsh-client-ui-dockkit/client'
+import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'

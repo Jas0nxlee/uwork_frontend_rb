@@ -1,6 +1,6 @@
 /** Mutation-only interaction state; account and model reads belong to resources. */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConnectionGeneration } from '@deepseek-ai/dsh-client-connection/client'
 import type { TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
 export type {} from '@deepseek-ai/dsh-uwork-enterprise/remote'

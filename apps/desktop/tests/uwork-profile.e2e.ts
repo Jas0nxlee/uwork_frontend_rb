@@ -17,7 +17,6 @@ import { DesktopHostProcess } from '../src/host-process.ts'
 import { resolveDesktopPaths } from '../src/paths.ts'
 import { resolveDesktopProfileBundles } from '../src/profile-bundles.ts'
 import { DesktopProjectManager } from '../src/project-manager.ts'
-import { authenticateWebHost } from '../src/web-document.ts'
 
 const repository = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -106,7 +105,7 @@ it('boots the configured UWork layer and preserves it after external-plugin reco
   await checkCli()
   let liveChecked = false
   const boot = async () => {
-    resources.host = new DesktopHostProcess(process.execPath, runtime, paths.profile, undefined, hostEnvironment)
+    resources.host = new DesktopHostProcess(process.execPath, runtime, paths.profile, { environment: hostEnvironment })
     const ready = await resources.host.start()
     const identity = await resources.host.nativeAuthorizationState()
     expect(identity).toMatchObject({ status: 'signed-out' })
@@ -135,7 +134,7 @@ it('boots the configured UWork layer and preserves it after external-plugin reco
     }
     expect(JSON.stringify(ready.injections)).toContain('@deepseek-ai/dsh-client-ui-uwork')
     expect(JSON.stringify(ready.injections)).not.toContain('@deepseek-ai/dsh-client-ui-brand-official')
-    const cookie = await authenticateWebHost(ready.url)
+    const cookie = ready.authenticationCookie
     const response = await fetch(new URL('/', ready.url), { headers: { cookie } })
     expect(response.status).toBe(200)
     expect(await response.text()).toContain('@deepseek-ai/dsh-client-ui-uwork')
