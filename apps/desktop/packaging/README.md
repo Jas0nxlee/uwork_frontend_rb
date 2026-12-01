@@ -12,6 +12,8 @@ Build Desktop installers locally or through Windows or macOS Actions, choose dep
 
 The UWork fork also provides a [GitHub-hosted preview workflow](../../../.github/workflows/uwork-preview-release.yml). Dispatch it from `master` or the matching `integrate/dsh-v<product-version>` branch with an explicit build version to validate, package Mac ARM and Windows x64, and publish both installers with SHA-256 checksums as a GitHub prerelease. These unsigned packages install as UWork Next and have no release updater or notarization. UWork Next builds use the product name and icon on the Windows installer, uninstaller and restart dialogs, and in the macOS application bundle.
 
+Set the repository variable `WECOM_SYNC_ENABLED=true` to copy each published UWork release’s Mac and Windows installers to `UWork发布包/UWork-Next发布包-DSH内核/<release-tag>`. Set `WECOM_RELEASE_FOLDER` to the exact DSH folder name and configure the Actions secrets `WECOM_CORP_ID`, `WECOM_SECRET`, `WECOM_PROXY_CONFIG` and `WECOM_SPACE_ID` for the release space. The [WeCom sync workflow](../../../.github/workflows/wecom-release-sync.yml) can inspect access without writing or retry a published tag. It verifies GitHub SHA-256 before upload and reads back each WeCom file’s size and SHA-1.
+
 ## Table of Contents
 
 - [Choose a build path](#choose-a-build)

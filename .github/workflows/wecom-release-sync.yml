@@ -1,0 +1,70 @@
+name: Sync UWork release to WeCom Drive
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published UWork release tag (required for upload)
+        type: string
+      inspect_only:
+        description: Verify access to the DSH release directory without uploading
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch)
+      || (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'uwork-v') && vars.WECOM_SYNC_ENABLED == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    concurrency:
+      group: wecom-dsh-release
+      queue: max
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      WECOM_INSPECT_ONLY: ${{ inputs.inspect_only || false }}
+      WECOM_RELEASE_FOLDER: ${{ vars.WECOM_RELEASE_FOLDER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+          package-manager-cache: false
+      - run: node --test .github/scripts/wecom/release.test.mjs
+      - name: Check release credentials
+        env: &wecom-secrets
+          WECOM_CORP_ID: ${{ secrets.WECOM_CORP_ID }}
+          WECOM_SECRET: ${{ secrets.WECOM_SECRET }}
+          WECOM_PROXY_CONFIG: ${{ secrets.WECOM_PROXY_CONFIG }}
+          WECOM_SPACE_ID: ${{ secrets.WECOM_SPACE_ID }}
+        run: node .github/scripts/wecom/release.mjs settings
+      - name: Download the published Mac and Windows installers
+        if: env.WECOM_INSPECT_ONLY != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_JSON: ${{ runner.temp }}/uwork-release.json
+          ASSET_DIR: ${{ runner.temp }}/uwork-release-assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^uwork-v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+(\.[A-Za-z0-9]+)*)?$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > "$RELEASE_JSON"
+          node .github/scripts/wecom/release.mjs files > "$RUNNER_TEMP/uwork-asset-names"
+          mkdir -p "$ASSET_DIR"
+          while IFS= read -r name; do
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$ASSET_DIR" --pattern "$name"
+          done < "$RUNNER_TEMP/uwork-asset-names"
+      - name: Verify destination and sync through the configured egress
+        env: *wecom-secrets
+        run: |
+          ASSET_DIR="$RUNNER_TEMP/uwork-release-assets" RELEASE_JSON="$RUNNER_TEMP/uwork-release.json" \
+            node .github/scripts/wecom/wecom-release-proxy.mjs

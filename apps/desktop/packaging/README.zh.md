@@ -12,6 +12,8 @@ description: "在本地或 Windows／macOS Actions 中生成 Desktop 安装包�
 
 UWork fork 另有 [GitHub 托管预览工作流](../../../.github/workflows/uwork-preview-release.yml)。在 `master` 或版本匹配的 `integrate/dsh-v<product-version>` 分支上指定完整构建版本即可执行验证，打包 Mac ARM、Windows x64，并将两份安装包及 SHA-256 校验作为 GitHub 预发布上传。未签名包安装后的应用名称为 UWork Next，不包含发行更新器或公证。 UWork Next 的 Windows 安装器、卸载器、重启窗口及 macOS 应用包使用产品名称与图标。
 
+将仓库变量 `WECOM_SYNC_ENABLED` 设为 `true`，每次发布 UWork 版本后，Mac 和 Windows 安装包会同步到 `UWork发布包/UWork-Next发布包-DSH内核/<release-tag>`。将 `WECOM_RELEASE_FOLDER` 设为大小写完全一致的 DSH 目录名，并配置发布空间的 Actions Secrets `WECOM_CORP_ID`、`WECOM_SECRET`、`WECOM_PROXY_CONFIG` 和 `WECOM_SPACE_ID`。[微盘同步工作流](../../../.github/workflows/wecom-release-sync.yml) 支持只读检查目录访问和按已发布标签补传。上传前核对 GitHub SHA-256，上传后回读每个微盘文件的大小和 SHA-1。
+
 ## 目录
 
 - [选择打包方式](#choose-a-build)
