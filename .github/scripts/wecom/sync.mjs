@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { blockDigests, fileBlocks } from "./wecom-block-digest.mjs";
 import { createWecomClient, readWecomFilePage } from "./wecom-release-client.mjs";
-import { selectInstallers, validateDownloads, FOLDER_NAME } from "./release.mjs";
+import { selectInstallers, validateDownloads, FOLDER_PATH } from "./release.mjs";
 
 async function listFiles(client, config, folder) {
   const files = [];
@@ -121,29 +121,37 @@ async function uploadFile(client, config, folder, asset, hashes) {
   return fileid;
 }
 
-export async function syncRelease(client, {space, tag, assetDir, folderName}, release, inspectOnly = false) {
-  if (folderName !== FOLDER_NAME) throw new Error("Unexpected WECOM_RELEASE_FOLDER");
+export async function syncRelease(client, {space, tag, assetDir, folderPath}, release, inspectOnly = false) {
+  if (folderPath !== FOLDER_PATH) throw new Error("Unexpected WECOM_RELEASE_FOLDER");
   const config = {space, assetDir};
   const {space_info: info} = await client.request("new_space_info", {spaceid: space});
-  if (info?.spaceid !== space || !["UWork发布包", "UWork 发布包"].includes(info.space_name)) {
+  if (info?.spaceid !== space || info.space_name !== "UWork 发布包") {
     throw new Error("WECOM_SPACE_ID does not identify the UWork release space");
   }
   if (inspectOnly) {
-    const parent = named(await listFiles(client, config, space), folderName, 1);
-    if (parent) await listFiles(client, config, parent.fileid);
-    console.log(parent ? "DSH release directory verified" : "Space verified. First sync will create the DSH release directory.");
+    let directory = space;
+    for (const name of folderPath.split("/")) {
+      const child = named(await listFiles(client, config, directory), name, 1);
+      if (!child) {
+        console.log(`Verified release space. First sync will create the missing directory: ${name}`);
+        return;
+      }
+      directory = child.fileid;
+    }
+    await listFiles(client, config, directory);
+    console.log(`Verified ${info.space_name}/${folderPath}`);
     return;
   }
   const assets = selectInstallers(release, tag);
   await validateDownloads(assetDir, assets);
-  const parent = await ensureFolder(client, config, space, folderName);
-  const folder = await ensureFolder(client, config, parent, tag);
+  let folder = space;
+  for (const name of [...folderPath.split("/"), tag]) folder = await ensureFolder(client, config, folder, name);
   for (const asset of assets) {
     const hashes = await blockDigests(join(assetDir, asset.name));
     if (!await findVerified(client, config, folder, asset, hashes.at(-1))) {
       await uploadFile(client, config, folder, asset, hashes);
     }
-    console.log(`Verified ${info.space_name}/${folderName}/${tag}/${asset.name} (${asset.size} bytes)`);
+    console.log(`Verified ${info.space_name}/${folderPath}/${tag}/${asset.name} (${asset.size} bytes)`);
   }
 }
 
@@ -153,5 +161,5 @@ if (import.meta.main) {
   const release = inspect ? undefined : JSON.parse(await readFile(env.RELEASE_JSON, "utf8"));
   const client = createWecomClient({config: {corpId: env.WECOM_CORP_ID, secret: env.WECOM_SECRET}});
   await syncRelease(client, {space: env.WECOM_SPACE_ID, tag: env.RELEASE_TAG, assetDir: env.ASSET_DIR,
-    folderName: env.WECOM_RELEASE_FOLDER}, release, inspect);
+    folderPath: env.WECOM_RELEASE_FOLDER}, release, inspect);
 }

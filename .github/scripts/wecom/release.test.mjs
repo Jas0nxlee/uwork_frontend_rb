@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { checkSettings, FOLDER_NAME, selectInstallers } from "./release.mjs";
+import { checkSettings, FOLDER_PATH, selectInstallers } from "./release.mjs";
 import { syncRelease } from "./sync.mjs";
 
 const version = "0.2.3-alpha.3.20261130.1";
@@ -15,7 +15,7 @@ const assets = ["mac-arm64-unsigned.dmg", "win-x64-unsigned.exe"].map(suffix => 
   name: `uwork-next-${version}-${suffix}`, size: bytes.length, state: "uploaded", digest: `sha256:${hash("sha256")}`,
 }));
 const release = { tag_name: tag, draft: false, assets: [...assets, {name: "SHA256SUMS"}] };
-const settings = {space: "s", folderName: FOLDER_NAME, tag};
+const settings = {space: "s", folderPath: FOLDER_PATH, tag};
 
 test("only selects both exact published installers and rejects ambiguous or incomplete releases", () => {
   assert.deepEqual(selectInstallers(release, tag), assets);
@@ -36,7 +36,7 @@ test("inspects the exact space and rejects incorrect directory spelling before w
   }};
   await syncRelease(client, settings, undefined, true);
   assert.deepEqual(calls, ["new_space_info", "file_list"]);
-  await assert.rejects(syncRelease(client, {...settings, folderName: "Uwork-Next发布包-DSH内核"}, undefined, true), /FOLDER/);
+  await assert.rejects(syncRelease(client, {...settings, folderPath: "Uwork-Next发布包-DSH内核"}, undefined, true), /FOLDER/);
   await assert.rejects(syncRelease(client, {...settings, space: "other"}, undefined, true), /SPACE_ID/);
 });
 
@@ -46,7 +46,7 @@ test("verifies both downloads before writing, recovers a lost response, and reus
   const files = new Map();
   let writes = 0;
   const client = {request(op, body) {
-    if (op === "new_space_info") return {space_info: {spaceid: "s", space_name: "UWork发布包"}};
+    if (op === "new_space_info") return {space_info: {spaceid: "s", space_name: "UWork 发布包"}};
     if (op === "file_list") return {file_list: {item:[...files.values()].filter(f => f.fatherid === body.fatherid)}};
     if (op === "file_info") return {file_info: files.get(body.fileid)};
     writes++;
@@ -57,7 +57,7 @@ test("verifies both downloads before writing, recovers a lost response, and reus
       return {fileid};
     }
     assert.equal(op, "file_upload_init");
-    assert.equal(body.fatherid, "2");
+    assert.equal(body.fatherid, "3");
     assert.equal(body.block_sha.at(-1), hash("sha1"));
     files.set(fileid, {...body, fileid, file_type:2, file_status:1, file_size:body.size, sha:hash("sha1")});
     return {hit_exist:true, fileid};
@@ -68,12 +68,14 @@ test("verifies both downloads before writing, recovers a lost response, and reus
   await assert.rejects(syncRelease(client, config, corrupt), /digest mismatch/);
   assert.equal(writes, 0);
   await syncRelease(client, config, release);
-  assert.equal(files.get("1").file_name, FOLDER_NAME);
-  assert.equal(files.get("2").file_name, tag);
+  assert.equal(files.get("1").file_name, "发布包");
+  assert.equal(files.get("2").file_name, "DSH内核版本");
   assert.equal(files.get("2").fatherid, "1");
+  assert.equal(files.get("3").file_name, tag);
+  assert.equal(files.get("3").fatherid, "2");
   await syncRelease(client, config, release);
-  assert.equal(writes, 4);
+  assert.equal(writes, 5);
   files.get("4").sha = "invalid";
   await assert.rejects(syncRelease(client, config, release), /回读校验失败/);
-  assert.equal(writes, 4);
+  assert.equal(writes, 5);
 });

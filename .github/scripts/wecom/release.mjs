@@ -4,13 +4,13 @@ import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
-export const FOLDER_NAME = "UWork-Next发布包-DSH内核";
+export const FOLDER_PATH = "发布包/DSH内核版本";
 
 export function checkSettings(env) {
   const keys = ["WECOM_CORP_ID", "WECOM_SECRET", "WECOM_PROXY_CONFIG", "WECOM_SPACE_ID"];
   const missing = keys.filter(key => !env[key]?.trim() || env[key].trim() === "REPLACE_BEFORE_SYNC");
   if (missing.length) throw new Error(`Configure Actions secrets: ${missing.join(", ")}`);
-  if (env.WECOM_RELEASE_FOLDER !== FOLDER_NAME) throw new Error("Unexpected WECOM_RELEASE_FOLDER");
+  if (env.WECOM_RELEASE_FOLDER !== FOLDER_PATH) throw new Error("Unexpected WECOM_RELEASE_FOLDER");
 }
 
 export function selectInstallers(release, tag) {
