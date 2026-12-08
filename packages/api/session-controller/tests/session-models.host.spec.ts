@@ -12,7 +12,7 @@ import { describe, expect, it, vi, onTestFinished } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import AttachmentStore from '@deepseek-ai/dsh-attachment'
+import AttachmentStore, { type AttachmentId } from '@deepseek-ai/dsh-attachment'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import LlmRuntime, { LlmAdapter, type ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type {
@@ -735,6 +735,40 @@ describe('Web session model selection', () => {
     expect(await remote.selectModel({ sessionId, provider: 'deepseek-official', model: 'deepseek-chat' })).toMatchObject({ ok: true })
     expect(await remote.prompt(prompt)).toMatchObject({ ok: true, value: { accepted: true } })
     expect(followup).toHaveBeenCalledOnce()
+  })
+
+  it('refuses a queued image when its default model disappears during a pending selection', async () => {
+    const { ctx, sessionId, agent } = await harness()
+    onTestFinished(() => ctx.fiber.dispose())
+    let selection = { provider: 'deepseek-official', model: 'deepseek-chat' }
+    const remote = await createSessionTestRemote(ctx, {
+      defaultModelSelection: () => selection, cwd: '/tmp',
+    })
+    const validation = Promise.withResolvers<boolean>()
+    const isListed = vi.spyOn(ctx.llm, 'isModelInCatalog').mockReturnValueOnce(validation.promise)
+    const changing = remote.selectModel({ sessionId, provider: 'deepseek-official', model: 'removed' })
+    await vi.waitFor(() => { expect(isListed).toHaveBeenCalledOnce() })
+
+    const current = vi.spyOn(agent.model, 'current')
+    const followup = vi.spyOn(agent, 'followup')
+    const admit = vi.spyOn(ctx.attachments, 'admitPromptContent').mockResolvedValue([{
+      type: 'image', attachment: {
+        attachmentId: brandString<AttachmentId>('queued-image'), mediaType: 'image/png', bytes: 1, width: 1, height: 1,
+      },
+    }])
+    const image = remote.prompt(promptRequest({
+      sessionId, mode: 'queue', content: [{ type: 'image', mediaType: 'image/png', data: 'AQ==' }],
+    }))
+    try {
+      await vi.waitFor(() => { expect(current).toHaveReturnedWith(selection) })
+      selection = { provider: '', model: '' }
+    } finally {
+      validation.resolve(false)
+    }
+    expect(await changing).toMatchObject({ ok: false, error: { code: 'session/model-unavailable' } })
+    expect(await image).toMatchObject({ ok: false, error: { code: 'session/model-unavailable' } })
+    expect(admit).not.toHaveBeenCalled()
+    expect(followup).not.toHaveBeenCalled()
   })
 
   it('leaves uncatalogued adapters usable by core callers but unavailable to GUI selection', async () => {

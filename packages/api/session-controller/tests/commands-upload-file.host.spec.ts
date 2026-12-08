@@ -385,6 +385,10 @@ describe('Session file uploads', () => {
     delete agent.options.provider
     delete agent.options.model
     expect(agent.model.current()).toBeUndefined()
+    await expect(controller.prompt(promptRequest([
+      { type: 'image', mediaType: 'image/png', data: 'AAAA' },
+    ]), USER_SOURCE)).rejects.toMatchObject({ code: 'session/model-unavailable' })
+    expect(saveImages).not.toHaveBeenCalled()
     saveImages.mockResolvedValueOnce([STAGED_IMAGE])
     const receipt = await uploads.uploadImageStream({ sessionId: SESSION, data: chunks([1, 2, 3]), mediaType: 'image/png' })
     const request = promptRequest([{ type: 'file', receiptId: receipt.receiptId }])
