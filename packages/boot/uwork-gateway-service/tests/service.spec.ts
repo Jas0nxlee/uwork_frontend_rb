@@ -89,6 +89,15 @@ it('projects only safe overview fields and refreshes model permissions explicitl
   expect(await ctx.uworkGateway.refreshModels(signal())).toMatchObject({ status: 'ready' })
   expect(request).toHaveBeenCalledTimes(calls + 4)
 })
+it('shows the current organization ID when no organization label is available', async () => {
+  external()
+  const ctx = await harness()
+  await login(ctx)
+  vi.spyOn(ctx.uworkIdentity, 'listOrganizations').mockReturnValueOnce({ defaultOrgId: 'synthetic-org', organizations: [] })
+  expect(await ctx.uworkGateway.getOverview(signal())).toMatchObject({
+    status: 'ready', data: { organizationName: 'synthetic-org' }, binding: { orgId: 'synthetic-org' },
+  })
+})
 it('isolates period and metric caches and retains last successful values on failure', async () => {
   const request = external()
   const ctx = await harness()

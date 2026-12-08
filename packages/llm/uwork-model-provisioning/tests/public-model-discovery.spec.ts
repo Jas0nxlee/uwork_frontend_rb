@@ -2,11 +2,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseCatalog } from '../src/public-model-catalog.ts'
-import { installPublicModelDiscovery } from '../src/public-model-discovery.ts'
+import { installPublicModelDiscovery, type PublicModelCatalogConfig } from '../src/public-model-discovery.ts'
 
 const data = {
   vendor: { id: 'vendor', api: 'https://models.example/v1', models: {
@@ -22,7 +22,10 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-async function setup(dir?: string) {
+const catalogURL = 'https://catalog.example/api.json'
+const config: PublicModelCatalogConfig = { url: catalogURL, timeoutMs: 15000, ttlMs: 86400000, retryMs: 300000, maxBytes: 12000000 }
+
+async function setup(dir?: string, overrides: Partial<PublicModelCatalogConfig> = {}) {
   const ctx = new Context()
   contexts.push(ctx)
   await ctx.plugin(LlmRuntime)
@@ -30,7 +33,7 @@ async function setup(dir?: string) {
     name: 'test', dir, patchPath: join(dir, 'cordis.patch.yml'), installAnchor: dir,
     cwd: dir, home: dir, startedBundles: [], overlays: [], telemetryDisabledEnv: undefined,
   })
-  installPublicModelDiscovery(ctx, { url: 'https://catalog.example/api.json', timeoutMs: 15000, ttlMs: 86400000, retryMs: 300000, maxBytes: 12000000 })
+  installPublicModelDiscovery(ctx, { ...config, ...overrides })
   ctx.llm.registerModelDiscovery('test', request => Promise.resolve((request.modelIds ?? ['vision']).map(id => ({ id }))))
   return ctx
 }
@@ -141,4 +144,107 @@ it('obtains reasoning levels when the endpoint already supplies capacities and i
     { id: 'vision', contextWindow: 32000, maxTokens: 4000, inputModalities: ['text'],
       reasoningLevels: ['none', 'low', 'high', 'xhigh'] },
   ])
+})
+
+it.each([
+  'http://catalog.example/', 'https://user@catalog.example/', 'https://:secret@catalog.example/',
+  'https://catalog.example/?token=secret', 'https://catalog.example/#fragment',
+])('rejects unsuitable directory URL %s during installation', async (url) => {
+  await expect(setup(undefined, { url })).rejects.toThrow('Public model catalog requires an HTTPS URL')
+})
+
+it('cancels an HTTP error body without reading its model metadata', async () => {
+  const cancel = vi.fn()
+  const body = new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(JSON.stringify(data))) }, cancel })
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status: 503 })))
+  const ctx = await setup()
+  expect(await ctx.llm.discoverModels('test', { provider: 'personal' })).toEqual([{ id: 'vision' }])
+  expect(cancel).toHaveBeenCalledOnce()
+})
+
+it('returns endpoint models on a successful response with no body', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })))
+  const ctx = await setup()
+  expect(await ctx.llm.discoverModels('test', { provider: 'personal' })).toEqual([{ id: 'vision' }])
+})
+
+it('cancels a chunked response as soon as its cumulative bytes exceed the limit', async () => {
+  const cancel = vi.fn()
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(6))
+      controller.enqueue(new Uint8Array(6))
+    },
+    cancel,
+  })
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body)))
+  const ctx = await setup(undefined, { maxBytes: 10 })
+  expect(await ctx.llm.discoverModels('test', { provider: 'personal' })).toEqual([{ id: 'vision' }])
+  expect(cancel).toHaveBeenCalledOnce()
+})
+
+it.each(['wrong source', 'future timestamp', 'oversize'])('replaces a %s disk cache and reuses the replacement after restart', async (defect) => {
+  const dir = await mkdtemp(join(tmpdir(), 'uwork-catalog-'))
+  directories.push(dir)
+  const folder = join(dir, '.model-catalog')
+  await mkdir(folder)
+  const file = join(folder, 'models-dev.json')
+  const cached = {
+    source: defect === 'wrong source' ? 'https://old.example/' : catalogURL,
+    fetchedAt: Date.now() + (defect === 'future timestamp' ? 86400000 : 0),
+    data,
+    padding: defect === 'oversize' ? ' '.repeat(4096) : '',
+  }
+  await writeFile(file, JSON.stringify(cached))
+  const fetcher = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(data)))
+  vi.stubGlobal('fetch', fetcher)
+  const ctx = await setup(dir, { maxBytes: 4096 })
+  expect((await ctx.llm.discoverModels('test', { provider: 'personal' }))[0]?.contextWindow).toBe(200000)
+  expect(fetcher).toHaveBeenCalledOnce()
+  expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ source: catalogURL, data: { vendor: { id: 'vendor' } } })
+  const restarted = await setup(dir, { maxBytes: 4096 })
+  expect((await restarted.llm.discoverModels('test', { provider: 'personal' }))[0]?.contextWindow).toBe(200000)
+  expect(fetcher).toHaveBeenCalledOnce()
+})
+
+it('retains the refreshed catalog in memory and cleans up if the disk write cannot be committed', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'uwork-catalog-'))
+  directories.push(dir)
+  const folder = join(dir, '.model-catalog')
+  await mkdir(join(folder, 'models-dev.json'), { recursive: true })
+  const fetcher = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(data)))
+  vi.stubGlobal('fetch', fetcher)
+  const ctx = await setup(dir)
+  for (const modelId of ['vision', 'text']) {
+    expect((await ctx.llm.discoverModels('test', { provider: 'personal', modelIds: [modelId] }))[0]?.contextWindow).toBeDefined()
+  }
+  expect(fetcher).toHaveBeenCalledOnce()
+  expect(await readdir(folder)).toEqual(['models-dev.json'])
+})
+
+it('normalizes a non-Error caller cancellation without aborting the refresh', async () => {
+  const reply = Promise.withResolvers<Response>()
+  const controller = new AbortController()
+  vi.stubGlobal('fetch', vi.fn(() => {
+    controller.abort('cancelled by client')
+    return reply.promise
+  }))
+  const ctx = await setup()
+  await expect(ctx.llm.discoverModels('test', { provider: 'personal' }, controller.signal)).rejects.toThrow('Model discovery cancelled')
+  reply.resolve(new Response(JSON.stringify(data)))
+  expect((await ctx.llm.discoverModels('test', { provider: 'personal' }))[0]?.contextWindow).toBe(200000)
+})
+
+it('preserves endpoint models when a transport rejects with a non-Error reason', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue('connection closed'))
+  const ctx = await setup()
+  expect(await ctx.llm.discoverModels('test', { provider: 'personal' })).toEqual([{ id: 'vision' }])
+})
+
+it('maps catalog MIME types to supported inputs and omits unsupported types', async () => {
+  const fixture = structuredClone(data)
+  fixture.vendor.models.vision.modalities.input = ['audio/ogg', 'image/jpeg', 'text/plain']
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(fixture))))
+  const ctx = await setup()
+  expect((await ctx.llm.discoverModels('test', { provider: 'personal' }))[0]?.inputModalities).toEqual(['image', 'text'])
 })

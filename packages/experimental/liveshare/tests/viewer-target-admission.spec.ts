@@ -60,14 +60,15 @@ async function harness(mode: ViewerSessionMode = 'write') {
   // access from that Context's own fiber while a Gateway call runs.
   new RemoteAccessService(ctx)
   await ctx.plugin(TypertGatewayService)
+  const model = { provider: 'fixture', model: 'test-model' }
   const controller = await createSessionTestController(ctx, {
-    cwd: process.cwd(), defaultModelSelection: () => ({ provider: 'unused', model: 'unused' }),
+    cwd: process.cwd(), defaultModelSelection: () => model,
   })
   ctx.on('agent/pre-step', async (_input, next) => {
     const decision = await next()
     return decision.kind === 'enter' ? { ...decision, messages: [] } : decision
   })
-  const agents = await Promise.all([source, child, privateSession].map(id => driver.create(id, {}, { cwd: process.cwd() })))
+  const agents = await Promise.all([source, child, privateSession].map(id => driver.create(id, model, { cwd: process.cwd() })))
   const privateAgent = agents[2]!
   const image: ImageAttachmentRef = { attachmentId: brandString<AttachmentId>('private-image'),
     mediaType: 'image/png', bytes: 1, width: 1, height: 1 }

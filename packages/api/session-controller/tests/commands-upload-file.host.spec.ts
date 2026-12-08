@@ -380,26 +380,28 @@ describe('Session file uploads', () => {
     expect(saveImages).not.toHaveBeenCalled()
   })
 
-  it('admits an image before the Agent has a model selection', async () => {
-    const { ctx, controller, agent, followup, saveImages } = await uploadHarness()
+  it('stages an image before model selection and delivers it after a model is selected', async () => {
+    const { controller, uploads, agent, followup, saveImages, resolveModelInfo } = await uploadHarness()
     delete agent.options.provider
     delete agent.options.model
     expect(agent.model.current()).toBeUndefined()
-    const resolveModel = vi.spyOn(ctx.llm, 'resolveModelInfo')
-    const image: ImageAttachmentRef = {
-      attachmentId: brandString<AttachmentId>(`sha256:${'ab'.repeat(32)}`),
-      mediaType: 'image/png', bytes: 3, width: 1, height: 1,
-    }
-    saveImages.mockResolvedValueOnce([image])
+    saveImages.mockResolvedValueOnce([STAGED_IMAGE])
+    const receipt = await uploads.uploadImageStream({ sessionId: SESSION, data: chunks([1, 2, 3]), mediaType: 'image/png' })
+    const request = promptRequest([{ type: 'file', receiptId: receipt.receiptId }])
 
-    await expect(controller.prompt(promptRequest([
-      { type: 'image', mediaType: 'image/png', data: 'AAAA' },
-    ]), USER_SOURCE)).resolves.toEqual({ accepted: true })
+    await expect(controller.prompt(request, USER_SOURCE)).rejects.toMatchObject({ code: 'session/model-unavailable' })
+    expect(resolveModelInfo).not.toHaveBeenCalled()
+    expect(followup).not.toHaveBeenCalled()
 
-    expect(resolveModel).not.toHaveBeenCalled()
+    agent.model.select({ provider: 'fixture', model: 'fixture-model' })
+    resolveModelInfo.mockResolvedValueOnce({
+      provider: 'fixture', id: 'fixture-model', name: 'Fixture', inputModalities: ['image'],
+    })
+    await expect(controller.prompt(request, USER_SOURCE)).resolves.toEqual({ accepted: true })
     expect(followup).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      content: [{ type: 'image', attachment: image }],
+      content: [{ type: 'image', attachment: STAGED_IMAGE }],
     }))
+    expect(saveImages).toHaveBeenCalledOnce()
   })
 
   it('publishes no receipt when its exact Agent is disposed during storage', async () => {
