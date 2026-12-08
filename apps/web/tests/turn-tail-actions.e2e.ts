@@ -266,7 +266,6 @@ describe('web e2e: assistant IconActions wait for the turn to end', () => {
   ] as const)('applies whole-Turn presentation in %s mode', async (mode, label) => {
     await launch()
     onTestFailed(() => saveFailureShot(page, 'web-e2e-turn-process-setting'))
-    page.on('pageerror', error => console.error(error.stack ?? error.message))
     const { settled } = await sendPrompt()
     await settled
     const process = page.locator('[data-turn-process]')
