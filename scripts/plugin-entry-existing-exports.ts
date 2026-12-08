@@ -229,6 +229,8 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
   '@deepseek-ai/dsh-typert-registry': ['typertEndpoint', 'typertKey', 'typertPackageKey'],
   '@deepseek-ai/dsh-user-approval': ['APPROVAL_POLICIES', 'ApprovalRequestId', 'setApprovalPolicy'],
   '@deepseek-ai/dsh-user-questions': ['TIMED_WAIT_PARAMETER', 'isTimedAskUserQuestionSchema'],
+  // The UWork fork already exported GatewayClient when it adopted the plugin-entry checks in November 2026.
+  '@deepseek-ai/dsh-uwork-gateway': ['GatewayClient'],
   '@deepseek-ai/dsh-web-app': ['internals'],
   '@deepseek-ai/dsh-web-deepseek-api': [
     'DEEPSEEK_DEFAULT_COUNT', 'DEEPSEEK_FETCH_API_PROVIDER_ID', 'DEEPSEEK_SEARCH_API_PROVIDER_ID',

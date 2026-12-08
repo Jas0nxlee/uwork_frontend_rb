@@ -228,6 +228,10 @@ const testPlugins = () => [
   pathsPlugin(),
   standardDecoratorPlugin(),
   sourceRemotePlugin(import.meta.dirname, '@deepseek-ai/dsh-client-remote-connection'),
+  sourceRemotePlugin(import.meta.dirname, '@deepseek-ai/dsh-uwork-company-market'),
+  sourceRemotePlugin(import.meta.dirname, '@deepseek-ai/dsh-uwork-enterprise'),
+  sourceRemotePlugin(import.meta.dirname, '@deepseek-ai/dsh-uwork-gateway-service'),
+  sourceRemotePlugin(import.meta.dirname, '@deepseek-ai/dsh-uwork-model-provisioning'),
 ]
 
 export default defineConfig({

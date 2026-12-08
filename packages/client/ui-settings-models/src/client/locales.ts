@@ -2,11 +2,11 @@
 
 /** English strings (the key-set source of truth for this pair). */
 export const en = {
-  metadataAutomatic: 'Automatic',
-  metadataSource: 'Input types, token limits and reasoning levels are fetched automatically from Models.dev when you save.',
+  metadataAutomatic: 'Auto or enter a value',
+  metadataSource: 'Review the suggested token limits, input types and reasoning levels. You can edit them for each model.',
   modelReasoningUnsupported: 'Reasoning is not supported.',
   modelReasoningUnknown: 'The catalog does not specify reasoning levels.',
-  metadataMissing: 'Could not find complete model metadata for: {models}. Check the exact model ID or retry after the public catalog is available.',
+  metadataMissing: 'Complete the token limits and input types for these models: {models}.',
   nav: 'Models',
   deepSeekAccount: 'DeepSeek Account',
   title: 'Models',
@@ -187,11 +187,11 @@ export type ModelsKey = keyof typeof en
 
 /** Chinese strings (same keys as {@link en}). */
 export const zh: { [Key in keyof typeof en]: string } = {
-  metadataAutomatic: '自动获取',
-  metadataSource: '保存时自动从 Models.dev 获取输入类型、Token 上限和推理等级，无需手动填写。',
+  metadataAutomatic: '自动获取或手动输入',
+  metadataSource: '可按模型修改自动获取的参数，也可手动填写 Token 上限、选择输入类型和推理等级。',
   modelReasoningUnsupported: '不支持推理',
   modelReasoningUnknown: '目录未提供可选推理等级',
-  metadataMissing: '未找到以下模型的完整能力信息：{models}。请检查完整模型 ID，或在公开目录恢复后重试。',
+  metadataMissing: '请补全这些模型的上下文窗口、最大输出 token 数和输入类型：{models}',
   nav: '模型',
   deepSeekAccount: 'DeepSeek 账号',
   title: '模型',
@@ -369,11 +369,11 @@ export const zh: { [Key in keyof typeof en]: string } = {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
-  metadataAutomatic: '自動取得',
-  metadataSource: '保存時に Models.dev から入力形式、トークン上限、推論レベルを自動取得します。',
+  metadataAutomatic: '自動取得または入力',
+  metadataSource: '取得したトークン上限、入力形式、推論レベルはモデルごとに編集できます。',
   modelReasoningUnsupported: '推論はサポートされていません。',
   modelReasoningUnknown: 'カタログに推論レベルがありません。',
-  metadataMissing: '完全なモデル情報が見つかりません：{models}。モデル ID を確認するか、再試行してください。',
+  metadataMissing: '次のモデルのトークン上限と入力形式を設定してください：{models}',
   'nav': 'モデル',
   'deepSeekAccount': 'DeepSeekアカウント',
   'title': 'モデル',
@@ -551,11 +551,11 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
-  metadataAutomatic: 'Automático',
-  metadataSource: 'Los tipos de entrada, límites y niveles de razonamiento se obtienen de Models.dev al guardar.',
+  metadataAutomatic: 'Automático o manual',
+  metadataSource: 'Puedes editar los límites de tokens, los tipos de entrada y los niveles de razonamiento sugeridos para cada modelo.',
   modelReasoningUnsupported: 'El razonamiento no está disponible.',
   modelReasoningUnknown: 'El catálogo no especifica niveles de razonamiento.',
-  metadataMissing: 'Faltan metadatos para: {models}. Comprueba el ID o inténtalo de nuevo.',
+  metadataMissing: 'Completa los límites de tokens y los tipos de entrada de estos modelos: {models}.',
   nav: 'Modelos',
   deepSeekAccount: 'Cuenta DeepSeek',
   title: 'Modelos',
@@ -733,11 +733,11 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
-  metadataAutomatic: 'Automatique',
-  metadataSource: 'Les types d’entrée, limites et niveaux de raisonnement sont récupérés sur Models.dev à l’enregistrement.',
+  metadataAutomatic: 'Automatique ou saisie libre',
+  metadataSource: 'Vous pouvez modifier les limites de tokens, les types d’entrée et les niveaux de raisonnement proposés pour chaque modèle.',
   modelReasoningUnsupported: 'Le raisonnement n’est pas pris en charge.',
   modelReasoningUnknown: 'Le catalogue ne précise pas les niveaux de raisonnement.',
-  metadataMissing: 'Métadonnées incomplètes pour : {models}. Vérifiez l’ID ou réessayez.',
+  metadataMissing: 'Renseignez les limites de tokens et les types d’entrée des modèles suivants : {models}.',
   nav: 'Modèles',
   deepSeekAccount: 'Compte DeepSeek',
   title: 'Modèles',
@@ -915,11 +915,11 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
-  metadataAutomatic: 'Automatisch',
-  metadataSource: 'Eingabetypen, Tokenlimits und Denkstufen werden beim Speichern von Models.dev abgerufen.',
+  metadataAutomatic: 'Automatisch oder manuell',
+  metadataSource: 'Die vorgeschlagenen Tokenlimits, Eingabetypen und Denkstufen lassen sich für jedes Modell bearbeiten.',
   modelReasoningUnsupported: 'Denken wird nicht unterstützt.',
   modelReasoningUnknown: 'Der Katalog gibt keine Denkstufen an.',
-  metadataMissing: 'Unvollständige Modelldaten für: {models}. Prüfe die ID oder versuche es erneut.',
+  metadataMissing: 'Ergänze die Tokenlimits und Eingabetypen für diese Modelle: {models}.',
   nav: 'Modelle',
   deepSeekAccount: 'DeepSeek-Konto',
   title: 'Modelle',
@@ -1097,11 +1097,11 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
-  metadataAutomatic: 'Автоматически',
-  metadataSource: 'Типы ввода, лимиты токенов и уровни рассуждения загружаются с Models.dev при сохранении.',
+  metadataAutomatic: 'Автоматически или вручную',
+  metadataSource: 'Для каждой модели можно изменить предложенные лимиты токенов, типы ввода и уровни рассуждения.',
   modelReasoningUnsupported: 'Рассуждения не поддерживаются.',
   modelReasoningUnknown: 'В каталоге не указаны уровни рассуждения.',
-  metadataMissing: 'Неполные данные моделей: {models}. Проверьте ID или повторите попытку.',
+  metadataMissing: 'Укажите лимиты токенов и типы ввода для этих моделей: {models}.',
   nav: 'Модели',
   deepSeekAccount: 'DeepSeek Аккаунт',
   title: 'Модели',
@@ -1279,11 +1279,11 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
-  metadataAutomatic: 'Automático',
-  metadataSource: 'Os tipos de entrada, limites e níveis de raciocínio são obtidos do Models.dev ao guardar.',
+  metadataAutomatic: 'Automático ou manual',
+  metadataSource: 'Você pode editar os limites de tokens, os tipos de entrada e os níveis de raciocínio sugeridos para cada modelo.',
   modelReasoningUnsupported: 'O raciocínio não é suportado.',
   modelReasoningUnknown: 'O catálogo não especifica níveis de raciocínio.',
-  metadataMissing: 'Metadados incompletos para: {models}. Verifique o ID ou tente novamente.',
+  metadataMissing: 'Preencha os limites de tokens e os tipos de entrada destes modelos: {models}.',
   nav: 'Modelos',
   deepSeekAccount: 'DeepSeek Conta',
   title: 'Modelos',

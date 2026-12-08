@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import builtins
 import runpy
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,6 +13,53 @@ from PIL import Image, ImageDraw
 
 
 CHECKS = runpy.run_path(Path(__file__).resolve().parents[3] / "scripts/fixtures/office-render.py")
+
+
+@pytest.mark.parametrize(("winerror", "locked_file", "failures", "attempts"), [
+    (32, None, 1, 2),
+    (32, None, 21, 21),
+    (267, "dsoffice.exe", 1, 2),
+    (267, "dsoffice.exe", 21, 21),
+    (267, "other.exe", 1, 1),
+    (267, None, 1, 1),
+    (5, None, 1, 1),
+    (None, None, 1, 1),
+])
+def test_office_workspace_retries_only_transient_sharing_violations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, winerror: int | None, locked_file: str | None,
+    failures: int, attempts: int,
+) -> None:
+    root = tmp_path / "office"
+    root.mkdir()
+    error_type = NotADirectoryError if winerror == 267 else PermissionError
+    calls = 0
+    delays: list[float] = []
+
+    def cleanup() -> None:
+        nonlocal calls
+        calls += 1
+        if calls <= failures:
+            error = error_type(1, "cleanup failed", str(root / "dsoffice.exe"))
+            if winerror is not None:
+                error.winerror = winerror
+            if locked_file is not None:
+                sharing_error = PermissionError(1, "sharing violation", str(root / locked_file))
+                sharing_error.winerror = 32
+                try:
+                    raise sharing_error
+                except PermissionError:
+                    raise error
+            raise error
+        root.rmdir()
+
+    monkeypatch.setattr(CHECKS["tempfile"], "TemporaryDirectory", lambda **_: SimpleNamespace(name=str(root), cleanup=cleanup))
+    monkeypatch.setattr(CHECKS["time"], "sleep", delays.append)
+    with nullcontext() if failures < attempts else pytest.raises(error_type, match="cleanup failed"):
+        with CHECKS["workspace"]() as directory:
+            assert directory == root
+    assert calls == attempts
+    assert delays == [0.25] * (attempts - 1)
+    assert root.exists() == (failures >= attempts)
 
 
 def test_fixture_load_does_not_require_pillow(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -37,11 +37,14 @@ export function NativeAuthorizationPage({ api, initial, locale }: {
         const next = await api.poll(attempt.id)
         if (!disposed) setState(next)
       } catch (_error: unknown) {
+        let next: NativeAuthorizationState | null = null
         try {
-          const next = await api.state()
-          if (!disposed && next !== null) setState(next)
+          next = await api.state()
         } catch (_unavailable: unknown) { /* Keep the current attempt cancellable while Host recovers. */ }
-        if (!disposed) setFailed(true)
+        if (!disposed) {
+          if (next !== null) setState(next)
+          setFailed(true)
+        }
       }
       if (!disposed) timer = setTimeout(() => { void poll() }, 2000)
     }

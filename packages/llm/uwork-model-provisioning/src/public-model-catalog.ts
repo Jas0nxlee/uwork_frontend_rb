@@ -114,10 +114,9 @@ export function parseCatalog(value: unknown): CatalogIndex {
   if (!count) throw new Error('Empty catalog')
   const single = (matches: readonly CatalogMatch[] | undefined) =>
     matches?.length === 1 ? matches[0] : undefined
-  const consensus = (matches: readonly CatalogMatch[] | undefined) => {
-    if (!matches || matches.length < 2) return undefined
+  const consensus = (matches: readonly CatalogMatch[] = []) => {
     const first = matches[0]
-    if (first === undefined) return undefined
+    if (first === undefined || matches.length < 2) return undefined
     // Missing canonical records require agreement from multiple providers.
     const signature = JSON.stringify(first.model)
     return matches.every(item => JSON.stringify(item.model) === signature) ? first : undefined
@@ -127,13 +126,12 @@ export function parseCatalog(value: unknown): CatalogIndex {
     match(baseUrl, modelId) {
       const normalized = key(modelId),
         normalizedEndpoint = endpoint(baseUrl)
-      const candidates = normalizedEndpoint ? endpoints.get(normalizedEndpoint) : undefined
-      if (candidates?.length) {
+      const candidates = (normalizedEndpoint ? endpoints.get(normalizedEndpoint) : undefined) ?? []
+      const providerId = candidates[0]
+      if (providerId !== undefined) {
         if (candidates.length !== 1) return undefined
-        const providerId = candidates[0]
-        if (providerId === undefined) return undefined
         const models = byProvider.get(providerId)
-        const prefix = `${candidates[0]}/`
+        const prefix = `${providerId}/`
         return (
           single(models?.get(normalized)) ??
           (normalized.startsWith(prefix)

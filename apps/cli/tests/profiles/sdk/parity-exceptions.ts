@@ -39,5 +39,7 @@ export const parityExceptions: readonly ParityException[] = [
   { kind: 'config', key: 'sdk-jsonrpc-server', side: 'sdk', reason: sdkTransport },
   { kind: 'config', key: 'agent-preset-registry:/disabled', reason: presetRegistry },
   { kind: 'config', key: 'agent-preset-registry:/config', reason: presetRegistry },
+  { kind: 'config', key: 'compaction-basic:/config/headroomTokens',
+    reason: 'The Desktop presets reserve 8192 tokens for compaction to support 32768-token enterprise windows. The SDK inherits the compaction plugin default.' },
   { kind: 'config', key: 'connection:/config', reason: 'Desktop passes the trusted hosts of its Web server to the client connection; the SDK has no browser transport.' },
 ]

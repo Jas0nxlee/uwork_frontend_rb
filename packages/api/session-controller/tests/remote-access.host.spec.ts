@@ -88,9 +88,10 @@ async function harness(): Promise<{
   await ctx.plugin(TypertRegistry)
   await mountAgentLoopTestDependencies(ctx)
   const loop = await mountAgentLoopTestHarness(ctx)
-  const shared = await loop.create(SHARED, {}, { cwd: '/tmp' })
-  const hidden = await loop.create(PRIVATE, {}, { cwd: '/tmp' })
-  const controller = await createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
+  const model = { provider: 'p', model: 'm' }
+  const shared = await loop.create(SHARED, model, { cwd: '/tmp' })
+  const hidden = await loop.create(PRIVATE, model, { cwd: '/tmp' })
+  const controller = await createSessionTestController(ctx, { defaultModelSelection: () => model, cwd: '/tmp' })
   const as = (principal: Principal, method: string): Context => {
     const invocation: RemoteInvocation = {
       request: { namespace: 'session', method, args: {} },

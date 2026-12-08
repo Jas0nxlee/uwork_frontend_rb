@@ -7,6 +7,10 @@ import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { parseCatalog, type CatalogIndex } from './public-model-catalog.ts'
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 /** Deployment-owned public catalog settings. No provider credential is accepted. */
 export interface PublicModelCatalogConfig {
   /** HTTPS directory endpoint. */
@@ -54,7 +58,7 @@ export function installPublicModelDiscovery(ctx: Context, config: PublicModelCat
           fetchedAt = cached.fetchedAt
         } catch (error) {
           // The public cache is disposable; an invalid or absent file requires a network refresh.
-          ctx.logger.debug('Public model cache unavailable: %s', error instanceof Error ? error.message : String(error))
+          ctx.logger.debug('Public model cache unavailable: %s', errorMessage(error))
         }
       }
     }
@@ -97,7 +101,7 @@ export function installPublicModelDiscovery(ctx: Context, config: PublicModelCat
           await writeFile(temporary, JSON.stringify({ source: config.url, fetchedAt, data: next.data }), { flag: 'wx' })
           await rename(temporary, cacheFile)
         } catch (error) {
-          ctx.logger.warn('Could not persist public model catalog: %s', error instanceof Error ? error.message : String(error))
+          ctx.logger.warn('Could not persist public model catalog: %s', errorMessage(error))
         } finally {
           await rm(temporary, { force: true })
         }
@@ -105,7 +109,7 @@ export function installPublicModelDiscovery(ctx: Context, config: PublicModelCat
       return snapshot
     } catch (error) {
       retryAfter = Date.now() + config.retryMs
-      ctx.logger.warn('Public model catalog refresh failed: %s', error instanceof Error ? error.message : String(error))
+      ctx.logger.warn('Public model catalog refresh failed: %s', errorMessage(error))
       return snapshot
     }
   }
@@ -115,19 +119,16 @@ export function installPublicModelDiscovery(ctx: Context, config: PublicModelCat
       && model.maxTokens !== undefined && model.inputModalities !== undefined && model.reasoningLevels !== undefined)) return models
     signal?.throwIfAborted()
     lifetime.signal.throwIfAborted()
-    pending ??= refresh().finally(() => { pending = undefined })
     const active = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal])
-    let cancel: (() => void) | undefined
-    const aborted = new Promise<never>((_resolve, reject) => {
-      cancel = () => { reject(active.reason instanceof Error ? active.reason : new Error('Model discovery cancelled')) }
-      active.addEventListener('abort', cancel, { once: true })
-      if (active.aborted) cancel()
-    })
+    const aborted = Promise.withResolvers<never>()
+    const cancel = (): void => { aborted.reject(active.reason instanceof Error ? active.reason : new Error('Model discovery cancelled')) }
+    active.addEventListener('abort', cancel, { once: true })
     let catalog: CatalogIndex | undefined
     try {
-      catalog = await Promise.race([pending, aborted])
+      pending ??= refresh().finally(() => { pending = undefined })
+      catalog = await Promise.race([pending, aborted.promise])
     } finally {
-      if (cancel !== undefined) active.removeEventListener('abort', cancel)
+      active.removeEventListener('abort', cancel)
     }
     signal?.throwIfAborted()
     lifetime.signal.throwIfAborted()

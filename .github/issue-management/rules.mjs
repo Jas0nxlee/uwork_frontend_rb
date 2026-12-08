@@ -245,12 +245,12 @@ export function isInvalidIssueLabel(label) {
 }
 
 /**
- * Validate PR metadata and its referenced Issues.
- * @param {{authorType: string, labels: string[], references: ReturnType<typeof parseReferences>, issues: Map<number, {priority: string|null}>}} input PR snapshot.
+ * Validate repository labels and references against local Issues.
+ * @param {{labels: string[], references: ReturnType<typeof parseReferences>, issues: {has: (number: number) => boolean}}} input Labels, references and verified local Issue numbers.
+ * @param {boolean} requireIssueReference Whether native Issues are enabled on the base repository.
  * @returns {string[]} Validation errors.
  */
-export function validatePullRequest(input) {
-  if (!requiresPullRequestPolicy(input)) return []
+export function validatePullRequestMetadata(input, requireIssueReference) {
   const errors = []
   const kinds = input.labels.filter((label) => PR_KINDS.has(label))
   const unknownKinds = input.labels.filter(
@@ -261,7 +261,7 @@ export function validatePullRequest(input) {
   const priorities = input.labels.filter((label) => PRIORITIES.includes(label))
   const areas = input.labels.filter((label) => label.startsWith('area/'))
 
-  if (input.references.all.length === 0) {
+  if (requireIssueReference && input.references.all.length === 0) {
     errors.push('PR 正文必须引用至少一个同仓库 Issue；PR 编号（包括堆叠依赖 PR）不算 Issue 引用')
   }
   if (kinds.length !== 1) {
@@ -278,10 +278,22 @@ export function validatePullRequest(input) {
     if (!input.issues.has(number)) errors.push(`#${number} 不是同仓库 Issue`)
   }
 
+  return errors
+}
+
+/**
+ * Validate PR metadata and its referenced Issues.
+ * @param {{authorType: string, labels: string[], references: ReturnType<typeof parseReferences>, issues: Map<number, {priority: string|null}>}} input PR snapshot.
+ * @returns {string[]} Validation errors.
+ */
+export function validatePullRequest(input) {
+  if (!requiresPullRequestPolicy(input)) return []
+  const errors = validatePullRequestMetadata(input, true)
   const resolving = input.references.resolving
     .map((number) => [number, input.issues.get(number)])
     .filter((entry) => entry[1])
   if (resolving.length === 0) return errors
+  const priorities = input.labels.filter(label => PRIORITIES.includes(label))
 
   const issuePriorities = resolving
     .map(([, issue]) => issue.priority?.toLowerCase())

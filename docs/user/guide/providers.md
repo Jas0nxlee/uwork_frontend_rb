@@ -36,7 +36,9 @@ The Provider ID is permanent because requests, saved sessions, model defaults, a
 
 Under **Models**, choose **Fetch available models** to ask the endpoint which models it serves. The request uses the base URL, protocol, and key currently in the form, or a saved provider's stored key, and the reply opens a searchable picker: models already in the list start ticked, so search, tick the models to add, untick the ones to remove, and choose **Update list**. Configured models the endpoint does not list stay. Nothing is stored until you save or create the provider.
 
-Discovery reads the listing formats common gateways publish, but not every endpoint answers in one of them, so treat it as a convenience rather than a guarantee: when it fails or lists nothing, add the model ids by hand and they work just the same. A built-in provider is always answered from the installed catalog, even when its base URL points at a gateway, so fetch through a custom provider to see what the gateway really serves.
+Expand **Model options** for a selected model to review its context window, maximum output tokens, input types, and reasoning levels. You can edit the values returned by the endpoint or catalog. If a local server returns only a model ID, enter its token limits and select the input types it accepts. Add reasoning levels only when the endpoint supports selecting them. Fetching the list again keeps edits to models you leave selected. Save the provider to keep your changes.
+
+If discovery fails or returns an empty list, use **Add model** and enter the model ID manually. A built-in provider lists models from the installed catalog even when its base URL points at a gateway. To see which models the gateway serves, fetch the list through a custom provider.
 
 ## Select a model
 
@@ -58,7 +60,7 @@ For the standard Web UI launch with `dsh web`, `<profile>` is `web`, so the path
 
 ### Image input
 
-In **Settings → Models**, edit the provider and expand the model's **Model options**. **Input types** occupies its own row below the capacity fields. Select **Image** for a model that accepts images, and save. **Text** starts selected for a new custom model with no inherited image capability. At least one type must remain selected; select Image before clearing Text for an image-only model.
+In **Settings → Models**, edit the provider and expand the model's **Model options**. **Input types** occupies its own row below the capacity fields. Select **Image** for a model that accepts images, and save. In UWork desktop, a custom model with unknown input types starts with both boxes clear. Select the types your endpoint accepts. Other profiles can preselect inherited input types, usually Text. At least one type must remain selected; select Image before clearing Text for an image-only model.
 
 The checkboxes save `input` for pi-ai models and `inputModalities` for the direct DeepSeek adapter. You can also edit the model in `$DSH_HOME/profiles/<profile>/cordis.patch.yml`; for example, this custom pi-ai provider declares one text-only model and one vision model:
 
@@ -133,9 +135,9 @@ A model that needs a newer DeepSeek Harness fails with `CLIENT_UPGRADE_REQUIRED`
 
 ### Reasoning effort
 
-The model picker offers an **Effort** menu for a model that declares reasoning levels. A built-in provider's models inherit their levels from the installed catalog, and DeepSeek's models keep the adapter's levels. A model you enter by hand declares none until you add them, so until then the Effort entry does not appear in the menu and the endpoint's own default decides whether the model thinks.
+The model picker offers an **Effort** menu for a model that declares reasoning levels. A built-in provider's models inherit their levels from the installed catalog, and DeepSeek's models keep the adapter's levels. When neither you nor the catalog declares levels for a model, the picker omits the Effort menu and the endpoint decides whether the model thinks.
 
-On a built-in or custom model API provider, declare the levels in **Settings → Models**: edit the provider, expand the model's **Model options**, and turn on **Reasoning levels**. The rows start with off, low, medium, and high. Each row pairs a level with the **API value** sent for it, which defaults to the level name; change it only where the model provider's API documentation spells the level differently. Add or delete rows to match what the endpoint supports, keep at least one level besides off, and save. Levels declared for a built-in provider's model replace the ones it inherits. Turning the switch off removes the declaration, and a built-in provider's model then inherits its levels again.
+On a built-in or custom model API provider, declare the levels in **Settings → Models**: edit the provider, expand the model's **Model options**, and turn on **Reasoning levels**. The rows start with off, low, medium, and high. Each row pairs a level with the **API value** sent for it, which defaults to the level name; change it only where the model provider's API documentation spells the level differently. Add or delete rows to match what the endpoint supports, keep at least one level besides off, and save. Levels declared for a built-in provider's model replace the ones it inherits. Turning the switch off for a built-in provider restores its inherited levels. On a UWork desktop custom provider, turning it off keeps the levels disabled on subsequent fetches and saves.
 
 The page writes `reasoningEfforts` in `$DSH_HOME/profiles/<profile>/cordis.patch.yml`, where you can also declare the levels directly:
 

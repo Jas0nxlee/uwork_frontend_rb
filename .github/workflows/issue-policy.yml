@@ -27,7 +27,40 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if [ -f .github/issue-management/selective-preflight.json ]; then
+          if [[ "$GITHUB_REPOSITORY" != deepseek-harness/deepseek-harness ]]; then
+            node --input-type=module <<'NODE'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import { api } from './.github/issue-management/github.mjs'
+          import { parseReferences, requiresPullRequestPolicy } from './.github/issue-management/rules.mjs'
+          const repository = process.env.GITHUB_REPOSITORY
+          const { pull_request: { number } } = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
+          const prefix = `/repos/${repository}`
+          const pull = await api(`${prefix}/pulls/${number}`)
+          const hasIssues = pull.base.repo.has_issues
+          if (typeof hasIssues !== 'boolean' || pull.base.repo.full_name.toLowerCase() !== repository.toLowerCase()) {
+            throw Error('Missing or inconsistent base repository metadata')
+          }
+          const state = { isDraft: pull.draft, authorType: pull.user.type, reviewRequestCount: 0, reviewCount: 0 }
+          if (!state.isDraft && !['Bot', 'App'].includes(state.authorType)) {
+            const [requested, reviews] = await Promise.all([
+              api(`${prefix}/pulls/${number}/requested_reviewers`), api(`${prefix}/pulls/${number}/reviews?per_page=1`),
+            ])
+            state.reviewRequestCount = requested.users.length + requested.teams.length
+            state.reviewCount = reviews.length
+          }
+          const references = parseReferences({ body: hasIssues ? pull.body ?? '' : '', repository })
+          const issues = []
+          if (requiresPullRequestPolicy(state)) {
+            for (const id of references.all) {
+              const issue = await api(`${prefix}/issues/${id}`, { allow404: true })
+              if (issue && !issue.pull_request) issues.push(id)
+            }
+          }
+          fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'fork-pr-policy.json'),
+            JSON.stringify({ state, labels: pull.labels.map(label => label.name), hasIssues, references, issues }))
+          NODE
+          elif [ -f .github/issue-management/selective-preflight.json ]; then
             node .github/issue-management/policy.mjs pr-preflight
           else
             node --input-type=module <<'NODE'
@@ -40,7 +73,7 @@ jobs:
           fi
       - name: Create Project read token
         id: app-token
-        if: ${{ steps.preflight.outputs.needs-project == 'true' }}
+        if: ${{ github.repository == 'deepseek-harness/deepseek-harness' && steps.preflight.outputs.needs-project == 'true' }}
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
         with:
           client-id: ${{ vars.DSH_ISSUE_APP_CLIENT_ID }}
@@ -51,8 +84,35 @@ jobs:
           permission-organization-projects: read
       # Re-read current state even after an exempt preflight; never replace a failure with an edit skip.
       - name: Validate pull request
-        if: ${{ steps.preflight.outputs.legacy-automated != 'true' }}
+        if: ${{ github.repository == 'deepseek-harness/deepseek-harness' && steps.preflight.outputs.legacy-automated != 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PROJECT_TOKEN: ${{ steps.app-token.outputs.token }}
         run: node .github/issue-management/policy.mjs pr
+      - name: Validate fork pull request
+        if: ${{ github.repository != 'deepseek-harness/deepseek-harness' }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import * as rules from './.github/issue-management/rules.mjs'
+          const { state, labels, hasIssues, references, issues } = JSON.parse(
+            fs.readFileSync(path.join(process.env.RUNNER_TEMP, 'fork-pr-policy.json'), 'utf8'))
+          if (!rules.requiresPullRequestPolicy(state)) {
+            console.log('Issue policy exempt: draft, automated author or no requested/submitted review.')
+          } else {
+            const snapshot = { ...state, labels, references, issues: new Set(issues) }
+            let errors
+            if (rules.validatePullRequestMetadata) {
+              errors = rules.validatePullRequestMetadata(snapshot, hasIssues)
+            } else {
+              // Earlier default branches combine label/Issue validation with organization Project priorities.
+              // All fork references count as local links; this fork has no access to the upstream Project.
+              errors = rules.validatePullRequest({ ...snapshot, references: { ...references, resolving: [] } })
+              if (!hasIssues) errors = errors.filter(error => error !== 'PR 正文必须引用至少一个同仓库 Issue；PR 编号（包括堆叠依赖 PR）不算 Issue 引用')
+            }
+            if (errors.length) throw Error(errors.join('\n'))
+            console.log(hasIssues ? 'PR labels and local Issue references validated.' : 'PR labels validated; this repository has Issues disabled.')
+          }
+          NODE

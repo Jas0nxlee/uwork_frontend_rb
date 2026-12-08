@@ -143,7 +143,8 @@ try {
   const logsAtGate = await physicalLogs()
   let providerClosed = false
   if (disposition === 'dispose') {
-    closing = Promise.resolve(originalFiber.dispose()).then(() => { providerClosed = true })
+    // Withdrawing the Loader entry avoids persisting a self-disposal that could disable its replacement.
+    closing = controller.update({ disabled: true }).then(() => { providerClosed = true })
   }
   gate.release.resolve(undefined)
   const outcome = await work

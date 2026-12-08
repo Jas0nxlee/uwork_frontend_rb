@@ -997,7 +997,7 @@ test('keeps trusted preflight before token minting and required policy unconditi
   assert.ok(!job.slice(0, job.indexOf('    steps:')).includes('    if:'))
   assert.ok(source.includes('types: [opened, edited, synchronize, reopened, labeled, unlabeled, ready_for_review, review_requested]'))
   const steps = job.split('      - name: ').slice(1)
-  assert.equal(steps.length, 4)
+  assert.equal(steps.length, 5)
   assert.ok(steps[0].includes('ref: ${{ github.event.repository.default_branch }}'))
   assert.ok(steps[0].includes('persist-credentials: false'))
   assert.doesNotMatch(source, /pull_request\.head|pull_request_target/)
@@ -1006,11 +1006,69 @@ test('keeps trusted preflight before token minting and required policy unconditi
   assert.ok(steps[1].includes('node .github/issue-management/policy.mjs pr-preflight'))
   assert.ok(steps[1].includes('if [ -f .github/issue-management/selective-preflight.json ]; then'))
   assert.doesNotMatch(steps[1], /secrets\.|PROJECT_TOKEN|if:/)
-  assert.ok(steps[2].includes("if: ${{ steps.preflight.outputs.needs-project == 'true' }}"))
+  assert.ok(steps[2].includes("if: ${{ github.repository == 'deepseek-harness/deepseek-harness' && steps.preflight.outputs.needs-project == 'true' }}"))
   assert.ok(steps[2].includes('permission-organization-projects: read'))
   assert.ok(steps[3].includes('PROJECT_TOKEN: ${{ steps.app-token.outputs.token }}'))
   assert.ok(steps[3].includes('run: node .github/issue-management/policy.mjs pr'))
-  assert.ok(steps[3].includes("if: ${{ steps.preflight.outputs.legacy-automated != 'true' }}"))
+  assert.ok(steps[3].includes("if: ${{ github.repository == 'deepseek-harness/deepseek-harness' && steps.preflight.outputs.legacy-automated != 'true' }}"))
+})
+
+test('validates reviewed fork PRs against live fork labels and the repository Issues setting', { skip: process.platform === 'win32' }, (t) => {
+  const temp = mkdtempSync(join(tmpdir(), 'fork-issue-policy-'))
+  t.after(() => rmSync(temp, { recursive: true, force: true }))
+  const workflow = readFileSync(new URL('../workflows/issue-policy.yml', import.meta.url), 'utf8')
+  const script = name => workflow.split('      - name: ' + name + '\n')[1].split('      - name: ')[0]
+    .split('        run: |\n')[1].split('\n').map(line => line.slice(10)).join('\n')
+  const read = script('Determine policy eligibility')
+  const validate = script('Validate fork pull request')
+  const repository = 'Example/workbench'
+  const event = join(temp, 'event')
+  writeFileSync(event, '{"pull_request":{"number":2}}')
+  const env = { PATH: process.env.PATH, GITHUB_REPOSITORY: repository, GITHUB_EVENT_PATH: event, RUNNER_TEMP: temp }
+  const mock = join(temp, 'api.mjs')
+  writeFileSync(mock, `
+    globalThis.fetch = async url => {
+      const fixture = JSON.parse(process.env.FORK_FIXTURE)
+      const path = new URL(url).pathname
+      if (!path.startsWith('/repos/Example/workbench/')) throw Error('unexpected repository: ' + path)
+      if (path.endsWith('/pulls/2')) return Response.json({draft: false, user: { type: 'User' },
+        labels: fixture.labels.map(name => ({name})), base: {repo: {full_name: 'Example/workbench', has_issues: fixture.hasIssues}}, body: fixture.body})
+      if (path.endsWith('/requested_reviewers')) return Response.json({users: ['reviewer'], teams: []})
+      if (path.endsWith('/reviews')) return Response.json([])
+      if (fixture.hasIssues && path.endsWith('/issues/4')) return Response.json({number: 4})
+      if (fixture.hasIssues && path.endsWith('/issues/2')) return Response.json({number: 2, pull_request: {}})
+      throw Error('unexpected request: ' + path)
+    }
+  `)
+  const run = (code, environment, cwd = new URL('../../', import.meta.url)) => spawnSync('bash', ['-eo', 'pipefail', '-c', code], {
+    cwd, env: environment, encoding: 'utf8',
+  })
+  const legacy = join(temp, 'previous-base')
+  const legacyRules = join(legacy, '.github', 'issue-management')
+  mkdirSync(legacyRules, { recursive: true })
+  writeFileSync(join(legacyRules, 'rules.mjs'),
+    `export { requiresPullRequestPolicy, validatePullRequest } from '${new URL('./rules.mjs', import.meta.url).href}'\n`)
+  const labels = ['kind/bug-fix', 'area/client']
+  for (const [hasIssues, candidate, body, message] of [
+    [false, labels, 'Refs #23', null],
+    [false, [], '', 'kind/*'],
+    [false, [...labels, 'source/user'], '', 'source/*'],
+    [false, ['kind/bug', 'area/client'], '', 'kind/*'],
+    [false, ['kind/bug-fix'], '', 'area/'],
+    [false, [...labels, 'p0', 'p3'], '', 'p0–p3'],
+    [true, labels, 'Refs upstream/project#4 and PR #2', '#2'],
+    [true, labels, 'Refs #4 and PR #2', '#2'],
+    [true, labels, 'Fixes #4', null],
+  ]) {
+    const readResult = run(read, { ...env, GITHUB_TOKEN: 'read-token', NODE_OPTIONS: '--import=' + mock,
+      FORK_FIXTURE: JSON.stringify({hasIssues, labels: candidate, body}) })
+    assert.equal(readResult.status, 0, readResult.stderr)
+    for (const cwd of [undefined, legacy]) {
+      const result = run(validate, env, cwd)
+      assert.equal(result.status, message === null ? 0 : 1, result.stderr)
+      if (message) assert.ok(result.stderr.includes(message), result.stderr)
+    }
+  }
 })
 
 test('runs trusted rollout selection with absent and present capability markers', { skip: process.platform === 'win32' ? 'The policy workflow executes under hosted Ubuntu bash' : false }, (t) => {
@@ -1042,7 +1100,7 @@ test('runs trusted rollout selection with absent and present capability markers'
       : "throw new Error('preflight unavailable or failed')\n")
     const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
       cwd,
-      env: { PATH: process.env.PATH, GITHUB_EVENT_PATH: eventPath, GITHUB_OUTPUT: outputPath },
+      env: { PATH: process.env.PATH, GITHUB_REPOSITORY: 'deepseek-harness/deepseek-harness', GITHUB_EVENT_PATH: eventPath, GITHUB_OUTPUT: outputPath },
       encoding: 'utf8',
       timeout: 30_000,
     })
@@ -1064,7 +1122,7 @@ test('allocates lifecycle runners only for relevant reviews and PR body edits', 
   assert.deepEqual(actions(pulls), ['opened', 'edited', 'reopened', 'review_requested'])
   const job = source.slice(source.indexOf('  lifecycle:'))
   const beforeSteps = job.slice(0, job.indexOf('    steps:'))
-  assert.ok(beforeSteps.includes('    if: >-'))
+  assert.ok(beforeSteps.includes("github.repository == 'deepseek-harness/deepseek-harness' &&"))
   assert.ok(beforeSteps.includes("(github.event_name != 'pull_request_review' || github.event.review.state == 'changes_requested') &&"))
   assert.ok(beforeSteps.includes("(github.event_name != 'pull_request' || github.event.action != 'edited' || github.event.changes.body != null)"))
   assert.ok(source.includes('ref: ${{ github.event.repository.default_branch }}'))

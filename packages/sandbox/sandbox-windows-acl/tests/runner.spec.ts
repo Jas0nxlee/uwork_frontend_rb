@@ -5,7 +5,7 @@
  * production confined execution walks.
  */
 
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -535,33 +535,60 @@ describe.skipIf(!isWin32 || !pwshAvailable())('windows-acl runner', () => {
     const granted = join(scratchRoot, 'fullcontrol-root')
     const child = join(granted, 'child')
     mkdirSync(granted)
+    const runProbe = (script: string): string => execFileSync(resolvePwshPath(), [
+      '-NoLogo', '-NonInteractive', '-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64'),
+    ], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, DSH_ACL_PROBE_ROOT: granted } })
+    // Start with an ordinary inheriting user ACL, independent of the runner's TEMP descriptor.
+    runProbe(`
+$ErrorActionPreference = 'Stop'
+$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+$acl = [System.Security.AccessControl.DirectorySecurity]::new()
+$acl.SetAccessRuleProtection($true, $false)
+$acl.SetOwner($user)
+$acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
+  $user, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+[System.IO.FileSystemAclExtensions]::SetAccessControl([System.IO.DirectoryInfo]::new($env:DSH_ACL_PROBE_ROOT), $acl)
+`)
     mkdirSync(child)
     writeFileSync(join(granted, 'file.txt'), 'x')
     writeFileSync(join(child, 'deep.txt'), 'x')
     const grant = AclWriteGrant.create(workspaceWriteSid(granted))
-    grant.add(granted, true)
     try {
       const probe = `
-$ErrorActionPreference='SilentlyContinue'
+$ErrorActionPreference='Stop'
 Add-Type -Namespace P -Name F -MemberDefinition @'
-[DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode, EntryPoint="CreateFileW")]
-public static extern IntPtr CreateFileW(string n, uint a, uint s, IntPtr sa, uint d, uint f, IntPtr t);
+[DllImport("advapi32.dll", SetLastError=true)]
+public static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, IntPtr state, uint length, IntPtr previous, IntPtr needed);
+[DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode, ExactSpelling=true)]
+private static extern IntPtr CreateFileW(string n, uint a, uint s, IntPtr sa, uint d, uint f, IntPtr t);
 [DllImport("kernel32.dll", SetLastError=true)]
-public static extern bool CloseHandle(IntPtr h);
-'@ | Out-Null
-function TryOpen([string]$label, [string]$path) {
-  $h = [P.F]::CreateFileW($path, 0x10000000, 7, [IntPtr]::Zero, 3, 0x02000000, [IntPtr]::Zero)
-  if ($h -eq [IntPtr]::new(-1)) { "$($label): DENIED" } else { [void][P.F]::CloseHandle($h); "$($label): OK" }
+private static extern bool CloseHandle(IntPtr h);
+public static int FullControlOpen(string path, bool directory) {
+  var h = CreateFileW(path, 0x10000000, 7, IntPtr.Zero, 3, directory ? 0x02000000u : 0u, IntPtr.Zero);
+  if (h == new IntPtr(-1)) return Marshal.GetLastWin32Error();
+  if (!CloseHandle(h)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+  return 0;
 }
-TryOpen 'FILE' '${join(granted, 'file.txt')}'
-TryOpen 'NESTED-FILE' '${join(child, 'deep.txt')}'
-TryOpen 'DIRECTORY' '${child}'
+'@ | Out-Null
+# The directory open needs FILE_FLAG_BACKUP_SEMANTICS. Drop privileges in this probe process
+# so it checks the DACL even when the runner account can perform backup or restore operations.
+$identity = [System.Security.Principal.WindowsIdentity]::GetCurrent([System.Security.Principal.TokenAccessLevels]::AdjustPrivileges)
+try {
+  if (![P.F]::AdjustTokenPrivileges($identity.Token, $true, [IntPtr]::Zero, 0, [IntPtr]::Zero, [IntPtr]::Zero)) {
+    throw 'Could not disable privileges in the test process'
+  }
+} finally {
+  $identity.Dispose()
+}
+$root = $env:DSH_ACL_PROBE_ROOT
+'file=' + [P.F]::FullControlOpen((Join-Path $root 'file.txt'), $false)
+'nestedFile=' + [P.F]::FullControlOpen((Join-Path $root 'child/deep.txt'), $false)
+'directory=' + [P.F]::FullControlOpen((Join-Path $root 'child'), $true)
 `
-      const result = spawnSync('pwsh', ['-NoLogo', '-NonInteractive', '-NoProfile', '-Command', probe], { encoding: 'utf8', timeout: 60_000 })
-      expect(result.status, `stderr: ${result.stderr}`).toBe(0)
-      expect(result.stdout).toContain('FILE: OK')
-      expect(result.stdout).toContain('NESTED-FILE: OK')
-      expect(result.stdout).toContain('DIRECTORY: DENIED')
+      const openResults = (): string[] => runProbe(probe).trim().split(/\r?\n/u)
+      expect(openResults()).toEqual(['file=0', 'nestedFile=0', 'directory=0'])
+      grant.add(granted, true)
+      expect(openResults()).toEqual(['file=0', 'nestedFile=0', 'directory=5']) // ERROR_ACCESS_DENIED
     } finally {
       grant.dispose()
       rmSync(granted, { recursive: true, force: true })

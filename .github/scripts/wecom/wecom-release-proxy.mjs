@@ -134,15 +134,15 @@ async function downloadBinary(directory, signal) {
   return path;
 }
 
-function connect() {
-  return new Promise((resolveConnect, reject) => {
+function isProxyListening() {
+  return new Promise((resolveListening) => {
     const socket = createConnection({ host: "127.0.0.1", port: 17890 });
     socket.setTimeout(200, () => socket.destroy(new Error("timeout")));
     socket.once("connect", () => {
       socket.destroy();
-      resolveConnect();
+      resolveListening(true);
     });
-    socket.once("error", reject);
+    socket.once("error", () => resolveListening(false));
   });
 }
 
@@ -150,12 +150,7 @@ async function waitForProxy(child, signal) {
   for (let attempt = 0; attempt < 100; attempt++) {
     signal.throwIfAborted();
     if (child.exitCode !== null || child.signalCode !== null) throw new Error("微盘代理启动失败");
-    try {
-      await connect();
-      return;
-    } catch {
-      /* 轮询真实监听状态，不能把固定延时当作就绪。 */
-    }
+    if (await isProxyListening()) return;
     await sleep(100, undefined, { signal });
   }
   throw new Error("微盘代理未能开启本地入口");
@@ -225,14 +220,7 @@ export async function withWecomProxy({
   process.once("SIGINT", cancel);
   try {
     // 避免把机器上已有的代理误认成本次启动的固定出口。
-    let occupied = false;
-    try {
-      await connect();
-      occupied = true;
-    } catch {
-      /* 未监听时才允许启动本次子进程。 */
-    }
-    if (occupied) throw new Error("微盘代理本地端口已被占用，停止同步");
+    if (await isProxyListening()) throw new Error("微盘代理本地端口已被占用，停止同步");
     const configPath = join(directory, "config.json");
     await writeFile(configPath, JSON.stringify(config), { mode: 0o600 });
     const binary = await resolveBinary(directory, controller.signal);

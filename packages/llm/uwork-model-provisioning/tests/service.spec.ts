@@ -1,6 +1,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { createHash } from 'node:crypto'
+import LlmRuntime from '@deepseek-ai/dsh-llm'
 import type { CredentialRecord } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-uwork-enterprise'
 import Provisioning from '../src/index.ts'
@@ -13,6 +14,7 @@ const input = (): ProvisionInput => ({ binding: { orgId: 'org', userId: 'user', 
 afterEach(() => vi.unstubAllGlobals())
 async function fixture(options: {
   gateway?: boolean
+  catalogs?: Pick<Schemastery.TypeS<typeof Provisioning.Config>, 'legacyTextCatalog' | 'modelCatalog' | 'publicModelCatalog'>
   initial?: CredentialRecord
   preferredModels?: string[]
   skipRecovery?: boolean
@@ -62,7 +64,8 @@ async function fixture(options: {
     },
   } as never)
   ctx.provide('agentDefaultModel', { currentSelection: () => defaultSelection, saveSelection: async (next: typeof defaultSelection) => { defaultSelection = next } } as never)
-  await ctx.plugin(Provisioning, options.gateway ? { gatewayApiBaseUrl: 'https://control.example', allowedModelEndpointOrigins: ['https://models.example'], preferredModels: options.preferredModels ?? ['m'] } : {})
+  await ctx.plugin(Provisioning, { ...options.catalogs, ...(options.gateway ? { gatewayApiBaseUrl: 'https://control.example',
+    allowedModelEndpointOrigins: ['https://models.example'], preferredModels: options.preferredModels ?? ['m'] } : {}) })
   if (!options.skipRecovery) await ctx.uworkModelProvisioning.recover()
   return { ctx, secrets, records, protections,
     repairJournal: () => { journalUnavailable = false },
@@ -311,4 +314,53 @@ it('waits for owned startup reconciliation to settle during disposal', async () 
   try { expect(settled).toBe(false) } finally { read.resolve(undefined) }
   await closing
   expect(settled).toBe(true)
+})
+
+const legacy = { modelIds: ['m'], contextWindow: 8192, maxOutputTokens: 1024 }
+const catalogModel = { id: 'm', contextWindow: 8192, maxOutputTokens: 1024,
+  inputModalities: ['text' as const], supportsTools: true, supportsReasoning: true, reasoningLevels: ['low' as const] }
+
+it.each([
+  { ...legacy, maxOutputTokens: legacy.contextWindow }, { ...legacy, modelIds: [] },
+  { ...legacy, modelIds: ['m', 'm'] }, { ...legacy, modelIds: [' '] }, { ...legacy, modelIds: ['m '] },
+])('rejects invalid legacy model IDs or budgets at plugin startup: %j', async (legacyTextCatalog) => {
+  await expect(fixture({ catalogs: { legacyTextCatalog } })).rejects.toThrow('Invalid legacy enterprise model catalog')
+})
+
+it.each([
+  [catalogModel, catalogModel], [{ ...catalogModel, id: ' ' }], [{ ...catalogModel, id: 'm ' }],
+  [{ ...catalogModel, maxOutputTokens: catalogModel.contextWindow }],
+  [{ ...catalogModel, inputModalities: ['image' as const] }], [{ ...catalogModel, reasoningLevels: [] }],
+])('rejects inconsistent enterprise model declarations at plugin startup: %j', async (...modelCatalog) => {
+  await expect(fixture({ catalogs: { modelCatalog } })).rejects.toThrow('Invalid enterprise model capability catalog')
+})
+
+it('applies a configured model declaration when the authorized endpoint returns only an ID', async () => {
+  const f = await fixture({ gateway: true, catalogs: { modelCatalog: [catalogModel], legacyTextCatalog: legacy } })
+  identity(f.ctx)
+  const calls = gateway()
+  const respond = calls.getMockImplementation()!
+  calls.mockImplementation((url, init) => url.pathname === '/v1/models'
+    ? Promise.resolve(Response.json({ data: [{ id: 'm' }] })) : respond(url, init))
+  const result = await f.ctx.uworkModelProvisioning.syncCurrent()
+  expect(result.status).toBe('ready')
+  if (result.status !== 'ready') throw new Error('Expected a provisioned route')
+  expect(f.value.providers).toMatchObject({ [result.provider]: { models: [{
+    id: 'm', contextWindow: 8192, maxTokens: 1024, reasoningEfforts: { low: 'low' },
+    compat: { maxTokensField: 'max_tokens', supportsReasoningEffort: true },
+  }] } })
+})
+
+it('enriches personal model discovery when the public catalog is configured and the LLM service loads', async () => {
+  const url = 'https://catalog.example/models.json'
+  const fetcher = vi.fn(async () => Response.json({ vendor: { id: 'vendor', api: 'https://models.example/v1', models: {
+    personal: { id: 'personal', limit: { context: 32768 } },
+  } } }))
+  vi.stubGlobal('fetch', fetcher)
+  const f = await fixture({ catalogs: { publicModelCatalog: { url, maxBytes: 4096, timeoutMs: 1000, ttlMs: 1000, retryMs: 1000 } } })
+  await f.ctx.plugin(LlmRuntime)
+  await f.ctx.fiber.await()
+  f.ctx.effect(() => f.ctx.llm.registerModelDiscovery('test', async () => [{ id: 'personal' }]))
+  expect(await f.ctx.llm.discoverModels('test', { provider: 'personal', baseURL: 'https://models.example/v1' })).toMatchObject([{ id: 'personal', contextWindow: 32768 }])
+  expect(fetcher).toHaveBeenCalledOnce()
 })

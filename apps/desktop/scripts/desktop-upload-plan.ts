@@ -1,6 +1,4 @@
 /** Validate packaged Desktop update artifacts before any network upload begins. */
-import { desktopArtifactStem } from './desktop-product.ts'
-
 import type { DesktopPackageTargetName } from './package-target.ts'
 import type { DesktopUploadArtifact, DesktopUploadPlan } from '@deepseek-ai/dsh-desktop-publisher/desktop-upload-types.ts'
 import { createHash } from 'node:crypto'
@@ -227,9 +225,7 @@ export async function createDesktopUploadPlan(
     throw new Error(`desktop upload: ${metadataFilename}.files must contain exactly one target update file`)
   }
 
-  const artifactStem = options.packagedDistribution === undefined
-    ? distribution?.artifactStem ?? desktopArtifactStem
-    : distribution?.artifactStem ?? 'deepseek-harness'
+  const artifactStem = distribution?.artifactStem ?? 'deepseek-harness'
   const base = `${artifactStem}-${buildVersion}-${target.os}-${target.arch}`
   const updaterExtension = target.platform === 'darwin' ? 'zip' : 'exe'
   const updaterInfo = updateFileInfo(metadata.files[0], `${metadataFilename}.files[0]`, `${base}.${updaterExtension}`)

@@ -26,6 +26,7 @@
     "tests/uwork-workbench.e2e.ts",
     "tests/uwork-interactions.e2e.ts",
     "tests/uwork-conversation.e2e.ts",
+    "tests/uwork-custom-model.e2e.ts",
     "tests/uwork-enterprise.e2e.ts",
     "tests/uwork-enterprise-usage.e2e.ts",
     "tests/device-pairing.e2e.ts",

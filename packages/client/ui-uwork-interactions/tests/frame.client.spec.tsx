@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { Context } from '@deepseek-ai/cordis'
 import { SlotRegistry as Slots } from '@deepseek-ai/dsh-client-ui-renderer/client'
+import { createDocumentPortal } from '@deepseek-ai/dsh-client-ui-renderer/src/client/document-portal.tsx'
 import type { ComposedProps, FactoryComponentPropsOf, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ApprovalCard } from '../../ui-approval/src/client/ApprovalCard.tsx'
 import type { ReactNode } from 'react'
@@ -21,6 +22,7 @@ function FrameOwner({ renderSlot }: PropsRenderSlots<'conversation.composer.fram
   })
 }
 
+const Portal = createDocumentPortal(document)
 const contexts: Context[] = []
 afterEach(async () => { cleanup(); await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose())) })
 
@@ -62,6 +64,7 @@ it.each(['allow', 'reject', 'escape'] as const)('retains native approval settlem
     canAnswer: () => true, onAllow: allow, onReject: reject,
     renderSlot: vi.fn(() => null),
     t: (key: string) => ({ reject: 'Reject', allowOnce: 'Allow once', 'detail.aria': 'Request detail' })[key] ?? key,
+    useDocumentPortal: () => Portal,
   } as FactoryComponentPropsOf<'conversation.approval.card'>
   render(<Frame interactionKind="approval"><ApprovalCard {...props} /></Frame>)
   if (action === 'escape') {
@@ -79,6 +82,7 @@ it('keeps native submitting and retry behavior after an answer failure', async (
   const props = {
     requestKey: 'retry-request', title: 'Retry remains with the native card', canAnswer: () => true,
     onAllow: allow, onReject: vi.fn(async () => {}), renderSlot: vi.fn(() => null), t: (key: string) => key,
+    useDocumentPortal: () => Portal,
   } as FactoryComponentPropsOf<'conversation.approval.card'>
   render(<Frame interactionKind="approval"><ApprovalCard {...props} /></Frame>)
   const button = screen.getByRole('button', { name: 'allowOnce' })

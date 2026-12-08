@@ -1809,7 +1809,7 @@ export function watchConsole(page: Page): WebConsoleTripwire {
     const text = message.text()
     if (/connection lost|gap repair|discontinuous|web boot: warning/i.test(text)) warnings.push(text)
   })
-  page.on('pageerror', (error) => { pageErrors.push(String(error)) })
+  page.on('pageerror', (error) => { pageErrors.push(error.stack ?? String(error)) })
   return { warnings, pageErrors }
 }
 

@@ -59,6 +59,16 @@ type PromptContentCandidate =
   | SessionPromptRequest['content'][number]
   | Extract<SessionUpdateQueueRequest['action'], { readonly kind: 'edit' }>['content'][number]
 
+/** Resolve the effective model at the point of prompt admission. */
+function requirePromptModel(agent: Agent): AgentModelSelection {
+  const current = agent.model.current()
+  if (current === undefined) {
+    throw new RemoteError('session/model-unavailable', 'Select an available model before sending a message.',
+      { provider: '', model: '' })
+  }
+  return current
+}
+
 /**
  * Whether prompt content carries non-whitespace text or an attachment.
  * @param content - submitted or edited prompt parts.
@@ -343,10 +353,7 @@ export class SessionCommandController {
   async prompt(request: SessionPromptRequest, source: MessageSource): Promise<SessionPromptValue> {
     const agent = await this.resolveAgent(request.sessionId)
     if (this.hasPromptRequest(agent.session, request.requestId)) return { accepted: true }
-    if (agent.model.current() === undefined) {
-      throw new RemoteError('session/model-unavailable', 'Select an available model before sending a message.',
-        { provider: '', model: '' })
-    }
+    requirePromptModel(agent)
     if (request.content.length === 0) {
       try {
         return await agent.runMaintenance(() => {
@@ -374,16 +381,14 @@ export class SessionCommandController {
       try {
         if (this.hasPromptRequest(agent.session, request.requestId)) return { accepted: true }
         if (hasImage) {
-          const current = agent.model.current()
-          if (current !== undefined) {
-            const model = await this.ctx.llm.resolveModelInfo(current.provider, current.model)
-            if (model.inputModalities !== undefined && !model.inputModalities.includes('image')) {
-              throw new RemoteError(
-                'session/attachment-invalid',
-                `Model "${current.model}" does not support image input.`,
-                { reason: 'MODEL_DOES_NOT_SUPPORT_IMAGES' },
-              )
-            }
+          const current = requirePromptModel(agent)
+          const model = await this.ctx.llm.resolveModelInfo(current.provider, current.model)
+          if (model.inputModalities !== undefined && !model.inputModalities.includes('image')) {
+            throw new RemoteError(
+              'session/attachment-invalid',
+              `Model "${current.model}" does not support image input.`,
+              { reason: 'MODEL_DOES_NOT_SUPPORT_IMAGES' },
+            )
           }
         }
         const content = await this.ctx.attachments.admitPromptContent(admission.content)

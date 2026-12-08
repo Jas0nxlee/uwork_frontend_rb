@@ -13,7 +13,7 @@ import { execa } from 'execa'
 import { expect, it, type TestContext } from 'vitest'
 import { parseEntryYaml, stringifyEntryYaml } from '@deepseek-ai/cordis-plugin-include'
 import { profileEnvironment } from './fixtures/profile-environment.ts'
-import { assertParity, compareEntries, type ParityDifference } from './parity.ts'
+import { assertParity, compareEntries } from './parity.ts'
 
 const repo = fileURLToPath(new URL('../../../../../', import.meta.url))
 const PRESET = '@deepseek-ai/dsh-agent-preset'
@@ -51,7 +51,11 @@ function leaves(rows: readonly Row[], into = new Map<string, unknown>(), group: 
   for (const row of rows) {
     const disabled = combineDisabled(group, row.disabled ?? false)
     if (row.name === GROUP && Array.isArray(row.config)) leaves(row.config as Row[], into, disabled)
-    else if (row.id !== undefined) into.set(row.id, literal({ name: row.name, disabled, config: row.config }))
+    else if (row.id !== undefined) {
+      // Omitted compaction options inherit the plugin defaults. Compare overrides at individual option paths.
+      const config = row.name === '@deepseek-ai/dsh-compaction-basic' && row.config === undefined ? {} : row.config
+      into.set(row.id, literal({ name: row.name, disabled, config }))
+    }
   }
   return into
 }
@@ -119,28 +123,35 @@ async function fixture(test: TestContext) {
    * @param sdkPatches - overlay rows for the SDK side.
    * @param editDesktop - rewrites the Desktop rows before comparison, expressed as a profile patch so Loader semantics apply.
    */
-  return async (sdkPatches: object[] = [], editDesktop?: (rows: readonly Row[]) => Row[]): Promise<ParityDifference[]> => {
+  return async (sdkPatches: object[] = [], editDesktop?: (rows: readonly Row[]) => Row[]) => {
     const web = await dump('web')
     const desktop = editDesktop === undefined ? web : await dump('web', editDesktop(web))
     const [sdk, desktopRows] = pairRows(sdkRows(await dump('sdk', sdkPatches)), desktop)
-    return compareEntries('config', 'config', sdk, desktopRows)
+    return { sdk, desktop: desktopRows, differences: compareEntries('config', 'config', sdk, desktopRows) }
   }
 }
 
 it('compares the SDK rows with the Desktop standard composition', async (test) => {
-  const differences = await fixture(test)
-  assertParity(['config'], await differences())
+  const compare = await fixture(test)
+  const { sdk, desktop, differences } = await compare()
+  expect(sdk.get('compaction-basic')).not.toHaveProperty('config.headroomTokens')
+  expect(desktop.get('compaction-basic')).toHaveProperty('config.headroomTokens', 8192)
+  assertParity(['config'], differences)
 })
 
 it('detects a one-sided agent row change', async (test) => {
-  const differences = await fixture(test)
-  const changed = await differences([{ id: 'tool-todo', config: { allowParallelInProgress: false } }])
+  const compare = await fixture(test)
+  const { differences: changed } = await compare([
+    { id: 'tool-todo', config: { allowParallelInProgress: false } },
+    { id: 'compaction-basic', config: { thresholdRatio: 0.7 } },
+  ])
+  expect(() => { assertParity(['config'], changed) }).toThrow('config compaction-basic:/config/thresholdRatio (differs)')
   expect(() => { assertParity(['config'], changed) }).toThrow('config tool-todo:/config/allowParallelInProgress (differs)')
 })
 
 it('reads the members of a disabled preset group as disabled', async (test) => {
-  const differences = await fixture(test)
-  const changed = await differences([], (rows) => {
+  const compare = await fixture(test)
+  const { differences: changed } = await compare([], (rows) => {
     const preset = structuredClone(standardPreset(rows))
     const planning = preset.config.plugins.find(row => row.id === 'planning')
     if (planning === undefined) throw new Error('Desktop standard preset has no planning group')
@@ -151,8 +162,8 @@ it('reads the members of a disabled preset group as disabled', async (test) => {
 })
 
 it('detects SDK rows outside the preset: a host row change and an SDK-only row', async (test) => {
-  const differences = await fixture(test)
-  const changed = await differences([
+  const compare = await fixture(test)
+  const { differences: changed } = await compare([
     { id: 'repeat-tool-reminder', config: { thresholds: [3, 5, 9], exclude: ['todo_write', 'team_task_update', 'update_goal'], restartCountAfter: ['wait_agent', 'job_output', 'ask_user_question'], argumentsPreviewChars: 500 } },
     { insert: [{ id: 'parity-sdk-only', name: '@deepseek-ai/dsh-tool-present' }] },
   ])

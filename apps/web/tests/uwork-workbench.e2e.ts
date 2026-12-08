@@ -217,7 +217,7 @@ it('preserves native file and browser navigation across themes, fullscreen, spli
   }
   const treeToggle = column.locator('[data-files-navigator-toggle]:visible')
   if (await treeToggle.getAttribute('aria-expanded') !== 'true') await treeToggle.click()
-  const converted = page.waitForResponse(response => new URL(response.url()).pathname === '/api/officeToPdf/render', { timeout: 60_000 })
+  const converted = page.waitForResponse(response => new URL(response.url()).pathname === '/api/officeKit/render', { timeout: 60_000 })
   await column.locator('[data-files-navigator]:visible').getByRole('button', { name: 'read-only-document.docx', exact: true }).click()
   const conversion = await converted
   expect(conversion.headers()['content-type']).toMatch(/^multipart\/form-data;/u)

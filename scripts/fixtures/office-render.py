@@ -6,17 +6,48 @@ import json
 import shutil
 import subprocess
 import tempfile
+import time
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
+
+
+def _windows_sharing_violation(error: PermissionError | NotADirectoryError) -> bool:
+    if isinstance(error, NotADirectoryError):
+        # Python 3.10's TemporaryDirectory tries scandir on a file after unlink
+        # fails, so the final WinError 267 can wrap the original sharing violation.
+        cause = error.__context__
+        if (getattr(error, "winerror", None) != 267 or not isinstance(cause, PermissionError)
+                or error.filename is None or error.filename != cause.filename):
+            return False
+        error = cause
+    return getattr(error, "winerror", None) == 32
+
+
+@contextmanager
+def _temporary_workspace(prefix: str) -> Iterator[Path]:
+    temporary = tempfile.TemporaryDirectory(prefix=prefix)
+    try:
+        yield Path(temporary.name).resolve()
+    finally:
+        # Windows can briefly retain a sharing handle to the relocated Office
+        # executable after conversion. A lock that outlives five seconds is an error.
+        for attempt in range(21):
+            try:
+                temporary.cleanup()
+                break
+            except (PermissionError, NotADirectoryError) as error:
+                if attempt == 20 or not _windows_sharing_violation(error):
+                    raise
+                time.sleep(0.25)
+
 
 @contextmanager
 def workspace(artifacts: Path | None = None, *, prefix: str = "dsh-office-render-") -> Iterator[Path]:
     """Retain only Office inputs, PNG batches, and errors before cleaning the temporary root."""
     if artifacts is not None:
         artifacts.mkdir(parents=True, exist_ok=False)
-    with tempfile.TemporaryDirectory(prefix=prefix) as temporary:
-        root = Path(temporary).resolve()
+    with _temporary_workspace(prefix) as root:
         try:
             yield root
         except Exception as error:

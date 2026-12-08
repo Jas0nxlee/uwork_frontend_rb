@@ -81,7 +81,7 @@ type Requirement = 'route' | 'baseURL' | 'models' | 'key'
 
 /** Props of {@link CustomProviderCard}. */
 export interface CustomProviderCardProps {
-  /** Fetch capacities and input types instead of accepting manual values. */
+  /** Use discovery to fill missing model capabilities in the draft. */
   automaticModelMetadata?: boolean | undefined
 
   /** Route ids already declared, so the card refuses to shadow one. */

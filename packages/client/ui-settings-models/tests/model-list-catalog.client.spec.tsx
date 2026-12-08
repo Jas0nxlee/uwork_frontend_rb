@@ -54,6 +54,20 @@ it('uses provider input defaults for a model absent from the installed catalog',
   expect(onChange).toHaveBeenCalledWith([{ id: 'custom', input: ['text', 'image'] }])
 })
 
+it('keeps token limits editable when the adapter supplies no reasoning level choices', () => {
+  const onChange = vi.fn()
+  render(<ModelListEditor
+    automaticModelMetadata models={[{ id: 'local' }]} onChange={onChange}
+    probe={{ settingsNs: 'llm-pi-ai' }} disabled={false} attempt={0} t={key => en[key]} onBusyChange={() => {}}
+    operations={operations(vi.fn())}
+  />)
+  fireEvent.click(screen.getByRole('button', { name: `${en.modelAdvanced} 1` }))
+  expect(screen.getByText(en.modelReasoningUnknown)).toBeTruthy()
+  expect(screen.queryByRole('switch', { name: `${en.modelReasoning} 1` })).toBeNull()
+  fireEvent.change(screen.getByLabelText(`${en.maxTokens} 1`), { target: { value: '2048' } })
+  expect(onChange).toHaveBeenCalledWith([{ id: 'local', maxTokens: 2048 }])
+})
+
 it('inherits catalog inputs once an incomplete draft has a model id', async () => {
   const onChange = vi.fn()
   const props = {

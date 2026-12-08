@@ -189,16 +189,26 @@ export default class EnterpriseIdentity extends TypertRemoteService {
     const cancel = () => { dispose(); changed() }
     lifetime.addEventListener('abort', cancel, { once: true })
     try {
+      let retried = false
+      while (!isAborted(lifetime)) {
+        try {
+          const initial = await this.getState()
+          if (initial.status === 'restoring') await this.restoration
+          break
+        } catch (error) {
+          if (isAborted(lifetime)) return
+          // A sign-out can supersede the restoration that this new watcher joined.
+          // Verify its successor once; surface storage, issuer and persistent failures.
+          if (retried || !(error instanceof IdentityError) || error.reason !== 'STALE') throw error
+          retried = true
+        }
+      }
       while (!isAborted(lifetime)) {
         if (dirty) {
           dirty = false
-          let state = await this.getState()
-          if (state.status === 'restoring') {
-            await this.restoration
-            state = this.stateWithoutRestoring()
-          }
-          if (isAborted(lifetime)) break
-          yield state
+          // A committed change already owns the verified projection, including sign-out
+          // that may have cancelled another window's pending restoration.
+          yield this.stateWithoutRestoring()
         } else {
           await new Promise<void>((resolve) => { resume = resolve })
         }
