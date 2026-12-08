@@ -7,6 +7,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { CredentialProvider, credentialKey } from '@deepseek-ai/dsh-credentials'
 import type { CredentialRecord, CredentialKey, CredentialRef } from '@deepseek-ai/dsh-credentials'
 import EnterpriseIdentity from '../src/index.ts'
+import { IdentityError } from '../src/errors.ts'
 import { parseConfiguration, parseHandoff, parseIdentity, request } from '../src/protocol.ts'
 
 const config = { apiBaseUrl: 'https://issuer.example', organizations: [{ orgId: 'org', corpId: 'corp-id', agentId: '123', callbackUrl: 'https://callback.example/callback', label: 'Organization' }], defaultOrgId: 'org', observationIntervalMs: 10 }
@@ -522,6 +523,59 @@ it('streams current safe identity and logout changes, with subscriber and plugin
   const waiting = another.next()
   await [...ctx.registry.get(EnterpriseIdentity)!.fibers][0]!.dispose()
   expect(await waiting).toEqual({ value: undefined, done: true })
+})
+it('delivers committed sign-out to an established watcher while another restoration is being invalidated', async () => {
+  issuer()
+  const ctx = await harness()
+  const identity = ctx.uworkIdentity
+  const attempt = await identity.startSignIn('org')
+  await identity.completeSignIn(attempt.id, callback(attempt))
+  const caller = new AbortController()
+  const stream = identity.watchState(caller.signal)[Symbol.asyncIterator]()
+  expect(await stream.next()).toMatchObject({ done: false, value: { status: 'authenticated' } })
+
+  const read = Promise.withResolvers<CredentialRecord | undefined>()
+  const stored = await ctx.credentials.readRecord(key)
+  vi.spyOn(ctx.credentials, 'readRecord').mockReturnValueOnce(read.promise)
+  const restoring = expect(identity.restoreSession()).rejects.toMatchObject({ reason: 'STALE' })
+  const opening = identity.watchState(caller.signal)[Symbol.asyncIterator]()
+  const afterLogout = identity.watchState(caller.signal)[Symbol.asyncIterator]()
+  try {
+    const openingFrame = opening.next()
+    await identity.signOut()
+    const notifications = [stream.next(), openingFrame, afterLogout.next()]
+    const received = Promise.all(notifications)
+    read.resolve(stored)
+    await restoring
+    const signedOut = { done: false, value: { status: 'signed-out' } }
+    await expect(received).resolves.toEqual([signedOut, signedOut, signedOut])
+  } finally {
+    read.resolve(stored)
+    caller.abort()
+    await Promise.all([stream.return?.(), opening.return?.(), afterLogout.return?.()])
+  }
+})
+it.each([
+  ['storage', new Error('storage unavailable'), 1],
+  ['issuer', new IdentityError('HTTP', 'verification unavailable'), 1],
+  ['repeated concurrent change', new IdentityError('STALE', 'generation superseded'), 2],
+] as const)('surfaces an unresolved %s failure during stream initialization', async (_case, error, calls) => {
+  const ctx = await harness()
+  const getState = vi.spyOn(ctx.uworkIdentity, 'getState').mockRejectedValue(error)
+  const stream = ctx.uworkIdentity.watchState(new AbortController().signal)[Symbol.asyncIterator]()
+  await expect(stream.next()).rejects.toBe(error)
+  expect(getState).toHaveBeenCalledTimes(calls)
+})
+it('ends a cancelled watcher when its pending initial verification rejects', async () => {
+  const ctx = await harness()
+  const caller = new AbortController()
+  const verification = Promise.withResolvers<never>()
+  vi.spyOn(ctx.uworkIdentity, 'getState').mockReturnValueOnce(verification.promise)
+  const stream = ctx.uworkIdentity.watchState(caller.signal)[Symbol.asyncIterator]()
+  const first = stream.next()
+  caller.abort()
+  verification.reject(new Error('storage unavailable'))
+  await expect(first).resolves.toEqual({ done: true, value: undefined })
 })
 it('cancellation during the initial stream read publishes no stale state', async () => {
   issuer()
