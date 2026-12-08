@@ -2406,3 +2406,28 @@ it('restores an inherited list on a custom provider without resolving or writing
   expect(firstMutate(mutate).ops).toEqual([{ op: 'unset', path: ['providers', 'local', 'models'] }])
   expect(discover).not.toHaveBeenCalled()
 })
+
+it('retains edits after a metadata lookup fails and saves once the missing value is supplied', async () => {
+  const discover = vi.fn(() => Promise.resolve(fail('Directory offline', 'gateway/internal')))
+  const { mutate } = await mountSection({
+    providers: { local: { api: 'openai-completions', baseURL: 'https://local.example/v1',
+      models: [{ id: 'local-chat', input: ['text'] }] } },
+    declaredRoutes: ['local'], discover,
+  }, true)
+  openEditor('local')
+  const contextWindow = screen.getByLabelText<HTMLInputElement>(`${en.contextWindow} 1`)
+  fireEvent.change(contextWindow, { target: { value: '8192' } })
+  fireEvent.click(screen.getByRole('button', { name: en.apply }))
+  await screen.findByText(`${en.metadataMissing.replace('{models}', 'local-chat')} Directory offline`)
+  expect(mutate).not.toHaveBeenCalled()
+  expect(contextWindow.value).toBe('8192')
+
+  fireEvent.change(screen.getByLabelText(`${en.maxTokens} 1`), { target: { value: '2048' } })
+  fireEvent.click(screen.getByRole('button', { name: en.apply }))
+  await waitFor(() => { expect(mutate).toHaveBeenCalledOnce() })
+  expect(discover).toHaveBeenCalledOnce()
+  expect(firstMutate(mutate).ops).toEqual([{
+    op: 'set', path: ['providers', 'local', 'models'],
+    value: [{ id: 'local-chat', contextWindow: 8192, maxTokens: 2048, input: ['text'] }],
+  }])
+})

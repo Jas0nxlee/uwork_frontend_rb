@@ -730,7 +730,7 @@ describe('CI workflow', () => {
       return evaluateRunsOn(expression, {
         vars,
         fromJSON: JSON.parse,
-        github: { event: { pull_request: { user: { login } } } },
+        github: { event: { repository: { fork: false }, pull_request: { user: { login } } } },
       })
     }
     for (const [name, selector, variable, pool, hosted] of [
@@ -766,6 +766,18 @@ describe('CI workflow', () => {
     // and exists to collect as much Windows-native evidence per run as
     // possible, so the first failure must not truncate the rest.
     expect(observational?.env).toMatchObject({ DSH_GATE_FAIL_FAST: '' })
+  })
+
+  it('uses available hosted runners for fork pull requests without a configured runner pool', () => {
+    const fork = { vars: {}, github: { event: { repository: { fork: true } } } }
+    for (const [file, expected, jobs] of [
+      ['ci.yml', 'ubuntu-24.04', ['node-24', 'node-24-coverage', 'node-24-coverage-report',
+        'node-24-lint', 'node-24-build', 'node-24-consumers', 'node-24-web-snapshot']],
+      ['ci-windows.yml', 'windows-2025', ['windows-publisher', 'windows-native-tests', 'windows-build', 'windows-coverage']],
+    ] as const) {
+      const workflow = loadWorkflow(`.github/workflows/${file}`)
+      for (const name of jobs) expect(evaluateRunsOn(workflowJob(workflow, name)['runs-on'], fork), name).toBe(expected)
+    }
   })
 
   it('runs the darwin unit parity inventory at the coverage lanes\' test budget', () => {
@@ -2009,11 +2021,11 @@ describe('Issue lifecycle workflow', () => {
     expect(preflightStep?.run).toContain('node .github/issue-management/policy.mjs pr-preflight')
     expect(preflightStep?.if).toBeUndefined()
     expect(policyJob.if).toBeUndefined()
-    expect(validateStep?.if).toBe("${{ steps.preflight.outputs.legacy-automated != 'true' }}")
+    expect(validateStep?.if).toBe("${{ github.repository == 'deepseek-harness/deepseek-harness' && steps.preflight.outputs.legacy-automated != 'true' }}")
 
     expect(tokenStep).toMatchObject({
       id: 'app-token',
-      if: "${{ steps.preflight.outputs.needs-project == 'true' }}",
+      if: "${{ github.repository == 'deepseek-harness/deepseek-harness' && steps.preflight.outputs.needs-project == 'true' }}",
       uses: 'actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1',
       with: {
         'client-id': '${{ vars.DSH_ISSUE_APP_CLIENT_ID }}',

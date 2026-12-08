@@ -131,6 +131,17 @@ it('fills only the missing output limit without replacing manual capacities, inp
     input: ['text'], name: 'My vision model', reasoningEfforts: false }])
 })
 
+it('queries only incomplete models and reports a requested ID omitted from the reply', async () => {
+  const { operations, discoverModels } = fixture()
+  const complete = { id: 'local', contextWindow: 8192, maxTokens: 1024, input: ['text'] }
+  const result = await resolveModelMetadata(operations, { settingsNs: 'llm-pi-ai', baseURL: 'https://gateway.example/v1' },
+    [complete, { id: 'vision' }, { id: 'unknown' }], key => en[key])
+  expect(discoverModels).toHaveBeenCalledExactlyOnceWith('llm-pi-ai', {
+    baseURL: 'https://gateway.example/v1', modelIds: ['vision', 'unknown'],
+  })
+  expect(result).toEqual({ error: en.metadataMissing.replace('{models}', 'unknown') })
+})
+
 it('maps only disclosed reasoning levels and distinguishes unsupported from unknown', () => {
   expect(discoveredReasoningEfforts(false)).toBe(false)
   expect(discoveredReasoningEfforts(undefined)).toBeUndefined()
