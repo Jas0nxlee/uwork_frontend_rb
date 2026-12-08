@@ -37,6 +37,18 @@ describe('settings Remote', () => {
     expect((await controller.replace('default-model', {}, undefined)).value).toEqual({ provider: 'test', model: 'original' })
   })
 
+  it('publishes a plugin-owned model path while its protection is active', async () => {
+    const { ctx, controller } = await boot()
+    const model = () => controller.describe().namespaces.find(row => row.ns === 'default-model')
+    const release = ctx.settings.protectPath('default-model', ['model'])
+    try {
+      expect(model()?.readOnlyPaths).toEqual([['model']])
+    } finally {
+      release()
+    }
+    expect(model()).not.toHaveProperty('readOnlyPaths')
+  })
+
   it('reports an absent Config form service', async () => {
     const ctx = new Context()
     onTestFinished(() => ctx.fiber.dispose())
