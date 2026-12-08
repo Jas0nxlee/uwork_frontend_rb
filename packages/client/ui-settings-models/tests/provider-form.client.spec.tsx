@@ -1399,16 +1399,18 @@ describe('hand-declared providers', () => {
     expect(mutate).not.toHaveBeenCalled()
   })
 
-  it('renames a declared route and falls back to its id when the name is cleared', async () => {
-    const { mutate } = await mountSection({
-      providers: {
-        'acme-gateway': { displayName: 'Acme Gateway', api: 'openai-completions', baseURL: 'https://acme.test/v1' },
-      },
+  it('renames a declared route while leaving its model list inherited', async () => {
+    const profile = { displayName: 'Acme Gateway', api: 'openai-completions', baseURL: 'https://acme.test/v1' }
+    const inherited = { models: [{ id: 'm' }] }
+    const { mutate, discover } = await mountSection({
+      providers: { 'acme-gateway': { ...profile, ...inherited } },
+      userProviders: { 'acme-gateway': profile },
+      baseProviders: { 'acme-gateway': inherited },
       declaredRoutes: ['acme-gateway'],
-    })
+    }, true)
     openEditor('acme-gateway')
 
-    const name = screen.getByLabelText<HTMLInputElement>(en.customDisplayName)
+    const name = screen.getByRole<HTMLInputElement>('textbox', { name: en.customDisplayName })
     expect(name.value).toBe('Acme Gateway')
     // The route id, not the stored name: it is what the route will be called
     // the moment the field is cleared.
@@ -1419,6 +1421,7 @@ describe('hand-declared providers', () => {
     await waitFor(() => { expect(mutate).toHaveBeenCalledTimes(1) })
     expect(firstMutate(mutate).ops)
       .toEqual([{ op: 'set', path: ['providers', 'acme-gateway', 'displayName'], value: 'Acme 网关' }])
+    expect(discover).not.toHaveBeenCalled()
   })
 
   it('offers the composition name as what a cleared field falls back to', async () => {
@@ -2366,5 +2369,40 @@ it('carries automatic metadata from the section into custom provider forms', asy
   expect(screen.getByText(en.metadataSource)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: en.addModel }))
   expandModel(1)
-  expect(screen.getByLabelText<HTMLInputElement>(`${en.contextWindow} 1`).readOnly).toBe(true)
+  expect(screen.getByLabelText<HTMLInputElement>(`${en.contextWindow} 1`).readOnly).toBe(false)
+})
+
+it('applies manual changes to a saved custom provider while its metadata directory is offline', async () => {
+  const neighbor = { id: 'unchanged', contextWindow: 8192, maxTokens: 1024, input: ['text'] }
+  const discover = vi.fn(() => Promise.resolve(fail('Offline', 'gateway/internal')))
+  const { mutate } = await mountSection({
+    providers: { local: { api: 'openai-completions', baseURL: 'https://local.example/v1',
+      models: [{ id: 'vision', contextWindow: 8192, maxTokens: 1024, input: ['text'] }, neighbor] } },
+    declaredRoutes: ['local'], discover,
+  }, true)
+  openEditor('local')
+  fireEvent.change(screen.getByLabelText(`${en.contextWindow} 1`), { target: { value: '16384' } })
+  fireEvent.click(within(modelRow(1)).getByRole('checkbox', { name: en.modelInputImage }))
+  fireEvent.click(screen.getByRole('button', { name: en.apply }))
+  await waitFor(() => { expect(mutate).toHaveBeenCalledOnce() })
+  expect(firstMutate(mutate).ops).toEqual([{
+    op: 'set', path: ['providers', 'local', 'models'], value: [
+      { id: 'vision', contextWindow: 16384, maxTokens: 1024, input: ['text', 'image'] }, neighbor,
+    ],
+  }])
+  expect(discover).not.toHaveBeenCalled()
+})
+
+it('restores an inherited list on a custom provider without resolving or writing its model capabilities', async () => {
+  const profile = { api: 'openai-completions', baseURL: 'https://local.example/v1', models: [{ id: 'user-choice' }] }
+  const { mutate, discover } = await mountSection({
+    providers: { local: profile }, userProviders: { local: profile },
+    baseProviders: { local: { models: [{ id: 'base-choice' }] } }, declaredRoutes: ['local'],
+  }, true)
+  openEditor('local')
+  fireEvent.click(screen.getByRole('button', { name: en.resetModels }))
+  fireEvent.click(screen.getByRole('button', { name: en.apply }))
+  await waitFor(() => { expect(mutate).toHaveBeenCalledOnce() })
+  expect(firstMutate(mutate).ops).toEqual([{ op: 'unset', path: ['providers', 'local', 'models'] }])
+  expect(discover).not.toHaveBeenCalled()
 })

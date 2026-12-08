@@ -29,7 +29,7 @@ import type { ModelsOperations } from './operations.ts'
 import type { DeepSeekModelDraft, ModelRowFailures } from './DeepSeekModelsEditor.tsx'
 import { FoldSection } from './FoldSection.tsx'
 import type { en } from './locales.ts'
-import { discoveredReasoningEfforts } from './resolve-model-metadata.ts'
+import { withDiscoveredCapabilities } from './resolve-model-metadata.ts'
 import { ModelRow } from './ModelRow.tsx'
 import { validateReasoningEfforts } from './ModelReasoningEfforts.tsx'
 import { shownFailures, useModelRows } from './useModelRows.ts'
@@ -74,7 +74,7 @@ export interface ProbeTarget {
 
 /** Props of {@link ModelListEditor}. */
 export interface ModelListEditorProps {
-  /** Fetch capacities and input types instead of accepting manual values. */
+  /** Use discovered model capabilities for fields the user leaves blank. */
   automaticModelMetadata?: boolean | undefined
 
   /** The rows as currently drafted. */
@@ -150,17 +150,12 @@ function capacitySpelling(value: number | undefined): string {
   return value === undefined ? '' : formatCapacity(value)
 }
 
-/** Adopt a candidate, preserving disclosed capacities and input types. */
-function adopt(candidate: LlmDiscoveredModel): ModelDraft {
-  const reasoningEfforts = discoveredReasoningEfforts(candidate.reasoningLevels)
-  return {
-    id: candidate.id,
+/** Adopt a candidate's display name and capabilities wherever the draft has no value. */
+function adopt(candidate: LlmDiscoveredModel, model: ModelDraft): ModelDraft {
+  return withDiscoveredCapabilities({
     ...candidate.name === undefined ? {} : { name: candidate.name },
-    ...candidate.contextWindow === undefined ? {} : { contextWindow: candidate.contextWindow },
-    ...candidate.maxTokens === undefined ? {} : { maxTokens: candidate.maxTokens },
-    ...candidate.inputModalities === undefined ? {} : { input: [...candidate.inputModalities] },
-    ...reasoningEfforts === undefined ? {} : { reasoningEfforts },
-  }
+    ...model,
+  }, candidate)
 }
 
 /**
@@ -212,8 +207,11 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
     patch(index, { [field]: parseCapacity(text) })
   }
 
-  const capacityText = (model: ModelDraft, index: number, field: CapacityField): string =>
-    rowState.rows[index]?.editing.get(field) ?? capacitySpelling(numberOf(model, field))
+  const capacityText = (model: ModelDraft, index: number, field: CapacityField): string => {
+    const typed = rowState.rows[index]?.editing.get(field)
+    const value = numberOf(model, field)
+    return typed !== undefined && Object.is(parseCapacity(typed), value) ? typed : capacitySpelling(value)
+  }
 
   const patch = (index: number, next: Record<string, string | number | undefined>): void => {
     onChange(models.map((model, at) => {
@@ -290,12 +288,12 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
   // A kept row the user already tuned wins over the provider's own numbers.
   const keptRows = models.filter((_model, at) => !removedRows.has(at)).map((model) => {
     const candidate = props.automaticModelMetadata ? activeCandidates.find(item => item.id === model.id) : undefined
-    return candidate === undefined ? model : { ...model, ...adopt(candidate) }
+    return candidate === undefined ? model : adopt(candidate, model)
   })
   const keptIds = new Set(keptRows.map(model => textOf(model, 'id')))
   const addedRows = activeCandidates
     .filter(candidate => isPicked(candidate.id) && !keptIds.has(candidate.id))
-    .map(adopt)
+    .map(candidate => adopt(candidate, { id: candidate.id }))
   // An empty list serves the whole catalog, so emptying a non-empty list
   // would restore every model instead of removing the unchecked ones.
   const emptiesList = models.length > 0 && keptRows.length === 0 && addedRows.length === 0
@@ -392,9 +390,8 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
             model={model}
             position={index + 1}
             inputField="input"
-            metadataReadOnly={props.automaticModelMetadata}
-
-            inputFallback={inputDefaults.get(textOf(model, 'id')) ?? props.defaultInput ?? (props.automaticModelMetadata ? [] : undefined)}
+            automaticModelMetadata={props.automaticModelMetadata}
+            inputFallback={props.automaticModelMetadata ? [] : inputDefaults.get(textOf(model, 'id')) ?? props.defaultInput}
             inputLoading={catalogProvider !== undefined && catalog === undefined}
             reasoningLevels={props.reasoningLevels}
             reasoningLevelsOnly={props.reasoningLevelsOnly}

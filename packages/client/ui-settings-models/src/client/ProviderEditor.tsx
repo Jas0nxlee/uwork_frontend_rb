@@ -60,7 +60,7 @@ type EditorLayout = 'deepseek' | 'pi-ai' | 'unknown'
 
 /** Props of {@link ProviderEditor}. */
 export interface ProviderEditorProps {
-  /** Fetch capacities and input types instead of accepting manual values. */
+  /** Use discovery to fill missing capabilities in declared model overrides. */
   automaticModelMetadata?: boolean | undefined
 
   /** Provider route id. */
@@ -355,8 +355,8 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
       }
     }
     if (props.automaticModelMetadata && props.declared && layout === 'pi-ai' && !props.credentialOnly) {
-      const selected = (schema.getPath(next, ['models']) ?? schema.getPath(fallback, ['models'])) as Record<string, unknown>[] | undefined
-      if (selected !== undefined && selected.length > 0) {
+      const selected = modelDrafts(schema.getPath(next, ['models']))
+      if (selected.length > 0) {
         const resolved = await resolveModelMetadata(operations, probe, selected, t)
         if (resolved.error !== undefined) return resolved.error
         next = schema.setPath(next, ['models'], resolved.models)

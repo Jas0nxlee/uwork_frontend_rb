@@ -29,8 +29,8 @@ interface CapacityInput {
 
 /** Adapter-owned data and actions for one model row. */
 interface ModelRowProps {
-  /** Display automatically resolved capacities and input types without editing them. */
-  metadataReadOnly?: boolean | undefined
+  /** Undeclared capabilities may be supplied by model discovery. */
+  automaticModelMetadata?: boolean | undefined
 
   model: DeepSeekModelDraft
   rowKey: number
@@ -196,7 +196,6 @@ export function ModelRow(props: ModelRowProps): ReactNode {
                     className={styles['input']}
                     type="text"
                     inputMode="numeric"
-                    readOnly={props.metadataReadOnly}
                     value={props[field].value}
                     placeholder={props[field].placeholder}
                     aria-label={`${t(field)} ${String(position)}`}
@@ -210,14 +209,15 @@ export function ModelRow(props: ModelRowProps): ReactNode {
               ))}
               <ModelInputTypes
                 model={model} field={props.inputField} position={position}
-                fallback={props.inputFallback} disabled={disabled || props.inputLoading === true || props.metadataReadOnly === true}
+                fallback={props.inputFallback} disabled={disabled || props.inputLoading === true}
                 t={t} onChange={props.onChange}
               />
-              {props.metadataReadOnly === true || (props.reasoningLevels !== undefined && props.reasoningLevels.length > 0)
+              {props.automaticModelMetadata === true || (props.reasoningLevels !== undefined && props.reasoningLevels.length > 0)
                 ? (
                   <ModelReasoningEfforts
                     model={model} levels={props.reasoningLevels ?? []} levelsOnly={props.reasoningLevelsOnly === true}
-                    readOnly={props.metadataReadOnly} position={position} disabled={disabled} t={t} onChange={props.onChange}
+                    automaticModelMetadata={props.automaticModelMetadata} position={position}
+                    disabled={disabled} t={t} onChange={props.onChange}
                   />
                 )
                 : null}

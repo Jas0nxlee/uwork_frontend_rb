@@ -113,8 +113,8 @@ interface ModelReasoningEffortsProps {
   position: number
   /** Prevent changes while read-only or saving. */
   disabled: boolean
-  /** Show automatically obtained reasoning levels without editing controls. */
-  readOnly?: boolean | undefined
+  /** Save an explicit disable to prevent a catalog lookup from re-enabling levels. */
+  automaticModelMetadata?: boolean | undefined
   /** Section copy. */
   t: (key: ModelsKey) => string
   /** Replace this row, preserving unrelated configuration. */
@@ -129,7 +129,7 @@ interface ModelReasoningEffortsProps {
  * @returns the reasoning-level group.
  */
 export function ModelReasoningEfforts(props: ModelReasoningEffortsProps): ReactNode {
-  const { model, levels, levelsOnly, position, disabled, readOnly, t, onChange } = props
+  const { model, levels, levelsOnly, position, disabled, automaticModelMetadata, t, onChange } = props
   const entries = readEfforts(model)
   // Only the focused field keeps its own text, so a field cleared while typing
   // stays empty although its level's name is stored. Leaving the field drops
@@ -183,7 +183,7 @@ export function ModelReasoningEfforts(props: ModelReasoningEffortsProps): ReactN
   const missingLevel = entries !== undefined && !used.some(level => level !== 'off')
   const outside = levelsOnly && entries?.some(([level, wire]) => outsideLevels(levels, level, wire)) === true
 
-  if (readOnly) {
+  if (automaticModelMetadata && levels.length === 0) {
     const value = entries === undefined
       ? t(model['reasoningEfforts'] === false ? 'modelReasoningUnsupported' : 'modelReasoningUnknown')
       : entries.map(([level, wire]) => level === 'off' && wire === 'none' ? 'none' : level).join(' · ')
@@ -208,7 +208,10 @@ export function ModelReasoningEfforts(props: ModelReasoningEffortsProps): ReactN
           checked={entries !== undefined}
           label={label}
           disabled={disabled}
-          onChange={(on) => { write(on ? initialEntries : undefined) }}
+          onChange={(on) => {
+            if (!on && automaticModelMetadata) onChange({ ...model, reasoningEfforts: false })
+            else write(on ? initialEntries : undefined)
+          }}
         />
       </div>
       {entries === undefined

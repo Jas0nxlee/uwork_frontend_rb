@@ -60,6 +60,10 @@ jobs:
           packages/api/session-controller/tests/session-models.host.spec.ts
           packages/client/ui-settings-models/tests
           packages/client/ui-uwork-usage/tests
+      - name: Verify custom model editing in Chromium
+        run: |
+          pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium
+          pnpm exec vitest run --config vitest.web.config.ts apps/web/tests/uwork-custom-model.e2e.ts
       - run: pnpm run doc-sync
 
   package:
@@ -169,7 +173,7 @@ jobs:
             '' \
             "合并上游 DSH ${product_version}，保留企微登录、企业托管模型、公司技能市场及独立数据目录。" \
             "上游更新说明：https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v${product_version}" \
-            '保留自定义模型能力和推理等级自动发现、企业授权撤销及托管模型只读限制。' \
+            '自定义 API 获取模型后，可以直接在设置页修改上下文窗口、最大输出 token 数、输入类型和推理档位。再次获取模型会保留手填值。' \
             '' \
             '此版本为未签名预览版，沿用现有独立安装标识。Windows 安装后交互需在目标机器验收。' \
             '' \
