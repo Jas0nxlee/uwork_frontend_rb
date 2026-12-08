@@ -1,3 +1,4 @@
+import manifest from '../package.json' with { type: 'json' }
 import { readInstallerLocales } from '../scripts/installer-locales.mjs'
 import { tmpdir } from 'node:os'
 import { readFileSync } from 'node:fs'
@@ -45,7 +46,7 @@ describe('installer preparation preserves application dependencies', () => {
       const { createElectronBuilderConfig } = await import('../electron-builder.config.mjs')
       const config = createElectronBuilderConfig(env, platform, 'x64')
       const metadataPackager = new Packager({ projectDir: tmpdir() })
-      const metadata = { ...JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')), ...config.extraMetadata }
+      const metadata = { ...manifest, ...config.extraMetadata }
       Object.defineProperties(metadataPackager, {
         config: { value: config },
         metadata: { value: metadata },

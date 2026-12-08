@@ -43,6 +43,7 @@ flowchart TD
     pkg_llm_retry["llm-retry"]
     pkg_plugin_package_inventory_deepseek["plugin-package-inventory-deepseek"]
     pkg_token_meter["token-meter"]
+    pkg_uwork_model_provisioning["uwork-model-provisioning"]
   end
   subgraph group_core["packages/core"]
     pkg_agent["agent"]
@@ -143,6 +144,9 @@ flowchart TD
     pkg_hmr["hmr"]
     pkg_plugin_manager["plugin-manager"]
     pkg_plugin_market["plugin-market"]
+    pkg_uwork_company_market["uwork-company-market"]
+    pkg_uwork_gateway["uwork-gateway"]
+    pkg_uwork_gateway_service["uwork-gateway-service"]
   end
   subgraph group_browser_use["packages/browser-use"]
     pkg_browser_use["browser-use"]
@@ -153,6 +157,7 @@ flowchart TD
     pkg_headless["headless"]
     pkg_sdk_app["sdk-app"]
     pkg_sdk_minimal["sdk-minimal"]
+    pkg_uwork_desktop["uwork-desktop"]
     pkg_web_app["web-app"]
   end
   subgraph group_client["packages/client"]
@@ -233,6 +238,13 @@ flowchart TD
     pkg_client_ui_tool["client-ui-tool"]
     pkg_client_ui_trajectory["client-ui-trajectory"]
     pkg_client_ui_user_questions["client-ui-user-questions"]
+    pkg_client_ui_uwork["client-ui-uwork"]
+    pkg_client_ui_uwork_company_market["client-ui-uwork-company-market"]
+    pkg_client_ui_uwork_conversation["client-ui-uwork-conversation"]
+    pkg_client_ui_uwork_enterprise["client-ui-uwork-enterprise"]
+    pkg_client_ui_uwork_interactions["client-ui-uwork-interactions"]
+    pkg_client_ui_uwork_usage["client-ui-uwork-usage"]
+    pkg_client_ui_uwork_workbench["client-ui-uwork-workbench"]
     pkg_client_ui_workflow_run["client-ui-workflow-run"]
     pkg_client_ui_workspace["client-ui-workspace"]
     pkg_client_web["client-web"]
@@ -271,6 +283,8 @@ flowchart TD
     pkg_authorization["authorization"]
     pkg_credentials["credentials"]
     pkg_credentials_local["credentials-local"]
+    pkg_native_authorization["native-authorization"]
+    pkg_uwork_enterprise["uwork-enterprise"]
   end
   subgraph group_deliverables["packages/deliverables"]
     pkg_deliverable_file_references["deliverable-file-references"]
@@ -548,6 +562,7 @@ flowchart TD
   pkg_app_boot --> pkg_launch_environment
   pkg_client_connection --> pkg_scope
   pkg_credentials --> pkg_launch_environment
+  pkg_native_authorization --> pkg_brand
   pkg_experimental_computer_use_cua_driver_mcp --> pkg_computer_use
   pkg_anonymous_user_id --> pkg_brand
   pkg_anonymous_user_id --> pkg_home_paths
@@ -572,6 +587,8 @@ flowchart TD
   pkg_attachment_local --> pkg_home_paths
   pkg_hmr --> pkg_app_boot
   pkg_hmr --> pkg_cmdline
+  pkg_uwork_company_market --> pkg_typert_protocol
+  pkg_uwork_gateway_service --> pkg_typert_protocol
   pkg_client_remote_connection --> pkg_credentials
   pkg_client_remote_connection --> pkg_error
   pkg_client_remote_connection --> pkg_host_webserver
@@ -639,6 +656,10 @@ flowchart TD
   pkg_config_editor --> pkg_app_boot
   pkg_config_editor --> pkg_hmr
   pkg_upstream_skills --> pkg_skill
+  pkg_uwork_enterprise --> pkg_authorization
+  pkg_uwork_enterprise --> pkg_credentials
+  pkg_uwork_enterprise --> pkg_native_authorization
+  pkg_uwork_enterprise --> pkg_typert_protocol
   pkg_environment_local --> pkg_environment
   pkg_environment_local --> pkg_subprocess
   pkg_environment_ssh --> pkg_environment
@@ -867,6 +888,13 @@ flowchart TD
   pkg_workflow --> pkg_agent
   pkg_workflow --> pkg_llm
   pkg_workflow --> pkg_session
+  pkg_uwork_model_provisioning --> pkg_agent_default_model
+  pkg_uwork_model_provisioning --> pkg_app_boot
+  pkg_uwork_model_provisioning --> pkg_credentials
+  pkg_uwork_model_provisioning --> pkg_llm
+  pkg_uwork_model_provisioning --> pkg_llm_pi_ai
+  pkg_uwork_model_provisioning --> pkg_settings
+  pkg_uwork_model_provisioning --> pkg_typert_protocol
   pkg_tools --> pkg_agent
   pkg_tools --> pkg_llm
   pkg_tools --> pkg_scope
@@ -1750,11 +1778,13 @@ flowchart TD
 | [`api-remote-access`](../packages/api/remote-access) | `api` | — |
 | [`api-workspace-files`](../packages/api/workspace-files) | `api` | — |
 | [`cmdline`](../packages/boot/cmdline) | `boot` | — |
+| [`uwork-gateway`](../packages/boot/uwork-gateway) | `boot` | — |
 | [`browser-use`](../packages/browser-use/browser-use) | `browser-use` | — |
 | [`acp-app`](../packages/bundle/acp-app) | `bundle` | — |
 | [`base`](../packages/bundle/base) | `bundle` | — |
 | [`sdk-app`](../packages/bundle/sdk-app) | `bundle` | — |
 | [`sdk-minimal`](../packages/bundle/sdk-minimal) | `bundle` | — |
+| [`uwork-desktop`](../packages/bundle/uwork-desktop) | `bundle` | — |
 | [`client-config`](../packages/client/config) | `client` | — |
 | [`client-file-upload`](../packages/client/file-upload) | `client` | — |
 | [`client-hmr`](../packages/client/hmr) | `client` | — |
@@ -1830,6 +1860,13 @@ flowchart TD
 | [`client-ui-tool`](../packages/client/ui-tool) | `client` | — |
 | [`client-ui-trajectory`](../packages/client/ui-trajectory) | `client` | — |
 | [`client-ui-user-questions`](../packages/client/ui-user-questions) | `client` | — |
+| [`client-ui-uwork`](../packages/client/ui-uwork) | `client` | — |
+| [`client-ui-uwork-company-market`](../packages/client/ui-uwork-company-market) | `client` | — |
+| [`client-ui-uwork-conversation`](../packages/client/ui-uwork-conversation) | `client` | — |
+| [`client-ui-uwork-enterprise`](../packages/client/ui-uwork-enterprise) | `client` | — |
+| [`client-ui-uwork-interactions`](../packages/client/ui-uwork-interactions) | `client` | — |
+| [`client-ui-uwork-usage`](../packages/client/ui-uwork-usage) | `client` | — |
+| [`client-ui-uwork-workbench`](../packages/client/ui-uwork-workbench) | `client` | — |
 | [`client-ui-workflow-run`](../packages/client/ui-workflow-run) | `client` | — |
 | [`client-ui-workspace`](../packages/client/ui-workspace) | `client` | — |
 | [`client-web`](../packages/client/web) | `client` | — |
@@ -1893,6 +1930,7 @@ flowchart TD
 | [`app-boot`](../packages/boot/app-boot) | `boot` | [`home-paths`](../packages/util/home-paths), [`launch-environment`](../packages/util/launch-environment) |
 | [`client-connection`](../packages/client/connection) | `client` | [`scope`](../packages/core/scope) |
 | [`credentials`](../packages/credentials/credentials) | `credentials` | [`launch-environment`](../packages/util/launch-environment) |
+| [`native-authorization`](../packages/credentials/native-authorization) | `credentials` | [`brand`](../packages/util/brand) |
 | [`experimental-computer-use-cua-driver-mcp`](../packages/experimental/computer-use-cua-driver-mcp) | `experimental` | [`computer-use`](../packages/computer-use/computer-use) |
 | [`anonymous-user-id`](../packages/identity/anonymous-user-id) | `identity` | [`brand`](../packages/util/brand), [`home-paths`](../packages/util/home-paths) |
 | [`storage-domain`](../packages/storage/storage-domain) | `storage` | [`storage`](../packages/storage/storage) |
@@ -1909,6 +1947,8 @@ flowchart TD
 | [`api-terminal-controller`](../packages/api/terminal-controller) | `api` | [`subprocess`](../packages/subprocess/subprocess) |
 | [`attachment-local`](../packages/attachment/attachment-local) | `attachment` | [`attachment`](../packages/attachment/attachment), [`home-paths`](../packages/util/home-paths) |
 | [`hmr`](../packages/boot/hmr) | `boot` | [`app-boot`](../packages/boot/app-boot), [`cmdline`](../packages/boot/cmdline) |
+| [`uwork-company-market`](../packages/boot/uwork-company-market) | `boot` | [`typert-protocol`](../packages/typert/protocol) |
+| [`uwork-gateway-service`](../packages/boot/uwork-gateway-service) | `boot` | [`typert-protocol`](../packages/typert/protocol) |
 | [`client-remote-connection`](../packages/client/remote-connection) | `client` | [`credentials`](../packages/credentials/credentials), [`error`](../packages/util/error), [`host-webserver`](../packages/host/webserver) |
 | [`authorization`](../packages/credentials/authorization) | `credentials` | [`credentials`](../packages/credentials/credentials), [`error`](../packages/util/error) |
 | [`credentials-local`](../packages/credentials/credentials-local) | `credentials` | [`atomic-write`](../packages/util/atomic-write), [`credentials`](../packages/credentials/credentials), [`home-paths`](../packages/util/home-paths), [`launch-environment`](../packages/util/launch-environment) |
@@ -1940,6 +1980,7 @@ flowchart TD
 | [`deepseek-account`](../packages/account/deepseek-account) | `account` | [`authorization`](../packages/credentials/authorization), [`brand`](../packages/util/brand), [`credentials`](../packages/credentials/credentials), [`host-webserver`](../packages/host/webserver), [`typert-protocol`](../packages/typert/protocol), [`util-values`](../packages/util/values) |
 | [`config-editor`](../packages/boot/config-editor) | `boot` | [`app-boot`](../packages/boot/app-boot), [`hmr`](../packages/boot/hmr) |
 | [`upstream-skills`](../packages/connector/upstream-skills) | `connector` | [`skill`](../packages/skill/skill) |
+| [`uwork-enterprise`](../packages/credentials/uwork-enterprise) | `credentials` | [`authorization`](../packages/credentials/authorization), [`credentials`](../packages/credentials/credentials), [`native-authorization`](../packages/credentials/native-authorization), [`typert-protocol`](../packages/typert/protocol) |
 | [`environment-local`](../packages/experimental/environment-local) | `experimental` | [`environment`](../packages/experimental/environment), [`subprocess`](../packages/subprocess/subprocess) |
 | [`environment-ssh`](../packages/experimental/environment-ssh) | `experimental` | [`environment`](../packages/experimental/environment), [`llm`](../packages/llm/llm), [`subprocess`](../packages/subprocess/subprocess) |
 | [`experimental-speech-to-text`](../packages/experimental/speech-to-text) | `experimental` | [`settings`](../packages/settings/settings) |
@@ -2005,6 +2046,7 @@ flowchart TD
 | [`terminal`](../packages/terminal/terminal) | `terminal` | [`agent`](../packages/core/agent), [`error`](../packages/util/error) |
 | [`loader-smoke`](../packages/test-support/loader-smoke) | `test-support` | [`agent`](../packages/core/agent), [`http-proxy`](../packages/util/http-proxy), [`llm`](../packages/llm/llm), [`session`](../packages/core/session) |
 | [`workflow`](../packages/workflow/workflow) | `workflow` | [`agent`](../packages/core/agent), [`llm`](../packages/llm/llm), [`session`](../packages/core/session) |
+| [`uwork-model-provisioning`](../packages/llm/uwork-model-provisioning) | `llm` | [`agent-default-model`](../packages/core/agent-default-model), [`app-boot`](../packages/boot/app-boot), [`credentials`](../packages/credentials/credentials), [`llm`](../packages/llm/llm), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`settings`](../packages/settings/settings), [`typert-protocol`](../packages/typert/protocol) |
 | [`tools`](../packages/core/tools) | `core` | [`agent`](../packages/core/agent), [`llm`](../packages/llm/llm), [`scope`](../packages/core/scope), [`session`](../packages/core/session), [`system-prompt`](../packages/core/system-prompt), [`user-approval`](../packages/interaction/user-approval) |
 | [`command-goal`](../packages/goal/command-goal) | `goal` | [`commands`](../packages/interaction/commands), [`goal`](../packages/goal/goal), [`llm`](../packages/llm/llm) |
 | [`fs-sandbox`](../packages/fs/fs-sandbox) | `fs` | [`fs`](../packages/fs/fs), [`fs-local`](../packages/fs/fs-local), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy) |

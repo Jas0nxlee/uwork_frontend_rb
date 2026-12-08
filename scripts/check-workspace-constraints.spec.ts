@@ -622,6 +622,15 @@ it('publishes CLI runtime declarations and rejects a payload that omits them', (
     .toEqual([expect.stringContaining('@deepseek-ai/dsh: package.json files must be ["lib/*.js","lib/*.js.map","lib/types/*.d.ts","lib/types/*.d.ts.map","docs","src"]')])
 })
 
+it('includes the Desktop Host control channel declarations in its package', () => {
+  const dir = 'apps/desktop-host'
+  const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
+  const files = manifest.files!.filter(file => file !== 'lib/types/types.d.ts')
+  expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])
+  expect(checkWorkspaceManifest({ dir, manifest: { ...manifest, files } }))
+    .toEqual([expect.stringContaining('package.json files must be')])
+})
+
 it('requires the shared Web injection entry in the published payload', () => {
   const manifest = JSON.parse(readFileSync(new URL('../packages/client/web/package.json', import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
   expect(checkWorkspaceManifest({ dir: 'packages/client/web', manifest })).toEqual([])
@@ -717,7 +726,8 @@ it('requires both UWork artwork notices while rejecting unrelated package payloa
   const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
   const files = [
     'locale/*.json', 'lib/index.js', 'lib/client.js', 'lib/assets',
-    'licenses/UWork.Apache-2.0.txt', 'licenses/UWork.notice.txt', 'lib/types/**/*.d.ts',
+    'licenses/UWork.Apache-2.0.txt', 'licenses/UWork.notice.txt',
+    'lib/types/**/*.d.ts', 'lib/types/**/*.d.ts.map', 'lib/**/*.js.map', 'src',
   ]
   expect(expectedDshPackageFiles(manifest)).toEqual(files)
   expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])

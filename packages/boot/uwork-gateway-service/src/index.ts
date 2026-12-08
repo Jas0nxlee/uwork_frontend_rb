@@ -180,9 +180,12 @@ export default class GatewayService extends TypertRemoteService {
     }
   }
 
-  private track<T>(promise: Promise<T>): Promise<T> {
+  private async track<T>(promise: Promise<T>): Promise<T> {
     this.pending.add(promise)
-    void promise.then(() => this.pending.delete(promise), () => this.pending.delete(promise))
-    return promise
+    try {
+      return await promise
+    } finally {
+      this.pending.delete(promise)
+    }
   }
 }

@@ -229,6 +229,8 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
   '@deepseek-ai/dsh-typert-registry': ['typertEndpoint', 'typertKey', 'typertPackageKey'],
   '@deepseek-ai/dsh-user-approval': ['APPROVAL_POLICIES', 'ApprovalRequestId', 'setApprovalPolicy'],
   '@deepseek-ai/dsh-user-questions': ['TIMED_WAIT_PARAMETER', 'isTimedAskUserQuestionSchema'],
+  // The UWork fork exported GatewayClient in fd9799e7, before importing this gate in 3e5e6596.
+  '@deepseek-ai/dsh-uwork-gateway': ['GatewayClient'],
   '@deepseek-ai/dsh-web-app': ['internals'],
   '@deepseek-ai/dsh-web-deepseek-api': [
     'DEEPSEEK_DEFAULT_COUNT', 'DEEPSEEK_FETCH_API_PROVIDER_ID', 'DEEPSEEK_SEARCH_API_PROVIDER_ID',

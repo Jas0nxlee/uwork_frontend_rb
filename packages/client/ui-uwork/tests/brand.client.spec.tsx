@@ -83,10 +83,10 @@ it('follows the native light/dark preference and restores the previous palette o
 })
 
 it('renders theme-inheriting marks and locale-owned wordmarks at their host sizes', () => {
-  const view = render(<UWorkMark {...{ size: 24 } as Parameters<typeof UWorkMark>[0]} />)
+  const view = render(<UWorkMark size={24} />)
   expect(view.container.querySelector('svg')?.getAttribute('width')).toBe('24')
   expect(view.container.querySelector('svg')?.getAttribute('fill')).toBe('currentColor')
-  view.rerender(<UWorkMark {...{ size: 34 } as Parameters<typeof UWorkMark>[0]} />)
+  view.rerender(<UWorkMark size={34} />)
   expect(view.container.querySelector('svg')?.getAttribute('width')).toBe('34')
   view.rerender(<UWorkName t={makeTranslate(en)} />)
   expect(view.getByRole('img', { name: 'UWork' }).hasAttribute('data-uwork-name')).toBe(true)
