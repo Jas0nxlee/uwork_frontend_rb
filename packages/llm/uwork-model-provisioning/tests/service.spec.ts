@@ -323,7 +323,7 @@ const catalogModel = { id: 'm', contextWindow: 8192, maxOutputTokens: 1024,
 it.each([
   { ...legacy, maxOutputTokens: legacy.contextWindow }, { ...legacy, modelIds: [] },
   { ...legacy, modelIds: ['m', 'm'] }, { ...legacy, modelIds: [' '] }, { ...legacy, modelIds: ['m '] },
-])('rejects invalid legacy model IDs or budgets at plugin startup: %j', async legacyTextCatalog => {
+])('rejects invalid legacy model IDs or budgets at plugin startup: %j', async (legacyTextCatalog) => {
   await expect(fixture({ catalogs: { legacyTextCatalog } })).rejects.toThrow('Invalid legacy enterprise model catalog')
 })
 

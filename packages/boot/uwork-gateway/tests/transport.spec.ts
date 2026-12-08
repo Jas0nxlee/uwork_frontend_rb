@@ -71,7 +71,7 @@ it('passes launch proxy settings and leaves a replacement dispatcher installed o
 
 it.each(['http://issuer.example', 'https://issuer.example/account'])(
   'rejects the non-origin setting %s before installing a dispatcher',
-  async value => {
+  async (value) => {
     const create = vi.mocked(createRouteDispatcher)
     create.mockClear()
     const ctx = new Context()
