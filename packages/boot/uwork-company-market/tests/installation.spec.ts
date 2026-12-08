@@ -751,12 +751,12 @@ describe('storage boundaries', () => {
     else await writeFile(path, 'unexpected regular file')
     await expect(market.installations(signal())).rejects.toMatchObject({ code: 'uwork-company-market/state-invalid' })
   })
-  it.skipIf(process.platform === 'win32')('refuses a linked store directory without modifying its target', async () => {
+  it('refuses a linked store directory without modifying its target', async () => {
     const parent = await temporary(), root = join(parent, 'store'), target = join(parent, 'target'), market = await mount(root)
     await market.installations(signal())
     await rename(root, target)
     const before = await readFile(join(target, 'index.json'), 'utf8')
-    await symlink(target, root, 'dir')
+    await symlink(target, root, process.platform === 'win32' ? 'junction' : 'dir')
     await expect(market.installations(signal())).rejects.toMatchObject({ code: 'uwork-company-market/state-invalid' })
     expect(await readFile(join(target, 'index.json'), 'utf8')).toBe(before)
   })
@@ -838,13 +838,18 @@ it.each(['caller', 'dispose'] as const)('cancels an installation list read on %s
 })
 
 
-it.skipIf(process.platform === 'win32')('preserves owner execute permission while stripping group, other and special permission bits', async () => {
+it('preserves owner execute permission while stripping group, other and special permission bits', async () => {
   const root = await temporary(), files = { 'SKILL.md': 'instructions', 'run.sh': '#!/bin/sh\nexit 0\n' }
   const pkg = pack(files)
   const bytes = zipSync({ 'SKILL.md': strToU8(files['SKILL.md']), 'run.sh': [strToU8(files['run.sh']), { os: 3, attrs: (0o104777 << 16) >>> 0 }] })
-  await extractFixture(bytes, pkg.fingerprint, root)
-  expect((await stat(join(root, 'out/run.sh'))).mode & 0o7777).toBe(0o700)
-  expect((await stat(join(root, 'out/SKILL.md'))).mode & 0o7777).toBe(0o600)
+  const openFile = vi.spyOn(await import('node:fs/promises'), 'open')
+  onTestFinished(() => { openFile.mockRestore() })
+  expect(await extractFixture(bytes, pkg.fingerprint, root)).toEqual(pkg.records)
+  for (const [name, mode] of [['run.sh', 0o700], ['SKILL.md', 0o600]] as const) {
+    const path = join(root, 'out', name)
+    expect(openFile).toHaveBeenCalledWith(path, 'wx', mode)
+    if (process.platform !== 'win32') expect((await stat(path)).mode & 0o7777).toBe(mode)
+  }
 })
 
 it('accepts URI-equivalent exact build versions and fetches only the known bound endpoint', async () => {
