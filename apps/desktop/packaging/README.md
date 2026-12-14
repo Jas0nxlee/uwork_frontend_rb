@@ -14,6 +14,8 @@ The [UWork Next preview workflow](../../../.github/workflows/uwork-preview-relea
 
 With `build_only` enabled, a `codex/<branch>`, `master` or matching integration branch can run the same three builds and checks. This mode keeps installers and checksums as Actions artifacts for 14 days. It skips GitHub publication, OSS transfer and WeCom sync.
 
+Packaging reads the product identity directly from source before the first workspace build. Packaging and the desktop host apply the same validation to the manifest.
+
 Legacy upload commands read the product identity from the checkout or retained package before resolving bucket settings. Next rejects legacy production destinations, DeepSeek download origins and replacement of fixed website installers.
 
 Set `UWORK_NEXT_UPDATE_PUBLIC_KEY` and `UWORK_NEXT_EXPERT_PUBLIC_KEY` to separate base64 Ed25519 SPKI DER keys in Actions variables. Keep the corresponding base64 PKCS8 DER secrets `UWORK_NEXT_UPDATE_PRIVATE_KEY` and `UWORK_NEXT_EXPERT_PRIVATE_KEY` in their respective publishing jobs only. Configure `UWORK_NEXT_ALIYUN_OIDC_PROVIDER_ARN`. Scope `UWORK_NEXT_ALIYUN_RELEASE_ROLE_ARN` and `UWORK_NEXT_ALIYUN_EXPERT_ROLE_ARN` to `uwork-next/releases/` and `uwork-next/experts/` in the existing OSS bucket respectively. Allow anonymous reads of approved public objects. Enable `UWORK_NEXT_OSS_ENABLED=true` for authorized publication from `master`. Only after all three installers and their checksum files verify anonymously can the signed pointer advance. Retry interrupted transfers by rerunning the failed job.

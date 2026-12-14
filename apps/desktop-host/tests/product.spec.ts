@@ -10,6 +10,12 @@ const product = {
 }
 
 describe('desktop distribution identity', () => {
+  it('reports invalid manifest fields with the host product error code', () => {
+    expect(() => desktopProduct({ dshDesktopProduct: null })).toThrow(expect.objectContaining({
+      code: 'DESKTOP_PRODUCT_INVALID',
+    }))
+  })
+
   it('keeps an ordinary dsh manifest and environment unchanged', () => {
     const environment = {}
     expect(desktopProduct({ name: '@deepseek-ai/dsh-desktop' })).toBeUndefined()

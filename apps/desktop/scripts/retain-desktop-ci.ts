@@ -1,5 +1,5 @@
 /** Retain completed CI packages for later manual publication. */
-import { desktopProduct } from '../../desktop-host/src/product.ts'
+import { decodeDesktopProduct } from '../../desktop-host/src/product-fields.ts'
 import { validateDesktopUploadFiles } from './desktop-upload-plan.ts'
 import { appendFile, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -58,7 +58,7 @@ export async function retainDesktopCi(env: NodeJS.ProcessEnv, appRoot = resolve(
   else if (windows) qualification = env.PACKAGE_SIGNING === 'signed' ? 'signed' : 'unsigned'
   else qualification = env.PACKAGE_SKIP_NOTARIZATION === 'true' ? 'unnotarized' : 'notarized'
   const product: { version: string } = JSON.parse(await readFile(join(appRoot, 'package.json'), 'utf8'))
-  const distribution = desktopProduct(product)
+  const distribution = decodeDesktopProduct(product, Error)
   const version = validateDesktopBuildVersion(required(env, 'PACKAGE_VERSION'), product.version)
   const source: DesktopRetainedSource = {
     repository: required(env, 'GITHUB_REPOSITORY'), runId: required(env, 'GITHUB_RUN_ID'),

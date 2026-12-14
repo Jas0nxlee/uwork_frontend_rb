@@ -21,6 +21,22 @@ vi.mock('node:fs/promises', async importOriginal => ({
 }))
 
 describe('installer preparation preserves application dependencies', () => {
+  it('selects the checkout product before compiled workspace packages exist', () => {
+    const probe = `
+      import { registerHooks } from 'node:module'
+      registerHooks({ resolve(specifier, context, next) {
+        if (specifier.startsWith('@deepseek-ai/')) throw new Error('Unbuilt workspace package: ' + specifier)
+        return next(specifier, context)
+      } })
+      const { desktopDistribution } = await import('./scripts/desktop-product.ts')
+      console.log(JSON.stringify(desktopDistribution))
+    `
+    const output = execFileSync(process.execPath, ['--import', 'tsx/esm', '--input-type=module', '--eval', probe], {
+      cwd: join(import.meta.dirname, '..'), encoding: 'utf8',
+    })
+    expect(JSON.parse(output)).toEqual(manifest.dshDesktopProduct)
+  })
+
   it('stages a local Linux AppImage with a named executable and no publish provider', async () => {
     const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
     const config = createElectronBuilderConfig({ DSH_DESKTOP_APP_ID: 'com.deepseek.harness', DSH_DESKTOP_UNSIGNED: '1' }, 'linux', 'x64')

@@ -14,6 +14,8 @@ UWork Next 的 [GitHub 预览发布工作流](../../../.github/workflows/uwork-p
 
 开启 `build_only` 后，`codex/<分支名>`、`master` 或对应集成分支可执行相同的三端打包和校验。安装包和校验文件在 Actions 保留 14 天，跳过 GitHub 发布、OSS 上传和企微同步。
 
+首次构建工作区前，打包脚本直接通过源码读取产品标识。打包脚本与桌面主机采用相同的清单校验规则。
+
 旧版上传工具根据当前项目或留存安装包确定产品身份，之后才读取存储桶设置。Next 拒绝使用旧生产通道、DeepSeek 下载域名或覆盖官网固定安装包。
 
 先在 Actions 变量 `UWORK_NEXT_UPDATE_PUBLIC_KEY` 和 `UWORK_NEXT_EXPERT_PUBLIC_KEY` 分别配置两个 Ed25519 SPKI DER 公钥的 Base64 值。只在各自发布任务使用对应的 PKCS8 DER Base64 秘密 `UWORK_NEXT_UPDATE_PRIVATE_KEY` 和 `UWORK_NEXT_EXPERT_PRIVATE_KEY`。`UWORK_NEXT_ALIYUN_OIDC_PROVIDER_ARN` 指定 OIDC 身份提供方。将 `UWORK_NEXT_ALIYUN_RELEASE_ROLE_ARN` 和 `UWORK_NEXT_ALIYUN_EXPERT_ROLE_ARN` 的读写权限分别限制到原有 OSS 存储桶的 `uwork-next/releases/` 和 `uwork-next/experts/`，仅公开读取可分发对象。正式切换时设置 `UWORK_NEXT_OSS_ENABLED=true`，只允许 `master` 发布。三份安装包和对应校验文件均匿名回读成功后才替换签名清单。若传输中断，在原工作流重跑失败的任务。
