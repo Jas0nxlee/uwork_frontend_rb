@@ -1,5 +1,5 @@
 import manifest from '../package.json' with { type: 'json' }
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { readInstallerLocales } from '../scripts/installer-locales.mjs'
 import { tmpdir } from 'node:os'
@@ -47,6 +47,30 @@ describe('installer preparation preserves application dependencies', () => {
     } finally {
       rmSync(appDir, { recursive: true, force: true })
     }
+  })
+
+  it.skipIf(process.platform === 'win32')('launches Next only when a sandboxed Linux process is possible', async () => {
+    const { generateAppRunScript } = await import('app-builder-lib/out/targets/appimage/appImageUtil.js')
+    const root = mkdtempSync(join(tmpdir(), 'next-apprun-'))
+    try {
+      const launcher = generateAppRunScript({
+        ExecutableName: 'uwork-next', DesktopFileName: 'uwork-next.desktop',
+        ProductFilename: 'UWork Next', ProductName: 'UWork Next', ResourceName: 'uwork-next',
+      })
+      expect(launcher).not.toContain('NO_SANDBOX=(--no-sandbox)')
+      writeFileSync(join(root, 'AppRun'), launcher)
+      writeFileSync(join(root, 'unshare'), '#!/bin/sh\nexit "$PROBE"\n', { mode: 0o755 })
+      writeFileSync(join(root, 'uwork-next'), '#!/bin/sh\nprintf "STARTED %s\\n" "$@"\n', { mode: 0o755 })
+      const run = (probe: number, ...args: string[]) => spawnSync('bash', [join(root, 'AppRun'), ...args], {
+        env: { PATH: process.env.PATH, APPDIR: root, PROBE: String(probe) }, encoding: 'utf8',
+      })
+      expect(run(0, 'uwork-next://open')).toMatchObject({ status: 0, stdout: 'STARTED uwork-next://open\n' })
+      for (const result of [run(1), run(0, '--no-sandbox')]) {
+        expect(result.status).toBe(1)
+        expect(result.stderr).toContain('requires Chromium sandboxing')
+        expect(result.stdout).not.toContain('STARTED')
+      }
+    } finally { rmSync(root, { recursive: true, force: true }) }
   })
 
   it.each(['stable', 'develop', 'nightly'])('embeds the production %s feed in the Linux AppImage', async (channel) => {

@@ -25,3 +25,20 @@ index a637bab2668ef88e7382dd4aa5db62b74fdde898..ebcafac58971bdd7c69b78ceddcd401a
            ],
            "type": "string"
          },
+diff --git a/out/targets/appimage/appImageUtil.js b/out/targets/appimage/appImageUtil.js
+--- a/out/targets/appimage/appImageUtil.js
++++ b/out/targets/appimage/appImageUtil.js
+@@ -213 +213,9 @@
+-# Use 'unshare -Ur true' as a heuristic to detect whether user namespaces are available.
++${config.ExecutableName === "uwork-next" ? `if [ "$HAVE_NO_SANDBOX" -ne 0 ] || ! unshare -Ur true 2>/dev/null ; then
++  trap - EXIT
++  message="UWork Next requires Chromium sandboxing. Launch as a regular user with user namespaces available."
++  echo "$message" >&2
++  if [ -n "$DISPLAY" ] && [ -x /usr/bin/zenity ] ; then
++    LD_LIBRARY_PATH="" /usr/bin/zenity --error --text "$message" 2>/dev/null || true
++  fi
++  exit 1
++fi` : `# Use 'unshare -Ur true' as a heuristic to detect whether user namespaces are available.
+@@ -225 +233 @@
+-fi
++fi`}
