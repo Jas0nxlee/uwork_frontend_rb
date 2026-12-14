@@ -21,6 +21,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+`ProvisioningError.code` 区分身份变更、操作撤销、输入无效、路由冲突和需要恢复的状态。公共目录故障单独使用 `UWORK_MODEL_CATALOG_*` 错误码。
+
 自动刷新被取消后，路由保持关闭。下一次读取登录状态时重新验证，不会创建密钥。
 
 可选 `publicModelCatalog` 启用自定义提供商的模型信息查询，默认来源为 `https://models.dev/api.json`。按精确端点、模型 ID 和规范型号匹配；有歧义或未知的别名保持未解析状态。推理等级仅采用目录明确列出的值，只有推理能力标志时不推测等级。仅公开能力字段缓存到当前 profile 的 `.model-catalog` 目录。缓存有效期为 24 小时，刷新失败保留上次有效目录，并在五分钟后重试。不向该目录发送提供商凭据或用户消息。此查询不授予企业模型访问权限。

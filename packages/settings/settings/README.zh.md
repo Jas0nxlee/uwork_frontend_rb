@@ -23,6 +23,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
+其他插件修改受保护字段时，服务在保存前拒绝写入并返回 `SETTINGS_FIELD_MANAGED`。
+
 将此插件与 Loader 和 [config-editor](../../boot/config-editor/README.zh.md) 一起挂载。基础组合包提供此组合。
 
 ```yaml

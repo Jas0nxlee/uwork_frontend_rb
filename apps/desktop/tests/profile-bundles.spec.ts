@@ -9,8 +9,8 @@ const identity = {
 }
 
 describe('Desktop product profile layers', () => {
-  it('keeps the standard Web composition for an uncustomized distribution', () => {
-    expect(resolveDesktopProfileBundles()).toEqual(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'])
+  it('keeps the Web layers and required desktop Host for an uncustomized distribution', () => {
+    expect(resolveDesktopProfileBundles()).toEqual(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host'])
     expect(resolveDesktopProfileBundles(desktopProduct({ dshDesktopProduct: identity })))
       .toEqual(resolveDesktopProfileBundles())
   })
@@ -19,13 +19,14 @@ describe('Desktop product profile layers', () => {
     expect(resolveDesktopProfileBundles(desktopProduct({ dshDesktopProduct: {
       ...identity, bundles: ['@deepseek-ai/dsh-uwork-desktop', '@company/extra'],
     } }))).toEqual([
-      '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-uwork-desktop', '@company/extra',
+      '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host',
+      '@deepseek-ai/dsh-uwork-desktop', '@company/extra',
     ])
   })
 
-  it('rejects repeating a standard layer in the product configuration', () => {
+  it.each(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-desktop-host'])('rejects repeating %s in the product configuration', (id) => {
     expect(() => resolveDesktopProfileBundles(desktopProduct({ dshDesktopProduct: {
-      ...identity, bundles: ['@deepseek-ai/dsh-base'],
+      ...identity, bundles: [id],
     } }))).toThrow('duplicate')
   })
 })

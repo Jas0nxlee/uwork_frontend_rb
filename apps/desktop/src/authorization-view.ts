@@ -1,4 +1,5 @@
 /** Main-owned, disposable browser surface for product-selected authorization adapters. */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { randomUUID } from 'node:crypto'
 import type { EventEmitter } from 'node:events'
 import { session, WebContentsView, type View, type WebFrameMain } from 'electron'
@@ -20,7 +21,9 @@ export type AuthorizationOwner = Pick<EventEmitter, 'on' | 'removeListener'> & {
 
 function https(value: string): URL {
   const url = new URL(value)
-  if (url.protocol !== 'https:' || url.username || url.password || url.hash) throw new Error('Invalid authorization destination')
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash) {
+    throw new HarnessError('Invalid authorization destination', 'DESKTOP_AUTH_DESTINATION')
+  }
   return url
 }
 
@@ -38,10 +41,10 @@ export class AuthorizationNavigationPolicy {
     this.callback = https(navigation.callbackUrl)
     this.origins = new Set(navigation.allowedNavigationOrigins.map((value) => {
       const url = https(value)
-      if (url.href !== `${url.origin}/`) throw new Error('Invalid authorization origin')
+      if (url.href !== `${url.origin}/`) throw new HarnessError('Invalid authorization origin', 'DESKTOP_AUTH_DESTINATION')
       return url.origin
     }))
-    if (!this.origins.has(initial.origin)) throw new Error('Authorization origin not allowed')
+    if (!this.origins.has(initial.origin)) throw new HarnessError('Authorization origin not allowed', 'DESKTOP_AUTH_DESTINATION')
     this.initialUrl = initial.href
   }
 
@@ -92,13 +95,17 @@ export class DesktopAuthorizationView {
   async open(owner: AuthorizationOwner, sender: { sender: object; senderFrame: WebFrameMain | null },
     navigation: NativeAuthorizationNavigation, bounds: PlatformBounds,
     complete: (url: string, signal: AbortSignal) => Promise<void>, cancelled: () => void): Promise<void> {
-    if (sender.sender !== owner.webContents || sender.senderFrame !== owner.webContents.mainFrame) throw new Error('Rejected authorization owner')
-    if (this.unavailable(owner)) throw new Error('Authorization surface unavailable')
+    if (sender.sender !== owner.webContents || sender.senderFrame !== owner.webContents.mainFrame) {
+      throw new HarnessError('Rejected authorization owner', 'DESKTOP_AUTH_SENDER')
+    }
+    if (this.unavailable(owner)) throw new HarnessError('Authorization surface unavailable', 'DESKTOP_AUTH_UNAVAILABLE')
     const policy = new AuthorizationNavigationPolicy(navigation)
     const generation = ++this.generation
     this.release?.()
     await this.drainCleanup()
-    if (generation !== this.generation || this.unavailable(owner)) throw new Error('Authorization surface unavailable')
+    if (generation !== this.generation || this.unavailable(owner)) {
+      throw new HarnessError('Authorization surface unavailable', 'DESKTOP_AUTH_UNAVAILABLE')
+    }
     const ownerContents = owner.webContents
     const browserSession = session.fromPartition(`dsh-authorization-${randomUUID()}`, { cache: false })
     browserSession.setPermissionRequestHandler((_contents, _permission, callback) => { callback(false) })
@@ -163,7 +170,7 @@ export class DesktopAuthorizationView {
       if (!navigationState.released
         && !(error instanceof Error && 'code' in error && error.code === 'ERR_ABORTED' && navigationState.callbackDelivered)) {
         close()
-        throw new Error('Authorization document unavailable')
+        throw new HarnessError('Authorization document unavailable', 'DESKTOP_AUTH_UNAVAILABLE')
       }
     }
   }
@@ -182,7 +189,11 @@ export class DesktopAuthorizationView {
     const results = await Promise.allSettled(tasks)
     for (const task of tasks) this.cleanup.delete(task)
     const failures = results.filter(result => result.status === 'rejected')
-    if (failures.length) throw new AggregateError(failures.map((result): unknown => result.reason), 'Authorization cleanup failed')
+    if (failures.length) {
+      throw /* plain-error: Report every browser cleanup failure. */ new AggregateError(
+        failures.map((result): unknown => result.reason), 'Authorization cleanup failed',
+      )
+    }
   }
 
   /** Refuse future attempts and await all private browser resources. */

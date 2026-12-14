@@ -40,7 +40,11 @@ export async function prepareWebsiteInstaller(directory: string, manifest: Deskt
     || !/^(?:master|dsh-v[0-9][0-9A-Za-z.-]*)$/u.test(source.sourceRef)) {
     throw new Error('website installer: build identity or production qualification mismatch')
   }
-  if (source.distribution?.artifactStem === 'uwork-next') throw new Error('UWork Next cannot replace legacy website installers')
+  if (source.distribution?.artifactStem === 'uwork-next') {
+    throw /* plain-error: Standalone publishing CLI exits on invalid settings. */ new Error(
+      'UWork Next cannot replace legacy website installers',
+    )
+  }
   const windows = route.target === 'win-x64'
   const filename = `${source.distribution?.artifactStem ?? 'deepseek-harness'}-${source.version}-${route.target}.${windows ? 'exe' : 'dmg'}`
   const file = manifest.files.find(item => item.name === filename)

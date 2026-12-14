@@ -1,4 +1,5 @@
 /** Portable, bounded extraction of SkillHub ZIP files into an owned empty directory. */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { createHash } from 'node:crypto'
 import { mkdir, open as openFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -75,7 +76,10 @@ function nextEntry(zip: ZipFile, signal: AbortSignal): Promise<Entry | undefined
     const cleanup = () => { zip.off('entry', entry); zip.off('end', end); signal.removeEventListener('abort', abort) }
     const entry = (value: Entry) => { cleanup(); resolve(value) }
     const end = () => { cleanup(); resolve(undefined) }
-    const abort = () => { cleanup(); reject(new Error('Company package extraction aborted', { cause: signal.reason })) }
+    const abort = () => {
+      cleanup()
+      reject(new HarnessError('Company package extraction aborted', 'UWORK_ARCHIVE_ABORTED', { cause: signal.reason }))
+    }
     zip.once('entry', entry)
     zip.once('end', end)
     signal.addEventListener('abort', abort, { once: true })
@@ -151,7 +155,9 @@ export async function extractPackage(
             else resolve(stream)
           })
         })
-        const abort = () => { stream.destroy(new Error('Company package extraction aborted', { cause: active.reason })) }
+        const abort = () => {
+          stream.destroy(new HarnessError('Company package extraction aborted', 'UWORK_ARCHIVE_ABORTED', { cause: active.reason }))
+        }
         active.addEventListener('abort', abort, { once: true })
         if (active.aborted) abort()
         let bytes = 0

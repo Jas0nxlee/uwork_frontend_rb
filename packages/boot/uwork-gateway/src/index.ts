@@ -1,15 +1,15 @@
 /** Bounded Host-only enterprise gateway transport. No credential or raw response logging. */
 export { Config, apply } from './transport-plugin.ts'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { z } from 'zod'
 import type { GatewayConfig, GatewayFailureKind, GatewayKey, GatewayKeyId, GatewayModel, GatewayPlanModels, GatewaySession, GatewaySubscription, GatewayUsage, UsageRequest } from './types.ts'
 
 /** Structured request failure; unknown mutation outcomes require reconciliation before retry. */
-export class GatewayRequestError extends Error {
+export class GatewayRequestError extends HarnessError {
   constructor(readonly kind: GatewayFailureKind, readonly status?: number,
     readonly mutationOutcome: 'unchanged' | 'unknown' = 'unchanged') {
-    super(`Enterprise gateway request failed: ${kind}`)
-    this.name = 'GatewayRequestError'
+    super(`Enterprise gateway request failed: ${kind}`, 'UWORK_GATEWAY_REQUEST')
   }
 }
 const text = z.string().trim().min(1)
@@ -32,7 +32,9 @@ function publicHttps(value: string): URL {
   // Discovered model endpoints additionally require the configured exact origin allowlist.
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
     !host.includes('.') || /^[\d.]+$/.test(host) || host.includes(':') ||
-    /(^|\.)(localhost|local|internal|test|invalid)$/.test(host)) throw new Error('Expected public HTTPS service URL')
+    /(^|\.)(localhost|local|internal|test|invalid)$/.test(host)) {
+    throw new HarnessError('Expected public HTTPS service URL', 'UWORK_GATEWAY_CONFIG')
+  }
   return url
 }
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -52,15 +54,17 @@ export class GatewayClient {
   constructor(private readonly config: GatewayConfig, private readonly session: GatewaySession,
     private readonly fetchImpl: typeof fetch = fetch) {
     this.base = publicHttps(config.apiBaseUrl)
-    if (this.base.pathname !== '/') throw new Error('Control plane URL must be an origin')
+    if (this.base.pathname !== '/') throw new HarnessError('Control plane URL must be an origin', 'UWORK_GATEWAY_CONFIG')
     this.allowedOrigins = new Set(config.allowedModelEndpointOrigins.map((value) => {
       const url = publicHttps(value)
-      if (url.pathname !== '/') throw new Error('Model allowlist entries must be origins')
+      if (url.pathname !== '/') throw new HarnessError('Model allowlist entries must be origins', 'UWORK_GATEWAY_CONFIG')
       return url.origin
     }))
-    if (this.allowedOrigins.size === 0) throw new Error('Model endpoint allowlist must not be empty')
+    if (this.allowedOrigins.size === 0) throw new HarnessError('Model endpoint allowlist must not be empty', 'UWORK_GATEWAY_CONFIG')
     for (const value of [config.timeoutMs, config.maxResponseBytes, config.maxItems]) {
-      if (!Number.isSafeInteger(value) || value < 1 || value > 2147483647) throw new Error('Invalid gateway limit')
+      if (!Number.isSafeInteger(value) || value < 1 || value > 2147483647) {
+        throw new HarnessError('Invalid gateway limit', 'UWORK_GATEWAY_CONFIG')
+      }
     }
   }
 
@@ -144,7 +148,7 @@ export class GatewayClient {
    * @returns Secret for Host storage only; reconcile unknown outcomes before retrying.
    */
   async generateKey(alias: string): Promise<{ readonly key: GatewayKey; readonly apiKey: string }> {
-    if (!alias.trim()) throw new Error('Key alias is required')
+    if (!alias.trim()) throw new HarnessError('Key alias is required', 'UWORK_GATEWAY_ALIAS')
     const raw = await this.send('POST', '/api/keys/generate', { alias })
     try {
       const result = parse(z.object({ id, key: text, masked_key: text, status: text.optional() }), raw)
@@ -158,7 +162,7 @@ export class GatewayClient {
     const result = parse(z.object({ llm_base_url: text }), await this.send('GET', '/api/auth/orgs'))
     try {
       const url = publicHttps(result.llm_base_url)
-      if (!this.allowedOrigins.has(url.origin)) throw new Error('Model endpoint is not allowlisted')
+      if (!this.allowedOrigins.has(url.origin)) throw new HarnessError('Model endpoint is not allowlisted', 'UWORK_GATEWAY_ENDPOINT')
       if (url.pathname === '/') url.pathname = '/v1'
       const endpoint = url.href.replace(/\/$/, '')
       this.publicEndpoint = endpoint

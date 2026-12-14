@@ -167,7 +167,9 @@ export function resolveDesktopAutoUpdateConfig(env, platform, arch, distribution
   const target = resolveDesktopAutoUpdateTarget(platform, arch)
   const preview = distribution?.artifactStem === 'uwork-next'
   if (preview && environment === 'production') {
-    throw new Error('UWork Next Preview cannot use the legacy production deployment')
+    throw /* plain-error: Standalone publishing CLI exits on invalid settings. */ new Error(
+      'UWork Next Preview cannot use the legacy production deployment',
+    )
   }
   const deployment = UPDATE_ENVIRONMENTS[environment]
   let origin = deployment.fixedOrigin
@@ -177,7 +179,9 @@ export function resolveDesktopAutoUpdateConfig(env, platform, arch, distribution
     origin = httpsOrigin(requiredEnvironmentValue(env, originEnvName), originEnvName)
   }
   if (preview && /(^|\.)deepseek\.com$/u.test(new URL(origin).hostname.replace(/\.$/u, ''))) {
-    throw new Error('UWork Next Preview requires an independent update origin')
+    throw /* plain-error: Standalone publishing CLI exits on invalid settings. */ new Error(
+      'UWork Next Preview requires an independent update origin',
+    )
   }
   let releasePrefix = preview ? 'uwork-next' : 'dsh-desk'
   if (environment === 'test') {

@@ -1,4 +1,5 @@
 /** Private Host/Main authorization requests; never mounted on the renderer Remote bus. */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-native-authorization'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -54,14 +55,14 @@ export function nativeAuthorizationBridge(context: Promise<Context>, send: (valu
         }
         abort.signal.addEventListener('abort', withdraw, { once: true })
         try {
-          if (stopped) throw new Error('Unavailable')
+          if (stopped) throw new HarnessError('Unavailable', 'DESKTOP_AUTH_UNAVAILABLE')
           const ctx = await context
           abort.signal.throwIfAborted()
           const provider = ctx.get('nativeAuthorization')?.getProvider()
           let value: unknown
           if (action === 'state') value = provider === undefined ? null : await provider.getState()
           else {
-            if (provider === undefined) throw new Error('Unavailable')
+            if (provider === undefined) throw new HarnessError('Unavailable', 'DESKTOP_AUTH_UNAVAILABLE')
             if (action === 'start' && 'choiceId' in message && typeof message.choiceId === 'string' && message.choiceId.length <= 256) {
               const attempt = await provider.start(message.choiceId, abort.signal)
               owned = { id: attempt.id, provider }
@@ -69,13 +70,15 @@ export function nativeAuthorizationBridge(context: Promise<Context>, send: (valu
               if (abort.signal.aborted) withdraw()
               value = attempt
             } else {
-              if (!('id' in message) || typeof message.id !== 'string' || message.id.length > 256) throw new Error('Invalid attempt')
+              if (!('id' in message) || typeof message.id !== 'string' || message.id.length > 256) {
+                throw new HarnessError('Invalid attempt', 'DESKTOP_AUTH_INVALID')
+              }
               const id = brandString<NativeAuthorizationAttemptId>(message.id)
               if (attempts.get(id) === provider) owned = { id, provider }
               if (action === 'complete' && 'url' in message && typeof message.url === 'string' && message.url.length <= 16384) value = await provider.complete(id, message.url, abort.signal)
               else if (action === 'poll') value = await provider.poll(id, abort.signal)
               else if (action === 'cancel') { value = await cancel(id, provider); owned = undefined }
-              else throw new Error('Invalid operation')
+              else throw new HarnessError('Invalid operation', 'DESKTOP_AUTH_INVALID')
             }
           }
           abort.signal.throwIfAborted()

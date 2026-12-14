@@ -1,4 +1,5 @@
 /** Config-schema projection and form edits over Cordis profile patches. */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { existsSync } from 'node:fs'
 import { readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -433,7 +434,7 @@ export class SettingsForms extends Service {
         const before = protection.path.reduce<unknown>((value, key) => member(value, key), current)
         const after = protection.path.reduce<unknown>((value, key) => member(value, key), next)
         if (!isDeepStrictEqual(before, after)) {
-          throw new Error(`Configuration field "${protection.path.join('.')}" is managed by a plugin`)
+          throw new HarnessError(`Configuration field "${protection.path.join('.')}" is managed by a plugin`, 'SETTINGS_FIELD_MANAGED')
         }
       }
       const validatePaths = (value: Record<string, unknown>, node: z, path: string[] = []): void => {

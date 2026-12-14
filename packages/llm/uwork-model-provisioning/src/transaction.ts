@@ -1,4 +1,5 @@
 /** Host-only managed route transaction. Settings contain references, never secrets. */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { PiAiModelProfile, PiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
 import { isDeepStrictEqual } from 'node:util'
 
@@ -52,8 +53,11 @@ export interface ProvisionInput {
   identitySignal?: AbortSignal
 }
 /** Safe structured provisioning failure; causes remain Host-only. */
-export class ProvisioningError extends Error {
-  constructor(readonly code: 'INVALID_INPUT' | 'REVOKED' | 'RECOVERY_REQUIRED' | 'ROUTE_CONFLICT' | 'IDENTITY_CHANGED', message: string, options?: ErrorOptions) { super(message, options); this.name = 'ProvisioningError' }
+export class ProvisioningError extends HarnessError {
+  constructor(
+    override readonly code: 'INVALID_INPUT' | 'REVOKED' | 'RECOVERY_REQUIRED' | 'ROUTE_CONFLICT' | 'IDENTITY_CHANGED',
+    message: string, options?: ErrorOptions,
+  ) { super(message, code, options) }
 }
 function sameProfile(a: PiAiProviderProfile | undefined, b: ManagedRoute['profile']): boolean {
   return isDeepStrictEqual(a, b)

@@ -76,7 +76,9 @@ export async function prepareDesktopRolloutCi(env: NodeJS.ProcessEnv) {
   const manifest = await readRetainedDesktopManifest(root, route.runId, route.attempt)
   const source = manifest.source
   if (website && source.distribution?.artifactStem === 'uwork-next') {
-    throw new Error('UWork Next Preview cannot replace legacy website installers')
+    throw /* plain-error: Standalone publishing CLI exits on invalid settings. */ new Error(
+      'UWork Next Preview cannot replace legacy website installers',
+    )
   }
   if (website && source.channel !== 'stable') throw new Error('desktop website: installer must be built for stable')
   for (const field of ['runId', 'attempt', 'commit', 'sourceRef', 'runnerName', 'target', 'channel', 'preset'] as const) {

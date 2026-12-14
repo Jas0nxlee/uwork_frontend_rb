@@ -1,5 +1,6 @@
 /** Desktop profile initialization and native recovery. */
 
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import {
   existsSync,
   fsyncSync,
@@ -89,11 +90,13 @@ export class DesktopProjectManager {
       const runtime = readDesktopRuntime(this.runtime.dsh)
       for (const name of this.bundles) {
         if (!runtime.sharedPackages.some(entry => entry.name === name)) {
-          throw new Error(`desktop project: runtime omits required bundle ${name}`)
+          throw new HarnessError(`desktop project: runtime omits required bundle ${name}`, 'DESKTOP_BUNDLE_MISSING')
         }
         const directory = join(this.runtime.dsh, 'node_modules', name)
         const bundle = readProfileManifest('desktop project', directory).dsh?.bundle
-        if (bundle === undefined) throw new Error(`desktop project: required package ${name} declares no bundle`)
+        if (bundle === undefined) {
+          throw new HarnessError(`desktop project: required package ${name} declares no bundle`, 'DESKTOP_BUNDLE_MISSING')
+        }
         for (const patch of bundlePatchPaths(directory, bundle)) loadOverlayPatches('desktop project', patch)
       }
       migrateProfileSettings(this.paths.profile)
@@ -156,7 +159,7 @@ export function createRuntimeProjectMetadata(
   const packageSet = verifyDesktopCorePackageSet(projectDir, release.version)
   for (const name of bundles) {
     if (!packageSet.packages.some(entry => entry.name === name)) {
-      throw new Error(`desktop project: package set omits required bundle ${name}`)
+      throw new HarnessError(`desktop project: package set omits required bundle ${name}`, 'DESKTOP_BUNDLE_MISSING')
     }
   }
   const manifest = {

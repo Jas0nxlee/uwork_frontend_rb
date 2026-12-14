@@ -1,4 +1,5 @@
 /** Origin-scoped TLS compatibility for enterprise services. */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import { Dispatcher, getGlobalDispatcher, setGlobalDispatcher } from 'undici'
 import { z } from 'zod'
@@ -28,7 +29,7 @@ export async function apply(ctx: Context, config: z.infer<typeof Config>): Promi
   const origins = new Set(config.origins.map((value) => {
     const url = new URL(value)
     if (url.protocol !== 'https:' || url.origin !== value || url.username || url.password) {
-      throw new Error('Enterprise TLS transport requires exact HTTPS origins')
+      throw new HarnessError('Enterprise TLS transport requires exact HTTPS origins', 'UWORK_GATEWAY_CONFIG')
     }
     return url.origin
   }))

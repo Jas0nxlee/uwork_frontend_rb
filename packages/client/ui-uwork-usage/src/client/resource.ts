@@ -36,7 +36,7 @@ export async function* openUsage(remote: UsageRemote, address: string, signal: A
   const stream = remote.$stream<UsagePageData>({
     name: 'enterprise usage',
     carrierFailed: () => { publish({ status: 'unavailable' }) },
-    ended: () => new Error('Enterprise usage identity stream ended'),
+    ended: () => new RemoteError('gateway/internal', 'Enterprise usage identity stream ended', {}),
     open: async function* (generationSignal) {
       const active = AbortSignal.any([signal, generationSignal])
       for await (const binding of remote.uworkGateway.watchIdentity(active)) {

@@ -1,4 +1,5 @@
 /** Packaged distribution identity shared by Electron, its CLI and packaging. */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 
@@ -25,14 +26,14 @@ function object(value: unknown): value is Record<string, unknown> {
  * @throws when declared metadata is invalid.
  */
 export function desktopProduct(manifest: unknown): DesktopProduct | undefined {
-  if (!object(manifest)) throw new Error('desktop product: expected an application manifest')
+  if (!object(manifest)) throw new HarnessError('desktop product: expected an application manifest', 'DESKTOP_PRODUCT_INVALID')
   const value = manifest.dshDesktopProduct
   if (value === undefined) return undefined
-  if (!object(value)) throw new Error('desktop product: expected dshDesktopProduct fields')
+  if (!object(value)) throw new HarnessError('desktop product: expected dshDesktopProduct fields', 'DESKTOP_PRODUCT_INVALID')
   const text = (key: string): string => {
     const field = value[key]
     if (typeof field !== 'string' || field.trim() !== field || !field || /[\x00-\x1f]/u.test(field)) {
-      throw new Error(`desktop product: invalid ${key}`)
+      throw new HarnessError(`desktop product: invalid ${key}`, 'DESKTOP_PRODUCT_INVALID')
     }
     return field
   }
@@ -43,14 +44,14 @@ export function desktopProduct(manifest: unknown): DesktopProduct | undefined {
     || !/^~\/(?:[a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]+$/u.test(defaultHome)
     || defaultHome.split('/').some(segment => segment === '.' || segment === '..')
     || !/^[a-z][a-z0-9-]+$/u.test(protocol) || !/^[a-z0-9][a-z0-9-]*$/u.test(artifactStem)) {
-    throw new Error('desktop product: invalid installation identity or default home')
+    throw new HarnessError('desktop product: invalid installation identity or default home', 'DESKTOP_PRODUCT_INVALID')
   }
   const bundles = value.bundles
   if (bundles !== undefined && (!Array.isArray(bundles)
     || !bundles.every((entry): entry is string => typeof entry === 'string'
       && /^(?:@[a-z0-9][a-z0-9._~-]*\/[a-z0-9][a-z0-9._~-]*|[a-z0-9][a-z0-9._~-]*)$/u.test(entry))
     || new Set(bundles).size !== bundles.length)) {
-    throw new Error('desktop product: invalid or duplicate bundles')
+    throw new HarnessError('desktop product: invalid or duplicate bundles', 'DESKTOP_PRODUCT_INVALID')
   }
   return { name, appId, userData, defaultHome, protocol, artifactStem,
     ...(bundles === undefined ? {} : { bundles: [...bundles] }) }

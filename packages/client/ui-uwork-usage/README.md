@@ -20,6 +20,8 @@ Read-only enterprise usage panel with period and metric filters, request and tok
 
 ## Use this package
 
+An identity stream that ends unexpectedly reports `gateway/internal` to the reconnect supervisor.
+
 The sidebar opens the native main panel. Aggregate data is read through `useResource`; identity changes withdraw previous account values before reading the new scope. Signed-out states show a sign-in prompt without fabricated zeros. Failed refreshes show a notice and an explicitly dated same-selection last success when the Host can verify its identity. Amounts retain unspecified accounting units, without currency symbols.
 
 The panel supports all eight application locales, native keyboard-accessible filters and a refresh action. It adds no credential editing or key reveal controls.

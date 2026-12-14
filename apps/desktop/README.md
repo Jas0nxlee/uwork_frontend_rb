@@ -12,7 +12,7 @@ Desktop runs the Harness workspace in a native application. This reference cover
 
 The installed application is named `UWork Next`. This fork declares its distribution identity in `package.json` under `dshDesktopProduct`. Electron and the bundled CLI use `~/.uwork/harness-preview` by default; an explicit `DSH_HOME` takes precedence. Electron browser storage uses the separate `UWork Next Preview` directory. Existing `.dsh` and old UWork data are not imported automatically. Packaging and artifact verification read the same product and executable names. The runtime package version remains independent of this identity.
 
-The Desktop Host publication includes the shared startup identity helper and its declarations beside the Host and CLI entries.
+Desktop loads the standard Web bundles, then `@deepseek-ai/dsh-desktop-host` and finally the product bundles in declaration order. A missing or duplicate required bundle prevents startup. The Desktop Host publication includes the shared startup identity helper and its declarations beside the Host and CLI entries.
 
 `dshDesktopProduct.bundles` lists ordered product layers after the standard Web bundles. This fork selects the [UWork layer](../../packages/bundle/uwork-desktop/README.md). Packaging includes its production dependency closure in the local package set. Development resolves the same layers from the application manifest. Profile preparation restores required layers ahead of user bundles; recovery retains only those required layers and preserves installed package files. Missing required runtime packages stop preparation before profile changes.
 

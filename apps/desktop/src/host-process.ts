@@ -1,5 +1,6 @@
 /** Electron Node-mode child lifecycle for the shared Web application. */
 
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { spawn, type ChildProcess, type Serializable } from 'node:child_process'
 import { DesktopParentAuthentication } from './parent-authentication.ts'
 import { join } from 'node:path'
@@ -412,7 +413,7 @@ export class DesktopHostProcess {
     return {
       getState: async () => {
         const state = await this.nativeAuthorizationState()
-        if (state === null) throw new Error('Native authorization unavailable')
+        if (state === null) throw new HarnessError('Native authorization unavailable', 'DESKTOP_AUTH_UNAVAILABLE')
         return state
       },
       start: async (choiceId, signal) => await this.nativeAuthorizationRequest({ type: 'native-authorization', action: 'start', choiceId }, signal) as NativeAuthorizationAttempt,
@@ -424,10 +425,10 @@ export class DesktopHostProcess {
 
   private async nativeAuthorizationRequest(request: NativeAuthorizationRequest, signal?: AbortSignal): Promise<unknown> {
     const response = await this.control(request, 120_000, 'Native authorization timed out', 'native authorization', signal)
-    if (response.type !== 'native-authorization') throw new Error('Unexpected authorization response')
+    if (response.type !== 'native-authorization') throw new HarnessError('Unexpected authorization response', 'DESKTOP_AUTH_RESPONSE')
     if (request.action === 'state' && response.value === null) return null
     const parsed = (request.action === 'start' ? nativeAttemptSchema : nativeStateSchema).safeParse(response.value)
-    if (!parsed.success) throw new Error('Invalid native authorization response')
+    if (!parsed.success) throw new HarnessError('Invalid native authorization response', 'DESKTOP_AUTH_RESPONSE')
     return parsed.data
   }
 

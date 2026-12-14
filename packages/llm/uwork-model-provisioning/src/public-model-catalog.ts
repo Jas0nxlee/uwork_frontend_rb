@@ -1,4 +1,5 @@
 /** Exact endpoint and canonical-ID matching for Models.dev. */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { sanitizeMetadata, type CatalogMetadata } from './public-model-metadata.ts'
 
 /** Sanitized public model entry with its canonical identifier. */
@@ -36,7 +37,7 @@ const id = (value: unknown): string => {
     value.length > 512 ||
     /[\u0000-\u001f]/u.test(value)
   )
-    throw new Error('Invalid catalog ID')
+    throw new HarnessError('Invalid catalog ID', 'UWORK_MODEL_CATALOG_INVALID')
   return value.trim()
 }
 const key = (value: string) => value.trim().toLowerCase()
@@ -64,7 +65,7 @@ function endpoint(value: string): string | undefined {
 export function parseCatalog(value: unknown): CatalogIndex {
   const input = record(value)
   if (!input || !Object.keys(input).length || Object.keys(input).length > 2000)
-    throw new Error('Invalid catalog')
+    throw new HarnessError('Invalid catalog', 'UWORK_MODEL_CATALOG_INVALID')
   const data: Record<string, CatalogProvider> = Object.create(null) as Record<string, CatalogProvider>
   const canonical = new Map<string, CatalogMatch[]>()
   const canonicalEvidence = new Map<string, CatalogMatch[]>()
@@ -74,9 +75,9 @@ export function parseCatalog(value: unknown): CatalogIndex {
   for (const [providerKey, rawProvider] of Object.entries(input)) {
     const provider = record(rawProvider),
       rawModels = record(provider?.models)
-    if (!provider || !rawModels) throw new Error('Invalid catalog provider')
+    if (!provider || !rawModels) throw new HarnessError('Invalid catalog provider', 'UWORK_MODEL_CATALOG_INVALID')
     const providerId = id(provider.id ?? providerKey)
-    if (key(providerId) !== key(providerKey)) throw new Error('Conflicting catalog provider')
+    if (key(providerId) !== key(providerKey)) throw new HarnessError('Conflicting catalog provider', 'UWORK_MODEL_CATALOG_INVALID')
     const models = Object.create(null) as Record<string, CatalogModel>
     const providerModels = byProvider.get(key(providerId)) ?? new Map<string, CatalogMatch[]>()
     byProvider.set(key(providerId), providerModels)
@@ -88,11 +89,11 @@ export function parseCatalog(value: unknown): CatalogIndex {
       endpoints.set(normalized, [...(endpoints.get(normalized) ?? []), key(providerId)])
     }
     for (const [modelKey, rawModel] of Object.entries(rawModels)) {
-      if (++count > 30000) throw new Error('Catalog has too many models')
+      if (++count > 30000) throw new HarnessError('Catalog has too many models', 'UWORK_MODEL_CATALOG_INVALID')
       const raw = record(rawModel)
-      if (!raw) throw new Error('Invalid catalog model')
+      if (!raw) throw new HarnessError('Invalid catalog model', 'UWORK_MODEL_CATALOG_INVALID')
       const modelId = id(raw.id ?? modelKey)
-      if (key(modelId) !== key(modelKey)) throw new Error('Conflicting catalog model')
+      if (key(modelId) !== key(modelKey)) throw new HarnessError('Conflicting catalog model', 'UWORK_MODEL_CATALOG_INVALID')
       const canonicalId =
         raw.canonical_model_id === undefined ? undefined : id(raw.canonical_model_id)
       const model: CatalogModel = {
@@ -111,7 +112,7 @@ export function parseCatalog(value: unknown): CatalogIndex {
     }
     data[providerId] = { id: providerId, ...(api ? { api } : {}), models }
   }
-  if (!count) throw new Error('Empty catalog')
+  if (!count) throw new HarnessError('Empty catalog', 'UWORK_MODEL_CATALOG_INVALID')
   const single = (matches: readonly CatalogMatch[] | undefined) =>
     matches?.length === 1 ? matches[0] : undefined
   const consensus = (matches: readonly CatalogMatch[] = []) => {

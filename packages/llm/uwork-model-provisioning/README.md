@@ -21,6 +21,8 @@ This Host service provisions explicit authorized model routes through native `ll
 <a id="use-this-package"></a>
 ## Use this package
 
+`ProvisioningError.code` distinguishes an identity change, a revoked operation, invalid input, a conflicting route and a required recovery. Public catalog failures carry separate `UWORK_MODEL_CATALOG_*` codes.
+
 Cancelling an automatic refresh leaves the route closed. The next authenticated state read retries verification without creating a key.
 
 The optional `publicModelCatalog` enables custom-provider metadata lookup from `https://models.dev/api.json`. Exact endpoint/model IDs and canonical identities determine matches; ambiguous or unknown aliases remain unresolved. Reasoning effort values are included when explicitly listed. A reasoning flag alone does not create an effort list. Only public capability fields are cached in the active profile’s `.model-catalog` directory. The cache refreshes after 24 hours, retains the last valid catalog on failure, and retries failed refreshes after five minutes. No provider credential or user message is sent to this directory. This lookup does not grant enterprise model access.

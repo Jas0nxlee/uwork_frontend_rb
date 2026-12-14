@@ -1,4 +1,5 @@
 /** Native-only authorization selection; product composition installs exactly one provider. */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { Service, type Context } from '@deepseek-ai/cordis'
 import type { NativeAuthorizationProvider, NativeAuthorizationState } from './types.ts'
 export type * from './types.ts'
@@ -26,7 +27,9 @@ export default class NativeAuthorization extends Service {
    * @returns lifetime disposer; a second provider is rejected.
    */
   register(provider: NativeAuthorizationProvider): () => void {
-    if (this.provider !== undefined) throw new Error('Native authorization provider already registered')
+    if (this.provider !== undefined) {
+      throw new HarnessError('Native authorization provider already registered', 'NATIVE_AUTHORIZATION_DUPLICATE')
+    }
     const dispose = this.ctx.effect(() => {
       this.provider = provider
       return () => { this.provider = undefined }

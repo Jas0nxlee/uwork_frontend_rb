@@ -1,4 +1,5 @@
 /** Private Host/Main bridge and exact-window renderer admission for native authorization. */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { NativeAuthorizationProvider, NativeAuthorizationAttemptId, NativeAuthorizationState } from '@deepseek-ai/dsh-native-authorization/types'
 import { DesktopAuthorizationView, type AuthorizationOwner } from './authorization-view.ts'
@@ -25,7 +26,7 @@ export class NativeAuthorizationController {
       for (const owner of this.owners.keys()) {
         if (!owner.isDestroyed() && event.sender === owner.webContents && event.senderFrame === owner.webContents.mainFrame) return owner
       }
-      throw new Error('Rejected native authorization sender')
+      throw new HarnessError('Rejected native authorization sender', 'DESKTOP_AUTH_SENDER')
     }
     const state = async (value: Promise<NativeAuthorizationState>): Promise<NativeAuthorizationState> => {
       const result = await value
@@ -41,8 +42,10 @@ export class NativeAuthorizationController {
     ipcMain.handle(NATIVE_AUTHORIZATION_IPC.start, (event, choice: unknown, bounds: unknown) => {
       const task = (async () => {
         const owner = admit(event)
-        if (this.blocked(owner)) throw new Error('Native authorization blocked by shell policy')
-        if (provider === undefined || typeof choice !== 'string' || choice.length === 0 || choice.length > 256) throw new Error('Invalid native authorization choice')
+        if (this.blocked(owner)) throw new HarnessError('Native authorization blocked by shell policy', 'DESKTOP_AUTH_BLOCKED')
+        if (provider === undefined || typeof choice !== 'string' || choice.length === 0 || choice.length > 256) {
+          throw new HarnessError('Invalid native authorization choice', 'DESKTOP_AUTH_INVALID')
+        }
         const rectangle = platformBounds(bounds)
         await this.withdraw()
         this.starting?.abort()
@@ -67,7 +70,10 @@ export class NativeAuthorizationController {
           ownerContents.removeListener('did-start-navigation', navigateStart)
           if (this.starting === start) this.starting = undefined
         }
-        if (signal.aborted || this.blocked(owner)) { await provider.cancel(attempt.id); throw new Error('Native authorization withdrawn') }
+        if (signal.aborted || this.blocked(owner)) {
+          await provider.cancel(attempt.id)
+          throw new HarnessError('Native authorization withdrawn', 'DESKTOP_AUTH_WITHDRAWN')
+        }
         this.attempt = attempt.id
         this.track(this.surface.open(owner, event, attempt, rectangle,
           async (url, signal) => {
@@ -88,12 +94,16 @@ export class NativeAuthorizationController {
     })
     ipcMain.handle(NATIVE_AUTHORIZATION_IPC.poll, (event, id: unknown) => {
       admit(event)
-      if (provider === undefined || typeof id !== 'string' || id !== this.attempt) throw new Error('Invalid native authorization attempt')
+      if (provider === undefined || typeof id !== 'string' || id !== this.attempt) {
+        throw new HarnessError('Invalid native authorization attempt', 'DESKTOP_AUTH_INVALID')
+      }
       return state(provider.poll(this.attempt, this.lifetime.signal))
     })
     ipcMain.handle(NATIVE_AUTHORIZATION_IPC.cancel, async (event, id: unknown) => {
       admit(event)
-      if (provider === undefined || typeof id !== 'string' || id !== this.attempt) throw new Error('Invalid native authorization attempt')
+      if (provider === undefined || typeof id !== 'string' || id !== this.attempt) {
+        throw new HarnessError('Invalid native authorization attempt', 'DESKTOP_AUTH_INVALID')
+      }
       await this.withdraw()
       return provider.getState()
     })

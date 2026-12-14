@@ -1,4 +1,5 @@
 /** Anonymous company skill catalog and verified content installation; no enterprise identity or npm installation dependency. */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { watchFile, unwatchFile } from 'node:fs'
@@ -64,7 +65,9 @@ export default class CompanyMarket extends TypertRemoteService {
     this.options = { ...config, baseUrl: normalizeSource(config.baseUrl) }
     const profile = ctx.get('profileContext')
     const directory = config.installDir ?? (profile === undefined ? undefined : join(profile.dir, 'company-skills'))
-    if (directory !== undefined && !isAbsolute(directory)) throw new Error('Company skill installation directory must be absolute')
+    if (directory !== undefined && !isAbsolute(directory)) {
+      throw new HarnessError('Company skill installation directory must be absolute', 'UWORK_COMPANY_MARKET_CONFIG')
+    }
     this.store = directory === undefined ? undefined : new CompanyInstallStore(directory, this.options, ctx)
     const store = this.store
     if (store !== undefined && directory !== undefined) {

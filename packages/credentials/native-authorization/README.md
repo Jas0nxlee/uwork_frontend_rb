@@ -21,6 +21,8 @@ English | [中文](README.zh.md)
 
 ## Use This Package
 
+Duplicate registration fails with `NATIVE_AUTHORIZATION_DUPLICATE` and leaves the first provider active.
+
 Load this service before the product identity provider. The provider registers through an effect-owned `register()` call. The private Desktop Host bridge obtains the selected implementation with `getProvider()`; ordinary products may omit the service entirely. After committing a safe state, the identity provider emits `native-authorization/changed(state)`. Desktop subscribes to this neutral event rather than any business identity service.
 
 The provider owns credential storage, session verification, attempt generations, expiry and cancellation. `getState`, `poll`, `cancel` and successful `complete` return token-free display state. `start` returns private navigation only to the Desktop Host/Main bridge. Callback URLs and authorization codes never pass through application renderer IPC. Cancelling must settle owned work and prevent late results from restoring a withdrawn credential.

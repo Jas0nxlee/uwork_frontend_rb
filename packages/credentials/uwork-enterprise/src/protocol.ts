@@ -72,12 +72,13 @@ export function parseIdentity(input: unknown, orgId: string, now: number): Verif
   const result = authSchema.safeParse(input)
   if (!result.success || result.data.user.org_id !== orgId) throw new IdentityError('PROTOCOL', 'Issuer returned an invalid enterprise identity')
   const value = result.data
+  const parts = value.token.split('.')
+  const payload = parts[1]
+  const invalid = () => new IdentityError('PROTOCOL', 'Issuer returned an invalid enterprise token')
+  if (parts.length !== 3 || !payload || parts.some(part => !/^[A-Za-z0-9_-]+$/.test(part))) throw invalid()
   let claims: unknown
-  try {
-    const parts = value.token.split('.')
-    if (parts.length !== 3 || parts.some(part => !/^[A-Za-z0-9_-]+$/.test(part))) throw new Error('JWT required')
-    claims = JSON.parse(Buffer.from(value.token.slice(value.token.indexOf('.') + 1, value.token.lastIndexOf('.')), 'base64url').toString('utf8'))
-  } catch { throw new IdentityError('PROTOCOL', 'Issuer returned an invalid enterprise token') }
+  try { claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) }
+  catch { throw invalid() }
   const expiry = expirySchema.safeParse(claims)
   const expiresAt = expiry.success ? expiry.data.exp * 1000 : 0
   if (!Number.isSafeInteger(expiresAt) || expiresAt <= now) throw new IdentityError('EXPIRED', 'Enterprise session has expired')

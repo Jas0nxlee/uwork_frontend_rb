@@ -23,6 +23,8 @@ kind: "package-reference"
 
 ## 使用此包
 
+重复注册会返回 `NATIVE_AUTHORIZATION_DUPLICATE`，已有提供方继续生效。
+
 在产品身份提供者之前加载此服务。提供者通过 effect 拥有的 `register()` 调用进行注册。私有 Desktop Host 桥接通过 `getProvider()` 获取所选实现；普通产品也可以完全不加载此服务。提交安全状态后，身份提供者发出 `native-authorization/changed(state)`。Desktop 订阅此中性事件，不依赖具体业务身份服务。
 
 提供者负责凭据存储、会话验证、尝试代际、过期与取消。`getState`、`poll`、`cancel` 及成功的 `complete` 只返回不含令牌的显示状态。`start` 的私有导航数据仅交给 Desktop Host/Main 桥接。回调 URL 和授权码不会经过应用渲染进程 IPC。取消必须等待其拥有的工作结束，并阻止迟到结果恢复已撤销的凭据。

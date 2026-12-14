@@ -88,7 +88,9 @@ export class ModelSynchronizer {
           || session.generation !== expected.generation)) {
           throw new ProvisioningError('IDENTITY_CHANGED', 'Enterprise identity changed after key creation was confirmed')
         }
-        if (epoch !== undefined && epoch !== this.epoch) throw new Error('Enterprise model synchronization was superseded')
+        if (epoch !== undefined && epoch !== this.epoch) {
+          throw new ProvisioningError('REVOKED', 'Enterprise model synchronization was superseded')
+        }
       }
       check()
       if (expected !== undefined) { epoch = ++this.epoch; this.ports.revoke() }

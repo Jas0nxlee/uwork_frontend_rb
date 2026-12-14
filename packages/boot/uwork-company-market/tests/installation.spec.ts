@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { createHash } from 'node:crypto'
-import { cp, mkdtemp, mkdir, readFile, readdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, mkdir, readFile, readdir, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
@@ -109,7 +109,7 @@ function pack(files: Record<string, string> = contents) {
   }
 }
 async function temporary(beforeRemove?: () => Promise<void>) {
-  const root = await mkdtemp(join(tmpdir(), 'uwork-market-install-'))
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'uwork-market-install-')))
   onTestFinished(async () => { await beforeRemove?.(); await rm(root, { recursive: true, force: true }) })
   return root
 }

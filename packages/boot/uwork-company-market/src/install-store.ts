@@ -221,7 +221,9 @@ export class CompanyInstallStore {
             try { observed = await this.readIndex() }
             catch (readError) {
               activation.outcome = 'unknown'
-              throw new RemoteError('uwork-company-market/install-failed', 'Company skill activation could not be confirmed', { outcome: 'unknown' }, { cause: new AggregateError([error, readError]) })
+              const cause = /* plain-error: Preserve both disk failures. */ new AggregateError([error, readError])
+              throw new RemoteError('uwork-company-market/install-failed', 'Company skill activation could not be confirmed',
+                { outcome: 'unknown' }, { cause })
             }
             if (!observed.entries.some(entry => entry.current === id)) throw error
           }
@@ -289,7 +291,7 @@ export class CompanyInstallStore {
           try { observed = await this.readIndex() }
           catch (readError) {
             activation.outcome = 'unknown'
-            throw new AggregateError([error, readError])
+            throw /* plain-error: Preserve both disk failures. */ new AggregateError([error, readError])
           }
           if (this.encode(observed) !== encoded) throw error
         }

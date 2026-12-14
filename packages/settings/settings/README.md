@@ -23,6 +23,8 @@ Edit fields that plugins declare with `.volatile()` and inspect their effective 
 <a id="use-this-package"></a>
 ## Use this package
 
+A write from another plugin that changes a protected field fails with `SETTINGS_FIELD_MANAGED` before saving.
+
 Mount this plugin with Loader and [config-editor](../../boot/config-editor/README.md). The base bundle provides this composition.
 
 ```yaml

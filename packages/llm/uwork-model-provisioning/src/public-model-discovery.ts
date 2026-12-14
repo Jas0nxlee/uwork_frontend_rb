@@ -1,4 +1,5 @@
 /** Host-owned public model metadata cache, independent of enterprise credentials. */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-app-boot'
 import type { LlmDiscoveredModel } from '@deepseek-ai/dsh-llm'
@@ -32,7 +33,8 @@ export interface PublicModelCatalogConfig {
 export function installPublicModelDiscovery(ctx: Context, config: PublicModelCatalogConfig): void {
   const url = new URL(config.url)
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
-    throw new Error('Public model catalog requires an HTTPS URL without credentials or query parameters')
+    throw new HarnessError('Public model catalog requires an HTTPS URL without credentials or query parameters',
+      'UWORK_MODEL_CATALOG_CONFIG')
   }
   const lifetime = new AbortController()
   const profile = ctx.get('profileContext')
@@ -49,11 +51,15 @@ export function installPublicModelDiscovery(ctx: Context, config: PublicModelCat
       if (cacheFile !== undefined) {
         try {
           const text = await readFile(cacheFile, 'utf8')
-          if (Buffer.byteLength(text) > config.maxBytes) throw new Error('Cached catalog exceeds size limit')
+          if (Buffer.byteLength(text) > config.maxBytes) {
+            throw new HarnessError('Cached catalog exceeds size limit', 'UWORK_MODEL_CATALOG_CACHE')
+          }
           const cached: unknown = JSON.parse(text)
           if (cached === null || typeof cached !== 'object' || !('source' in cached) || cached.source !== config.url
             || !('fetchedAt' in cached) || typeof cached.fetchedAt !== 'number' || !Number.isFinite(cached.fetchedAt)
-            || cached.fetchedAt > Date.now() || !('data' in cached)) throw new Error('Invalid cached catalog')
+            || cached.fetchedAt > Date.now() || !('data' in cached)) {
+            throw new HarnessError('Invalid cached catalog', 'UWORK_MODEL_CATALOG_CACHE')
+          }
           snapshot = parseCatalog(cached.data)
           fetchedAt = cached.fetchedAt
         } catch (error) {
@@ -69,13 +75,13 @@ export function installPublicModelDiscovery(ctx: Context, config: PublicModelCat
       const response = await fetch(config.url, { signal, redirect: 'error', headers: { accept: 'application/json' } })
       if (!response.ok) {
         await response.body?.cancel()
-        throw new Error(`Public model catalog returned HTTP ${response.status}`)
+        throw new HarnessError(`Public model catalog returned HTTP ${response.status}`, 'UWORK_MODEL_CATALOG_HTTP')
       }
       if (Number(response.headers.get('content-length')) > config.maxBytes) {
         await response.body?.cancel()
-        throw new Error('Public model catalog exceeds size limit')
+        throw new HarnessError('Public model catalog exceeds size limit', 'UWORK_MODEL_CATALOG_RESPONSE')
       }
-      if (response.body === null) throw new Error('Public model catalog has no body')
+      if (response.body === null) throw new HarnessError('Public model catalog has no body', 'UWORK_MODEL_CATALOG_RESPONSE')
       const reader = response.body.getReader()
       const chunks: Uint8Array[] = []
       let size = 0
@@ -84,7 +90,7 @@ export function installPublicModelDiscovery(ctx: Context, config: PublicModelCat
           const chunk = await reader.read()
           if (chunk.done) break
           size += chunk.value.byteLength
-          if (size > config.maxBytes) throw new Error('Public model catalog exceeds size limit')
+          if (size > config.maxBytes) throw new HarnessError('Public model catalog exceeds size limit', 'UWORK_MODEL_CATALOG_RESPONSE')
           chunks.push(chunk.value)
         }
       } finally {
@@ -121,7 +127,9 @@ export function installPublicModelDiscovery(ctx: Context, config: PublicModelCat
     lifetime.signal.throwIfAborted()
     const active = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal])
     const aborted = Promise.withResolvers<never>()
-    const cancel = (): void => { aborted.reject(active.reason instanceof Error ? active.reason : new Error('Model discovery cancelled')) }
+    const cancel = (): void => {
+      aborted.reject(active.reason instanceof Error ? active.reason : new DOMException('Model discovery cancelled', 'AbortError'))
+    }
     active.addEventListener('abort', cancel, { once: true })
     let catalog: CatalogIndex | undefined
     try {
