@@ -46,9 +46,9 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-hmr` | yes | Coordinated module and profile configuration hot reload |
 | `@deepseek-ai/dsh-plugin-manager` | yes | Current-profile plugin and bundle management shared by dsh CLI, Web and agent tools |
 | `@deepseek-ai/dsh-plugin-market` | yes | Configured plugin market indexes for the Web Discover page and the plugin_market agent tool |
+| `@deepseek-ai/dsh-remote-config` | yes | Periodic remote configuration retrieval with persistent validated snapshots |
 | `@deepseek-ai/dsh-uwork-company-market` | yes | Anonymous PUBLIC SkillHub catalog, verified content installation and native skill discovery |
 | `@deepseek-ai/dsh-uwork-gateway-service` | yes | Generation-scoped enterprise gateway account and usage Remote service |
-| `@deepseek-ai/dsh-remote-config` | yes | Periodic remote configuration retrieval with persistent validated snapshots |
 
 ## browser-use
 

@@ -17,6 +17,14 @@ const assets = ["mac-arm64-unsigned.dmg", "win-x64-unsigned.exe"].map(suffix => 
 const release = { tag_name: tag, draft: false, assets: [...assets, {name: "SHA256SUMS"}] };
 const settings = {space: "s", folderPath: FOLDER_PATH, tag};
 
+test("includes the exact Linux AppImage and rejects ambiguous or incomplete Linux assets", () => {
+  const linux = { ...assets[0], name: "uwork-next-" + version + "-linux-x64-unsigned.AppImage" };
+  assert.deepEqual(selectInstallers({ ...release, assets: [...assets, linux] }, tag), [...assets, linux]);
+  for (const extra of [[linux, linux], [{ ...linux, size: 0 }], [{ ...linux, name: linux.name + ".sha256" }]]) {
+    assert.throws(() => selectInstallers({ ...release, assets: [...assets, ...extra] }, tag), /linux-x64/);
+  }
+});
+
 test("only selects both exact published installers and rejects ambiguous or incomplete releases", () => {
   assert.deepEqual(selectInstallers(release, tag), assets);
   for (const invalid of [{...release, draft: true}, {...release, tag_name: "other"},

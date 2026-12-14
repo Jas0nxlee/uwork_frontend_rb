@@ -111,6 +111,11 @@ kind: "package-group"
 | [`ui-context-menu/`](ui-context-menu/README.zh.md) | 带捕获目标的类型化、可由插件扩展的右键上下文菜单 | `ctx.contextMenus` |
 | [`ui-file-actions/`](ui-file-actions/README.zh.md) | Web 与 Desktop 的原始文件下载/另存及图片剪贴板操作 | `ctx.fileActions` |
 | [`ui-file-drag/`](ui-file-drag/README.zh.md) | 应用作用域内的文件拖放传递与本地化失败反馈 | `ctx.fileDrag` |
+| [`ui-uwork-conversation/`](ui-uwork-conversation/README.zh.md) | UWork 对话布局 | — |
+| [`ui-uwork-enterprise/`](ui-uwork-enterprise/README.zh.md) | 企业账号设置 | — |
+| [`ui-uwork-interactions/`](ui-uwork-interactions/README.zh.md) | UWork 交互控件 | — |
+| [`ui-uwork-usage/`](ui-uwork-usage/README.zh.md) | 账号用量面板 | — |
+| [`ui-uwork-workbench/`](ui-uwork-workbench/README.zh.md) | UWork 工作区布局 | — |
 
 -----
 

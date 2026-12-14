@@ -30,6 +30,8 @@ boot 组负责启动 profile 应用并管理其已安装组合。`app-boot` 解�
 | [`plugin-market`](plugin-market/README.zh.md) | 读取用户配置的插件索引，供发现页和 `plugin_market` 工具使用 | `pluginMarket` |
 | [`uwork-company-market`](uwork-company-market/README.zh.md) | 读取匿名公司技能目录 | `uworkCompanyMarket` |
 | [`remote-config`](remote-config/README.zh.md) | 获取并持久化远程配置 | `remoteConfig` |
+| [`uwork-gateway/`](uwork-gateway/README.zh.md) | 连接已配置的企业网关 | — |
+| [`uwork-gateway-service/`](uwork-gateway-service/README.zh.md) | 提供企业用量和账号信息 | `uworkGateway` |
 
 <a id="related-documentation"></a>
 ## 相关文档

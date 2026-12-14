@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/util/uwork-distribution/README.md
+/:
+  en: bda61a8d5925f502
+  zh: a7f9a513165fcfe1
+/deepseek-ai-dsh-uwork-distribution:
+  en: f798bd24602929c8
+  zh: 24207102b26fe81f
+/deepseek-ai-dsh-uwork-distribution/summary:
+  en: 88034960360a3270
+  zh: b239cb2929820090
+/deepseek-ai-dsh-uwork-distribution/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 9a71b7a52fe624ac
+/deepseek-ai-dsh-uwork-distribution/use-this-package:
+  en: 806880f6109169b3
+  zh: ddb1efe7957e34dc
+/deepseek-ai-dsh-uwork-distribution/understand-the-implementation:
+  en: dc03635518bd42a1
+  zh: 754150f2f9ac2c4a
+/deepseek-ai-dsh-uwork-distribution/further-exploration:
+  en: 8d81d3ce4d25cb66
+  zh: a376497c9086e9c1
+/deepseek-ai-dsh-uwork-distribution/model-experience:
+  en: 407a073f871aa1d9
+  zh: 4dc99ba3393b2e31
+/deepseek-ai-dsh-uwork-distribution/model-experience/kv-cache-effect:
+  en: 23461fcfecd4e887
+  zh: 95450658a05e9235
+/deepseek-ai-dsh-uwork-distribution/known-limitations-and-deferred-work:
+  en: 6f35b5a0df6f43a6
+  zh: 55eef7c5e0d0a05a
+/deepseek-ai-dsh-uwork-distribution/known-limitations-and-deferred-work/dev-note:
+  en: d6a257965f452e99
+  zh: aa0b47fde423e69f

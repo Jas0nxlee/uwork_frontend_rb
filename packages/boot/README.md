@@ -30,6 +30,8 @@ The boot group launches profile applications and manages their installed composi
 | [`plugin-market`](plugin-market/README.md) | Reads the plugin indexes the user configures for Discover and the `plugin_market` tool | `pluginMarket` |
 | [`uwork-company-market`](uwork-company-market/README.md) | Reads the anonymous company skill catalog | `uworkCompanyMarket` |
 | [`remote-config`](remote-config/README.md) | Retrieves and persists remote configuration | `remoteConfig` |
+| [`uwork-gateway/`](uwork-gateway/README.md) | Connects to configured enterprise gateways | — |
+| [`uwork-gateway-service/`](uwork-gateway-service/README.md) | Exposes enterprise usage and account data | `uworkGateway` |
 
 <a id="related-documentation"></a>
 ## Related documentation

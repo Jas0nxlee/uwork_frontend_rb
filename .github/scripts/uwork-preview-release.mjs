@@ -1,19 +1,20 @@
 /** Validate UWork preview identity and collect only checksummed unsigned installers. */
-import { createHash } from 'node:crypto'
+import { createHash, createPublicKey } from 'node:crypto'
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const version = process.env.BUILD_VERSION ?? ''
 const commit = process.env.GITHUB_SHA ?? ''
 const product = JSON.parse(readFileSync('package.json', 'utf8')).version
-const suffix = version.startsWith(`${product}.`) ? version.slice(product.length + 1) : ''
-if (!/^\d{8}\.\d+$/.test(suffix)) throw Error('Preview version must extend the product version with YYYYMMDD.number')
+const prefix = product.includes('-') ? product + '.' : product + '-test.'
+const suffix = version.startsWith(prefix) ? version.slice(prefix.length) : ''
+if (!/^\d{8}\.[1-9]\d*$/.test(suffix)) throw Error('Preview version must extend the product version with YYYYMMDD.number')
 if (!/^[a-f0-9]{40}$/.test(commit)) throw Error('A full source commit is required')
 if (!['refs/heads/master', `refs/heads/integrate/dsh-v${product}`].includes(process.env.GITHUB_REF)) {
   throw Error('Preview publication requires master or the matching DSH integration branch')
 }
 const output = '.artifacts/uwork-preview'
-const targets = { 'mac-arm64': ['mac-arm64', 'dmg'], 'win-x64': ['win-x64', 'exe'] }
+const targets = { 'mac-arm64': ['mac-arm64', 'dmg'], 'win-x64': ['win-x64', 'exe'], 'linux-x64': ['linux-x64', 'AppImage'] }
 
 function filename(target) {
   const spec = targets[target]
@@ -27,9 +28,23 @@ function digest(path) {
 }
 
 switch (process.argv[2]) {
-  case 'prepare':
+  case 'prepare': {
+    const keys = [process.env.UWORK_NEXT_UPDATE_PUBLIC_KEY, process.env.UWORK_NEXT_EXPERT_PUBLIC_KEY]
+    for (const value of keys) {
+      if (!value && process.env.UWORK_NEXT_OSS_ENABLED !== 'true') continue
+      if (!value) throw Error('Configure the Next update and expert public keys before publishing')
+      const key = createPublicKey({ key: Buffer.from(value, 'base64'), type: 'spki', format: 'der' })
+      if (key.asymmetricKeyType !== 'ed25519' || key.export({ format: 'der', type: 'spki' }).toString('base64') !== value) {
+        throw Error('Expected a base64 DER Ed25519 verification key')
+      }
+    }
+    if (keys[0] && keys[0] === keys[1]) throw Error('Use independent Next release and expert signing keys')
+    if (process.env.UWORK_NEXT_OSS_ENABLED === 'true' && process.env.GITHUB_REF !== 'refs/heads/master') {
+      throw Error('Next OSS publication requires master')
+    }
     console.log(`Validated preview ${version} from ${commit}`)
     break
+  }
   case 'collect': {
     const target = process.env.PACKAGE_TARGET
     const name = filename(target)
@@ -53,10 +68,11 @@ switch (process.argv[2]) {
         || record.size !== actual.size || record.sha256 !== actual.sha256) {
         throw Error(`Installer identity or checksum mismatch for ${target}`)
       }
+      writeFileSync(join(output, name + '.sha256'), actual.sha256 + '  ' + name + '\n')
       sums.push(`${actual.sha256}  ${name}`)
     }
     writeFileSync(join(output, 'SHA256SUMS'), `${sums.join('\n')}\n`)
-    console.log('Verified Mac ARM and Windows x64 installers')
+    console.log('Verified Mac ARM64, Windows x64 and Linux x64 installers')
     break
   }
   default: throw Error('Expected prepare, collect or verify')

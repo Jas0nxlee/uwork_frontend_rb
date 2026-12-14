@@ -927,6 +927,9 @@ importers:
       '@deepseek-ai/dsh-uwork-desktop':
         specifier: workspace:*
         version: link:../../packages/bundle/uwork-desktop
+      '@deepseek-ai/dsh-uwork-distribution':
+        specifier: workspace:*
+        version: link:../../packages/util/uwork-distribution
       '@deepseek-ai/node-addon-system':
         specifier: workspace:~
         version: link:../../native/system/packages/entry
@@ -24679,6 +24682,25 @@ importers:
       '@deepseek-ai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+
+  packages/util/uwork-distribution:
+    dependencies:
+      semver:
+        specifier: ^7.8.5
+        version: 7.8.5
+      zod:
+        specifier: ^4.6.6
+        version: 4.6.6
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-error':
+        specifier: workspace:*
+        version: link:../error
+      '@types/semver':
+        specifier: ^7.8.0
+        version: 7.8.0
 
   packages/util/values:
     devDependencies:

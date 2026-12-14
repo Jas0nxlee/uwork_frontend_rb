@@ -111,6 +111,11 @@ The kernel packages boot and serve the page; the UI feature packages present it.
 | [`ui-context-menu/`](ui-context-menu/README.md) | Typed, plugin-extensible right-click context menus with captured targets | `ctx.contextMenus` |
 | [`ui-file-actions/`](ui-file-actions/README.md) | Original-file download/save and image clipboard actions for Web and Desktop | `ctx.fileActions` |
 | [`ui-file-drag/`](ui-file-drag/README.md) | Application-scoped file drag transfers and localized failure feedback | `ctx.fileDrag` |
+| [`ui-uwork-conversation/`](ui-uwork-conversation/README.md) | UWork conversation layout | — |
+| [`ui-uwork-enterprise/`](ui-uwork-enterprise/README.md) | Enterprise account settings | — |
+| [`ui-uwork-interactions/`](ui-uwork-interactions/README.md) | UWork interaction controls | — |
+| [`ui-uwork-usage/`](ui-uwork-usage/README.md) | Account usage panel | — |
+| [`ui-uwork-workbench/`](ui-uwork-workbench/README.md) | UWork workspace layout | — |
 
 -----
 

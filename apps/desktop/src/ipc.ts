@@ -91,6 +91,7 @@ export interface DesktopUpdatePresentation {
   readonly version?: string
   readonly percent?: number
   readonly failure?: DesktopUpdateFailureKind
+  readonly manualInstall?: boolean
   readonly configurationError?: DesktopChannelState['error']
 }
 
@@ -113,6 +114,7 @@ export interface DshDesktopProductApi {
    */
   readonly textures: SharedTextureClientExport
   readonly updates: {
+    readonly fixedChannel?: boolean
     readonly channels: DesktopChannelBridge
     status(): Promise<DesktopUpdatePresentation>
     open(): Promise<void>

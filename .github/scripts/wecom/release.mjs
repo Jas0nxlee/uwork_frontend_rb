@@ -19,7 +19,10 @@ export function selectInstallers(release, tag) {
     throw new Error("Expected a published UWork release with a matching tag");
   }
   const prefix = `uwork-next-${tag.slice("uwork-v".length)}-`;
-  return [["mac-arm64", "dmg"], ["win-x64", "exe"]].map(([target, extension]) => {
+  const targets = [["mac-arm64", "dmg"], ["win-x64", "exe"]];
+  // Older two-platform releases remain eligible for an explicit re-sync.
+  if (release.assets.some(asset => asset.name?.startsWith(prefix + "linux-x64"))) targets.push(["linux-x64", "AppImage"]);
+  return targets.map(([target, extension]) => {
     const matches = release.assets.filter(asset =>
       [`${prefix}${target}-unsigned.${extension}`, `${prefix}${target}.${extension}`].includes(asset.name));
     const [asset] = matches;

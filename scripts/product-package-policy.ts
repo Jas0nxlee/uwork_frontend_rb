@@ -27,6 +27,7 @@ export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolic
   'packages/boot/uwork-gateway-service': { category: 'optional', reason: 'Enterprise gateway orchestration selected by the UWork desktop bundle.' },
   'packages/llm/uwork-model-provisioning': { category: 'optional', reason: 'Managed enterprise model routes selected by the UWork desktop bundle.' },
   'packages/bundle/uwork-desktop': { category: 'optional', reason: 'Product presentation selected by the UWork desktop distribution.' },
+  'packages/util/uwork-distribution': { category: 'optional', reason: 'Verifies UWork Next release and expert downloads.' },
   'packages/boot/uwork-company-market': { category: 'optional', reason: 'Public skill catalog selected by the UWork desktop bundle.' },
   'packages/client/ui-uwork-company-market': { category: 'optional', reason: 'Company skill catalog presentation selected by the UWork desktop bundle.' },
   'packages/client/ui-uwork': { category: 'optional', reason: 'UWork brand presentation selected by its desktop bundle.' },

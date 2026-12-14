@@ -105,6 +105,7 @@
     "@deepseek-ai/dsh-desktop-publisher": "workspace:*",
     "@deepseek-ai/dsh-util-values": "workspace:*",
     "@deepseek-ai/dsh-desktop-host": "workspace:*",
+    "@deepseek-ai/dsh-uwork-distribution": "workspace:*",
     "@deepseek-ai/dsh-uwork-desktop": "workspace:*"
   },
   "dshDesktopProduct": {

@@ -1,5 +1,7 @@
 /** User-authorized downloads and separate installation of one version-bound Desktop release. */
 
+import type { NextUpdates } from './updates/uwork.ts'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
@@ -58,6 +60,7 @@ export class DesktopUpdateCoordinator {
    * @param downloadResult - Once per completed download attempt, including platform preparation failures.
    * @param channel - Initial runtime channel; omitted test/local callers retain nightly.
    * @param discard - Clears settled library targets and platform resources before another channel is used.
+   * @param nextUpdates - UWork Next uses its signed OSS release exclusively when supplied.
    * @param feedState - Samples current settings config generation, unlock status, and bundled dsh version for feed headers.
    */
   constructor(
@@ -74,7 +77,9 @@ export class DesktopUpdateCoordinator {
       readonly unlocked: boolean
       readonly bundledDshVersion?: string
     },
+    private readonly nextUpdates?: Pick<NextUpdates, 'check' | 'download' | 'install' | 'dispose'>,
   ) {
+    if (nextUpdates) return
     if (updater === autoUpdater) {
       // electron-updater omits this internal transport property from its public declarations.
       // Real-Electron qualification exercises the pinned dependency integration.
@@ -139,6 +144,7 @@ export class DesktopUpdateCoordinator {
     persist: () => Promise<void>,
   ): Promise<'applied' | 'unchanged'> {
     this.assertLive()
+    if (this.nextUpdates) return Promise.reject(new HarnessError('UWork Next uses a fixed update source', 'UWORK_CHANNEL_FIXED'))
     if (this.installOperation !== undefined || this.current.phase === 'installing' || this.release.kind === 'handed-off') {
       return Promise.reject(new Error('desktop update: installation is in progress'))
     }
@@ -205,7 +211,13 @@ export class DesktopUpdateCoordinator {
       if (version !== this.candidate) throw new Error('desktop update: download confirmation is stale')
       this.setState({ phase: 'downloading', version, percent: 0 })
       try {
-        await this.updater.downloadUpdate(this.cancellation)
+        if (this.nextUpdates) {
+          await this.nextUpdates.download(version, (percent) => {
+            if (this.disposed) return
+            this.setState({ phase: percent >= 100 ? 'verifying' : 'downloading', version, percent })
+          })
+          this.release = { kind: 'downloaded', version }
+        } else await this.updater.downloadUpdate(this.cancellation)
         if (generation !== this.generation || this.disposed) return this.current
         if (!this.downloaded) throw new Error('desktop update: platform preparation did not report readiness')
         this.downloadResult?.(true)
@@ -234,12 +246,25 @@ export class DesktopUpdateCoordinator {
     this.installOperation ??= Promise.resolve().then(async () => {
       this.setState({ phase: 'installing', version })
       try {
+        if (this.nextUpdates) {
+          const restarting = await this.nextUpdates.install(version, async () => {
+            this.assertLive()
+            return this.beforeRestart()
+          })
+          if (!restarting) return this.setState({ phase: 'ready', version })
+          this.release = { kind: 'handed-off', version }
+          return this.current
+        }
         if (!await this.beforeRestart()) return this.setState({ phase: 'ready', version })
         this.assertLive()
         this.release = { kind: 'handed-off', version }
         this.updater.quitAndInstall(true, true)
         return this.current
       } catch (error) {
+        if (error instanceof HarnessError && error.code === 'UWORK_INTEGRITY') {
+          this.release = { kind: 'checked', version }
+          return this.setState(this.failure(error, 'download'))
+        }
         if (this.current.phase === 'error' && this.current.failedOperation === 'install') return this.current
         return this.setState(this.failure(error, 'install'))
       }
@@ -250,6 +275,7 @@ export class DesktopUpdateCoordinator {
   /** Remove owned listeners and prevent pending library operations from publishing into closed UI. */
   dispose(): void {
     this.disposed = true
+    if (this.nextUpdates) { this.nextUpdates.dispose(); return }
     this.updater.off('download-progress', this.onProgress)
     this.updater.off('update-downloaded', this.onDownloaded)
     // Pending updater promises can still emit EventEmitter errors during shutdown.
@@ -292,6 +318,12 @@ export class DesktopUpdateCoordinator {
     try {
       this.assertLive()
       if (!this.enabled()) throw new Error('desktop update: this application has no packaged update source')
+      if (this.nextUpdates) {
+        const version = await this.nextUpdates.check()
+        if (this.disposed) return this.current
+        this.release = gt(version, this.currentVersion()) ? { kind: 'checked', version } : { kind: 'none' }
+        return this.setState(this.candidate === undefined ? { phase: 'idle' } : { phase: 'available', version })
+      }
       const result = await this.updater.checkForUpdates()
       if (generation !== this.generation || this.disposed) return this.current
       if (result === null) throw new Error('desktop update: no check result was returned')

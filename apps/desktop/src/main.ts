@@ -1,5 +1,7 @@
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
+import { NextUpdates } from './updates/uwork.ts'
+import { installNextDmg } from './updates/uwork-mac.ts'
 import { installFileActions } from './file-actions.ts'
 import { configurationFailure, channelSaveFailure, configurationMessage } from './update-configuration.ts'
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
@@ -78,6 +80,7 @@ import { resolveDesktopProfileBundles } from './profile-bundles.ts'
 
 const productManifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
 const product = desktopProduct(productManifest)
+const nextDistribution = product?.artifactStem === 'uwork-next'
 const profileBundles = resolveDesktopProfileBundles(product)
 initializeDesktopHome(productManifest, process.env)
 if (product !== undefined) {
@@ -311,6 +314,7 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     } : {}),
     webPreferences: {
       preload,
+      ...(nextDistribution ? { additionalArguments: ['--uwork-next-updates'] } : {}),
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
@@ -461,6 +465,7 @@ async function main(): Promise<void> {
   let updateState: DesktopUpdateState = { phase: 'idle' }
   let channelState: DesktopChannelState | undefined
   const updatePresentation = (state: DesktopUpdateState) => ({ ...presentDesktopUpdate(state),
+    ...(nextDistribution && process.platform !== 'darwin' ? { manualInstall: true } : {}),
     ...(channelState?.error === undefined ? {} : { configurationError: channelState.error }) })
   const systemLanguages = app.getPreferredSystemLanguages()
   let locale = windowsLanguage === undefined
@@ -773,7 +778,9 @@ async function main(): Promise<void> {
   const defaultChannel = typeof manifest === 'object' && manifest !== null
     && 'dshDesktopUpdateChannel' in manifest && manifest.dshDesktopUpdateChannel === 'develop' ? 'develop' : 'stable'
   const channelSettings = new DesktopUpdateSettings(app.getPath('userData'), defaultChannel)
-  const initialChannel = await channelSettings.load()
+  const initialChannel = nextDistribution
+    ? { kind: 'ready', channel: 'stable', unlocked: false, configVersion: '0' } as const
+    : await channelSettings.load()
   let configVersion: DesktopUpdateConfigVersion = initialChannel.kind === 'ready' ? initialChannel.configVersion : '0'
   channelState = {
     channel: initialChannel.kind === 'ready' ? initialChannel.channel : null,
@@ -785,6 +792,24 @@ async function main(): Promise<void> {
   let cachedBundledDshVersion: string | undefined
   const readBundledDshVersion = (): string =>
     cachedBundledDshVersion ??= app.isPackaged ? readDesktopRuntime(resources.dsh).release.version : app.getVersion()
+  const nextUpdates = nextDistribution ? new NextUpdates({
+    platform: process.platform, arch: process.arch, directory: join(app.getPath('userData'), 'next-updates'),
+    fetcher: (input, init) => session.defaultSession.fetch(String(input), init),
+    reveal: async (file, version) => {
+      shell.showItemInFolder(file)
+      await ordinaryMessageBox({
+        type: 'info', title: locale.messages.nextUpdateTitle,
+        message: formatDesktopMessage(locale.messages.updateDownloadedTitle, { version }),
+        detail: process.platform === 'linux' ? locale.messages.nextLinuxManual : locale.messages.nextWindowsManual,
+      })
+    },
+    replace: async (file, version, confirm) => {
+      const current = { bundle: join(process.execPath, '../../..'), version: app.getVersion() }
+      const replaced = await installNextDmg(file, version, current, confirm, () => { app.relaunch({ execPath: process.execPath }) })
+      if (replaced) app.quit()
+      return replaced
+    },
+  }) : undefined
   const updates = new DesktopUpdateCoordinator(
     publishUpdate,
     async () => {
@@ -796,9 +821,15 @@ async function main(): Promise<void> {
       const active = await host.updateTasks('inspect')
       const parent = currentDialogWindow()
       if (parent === undefined || !await prepareDesktopUpdateWindow(parent, locale.messages.updateFullscreenTimeout)) return false
+      if (active && nextDistribution) {
+        await updateDialog.show(parent, { type: 'info', title: locale.messages.nextUpdateTitle,
+          message: locale.messages.updateActiveTasks, detail: locale.messages.nextWaitForIdle,
+          buttons: [locale.messages.updateLater], cancelId: 0 })
+        return false
+      }
       const ready = desktopUpdateReadyConfirmation(locale.messages, updates.state.version ?? '', process.platform)
       const confirmation: Electron.MessageBoxOptions = {
-        type: active ? 'warning' : 'info', title: locale.messages.updateTitle,
+        type: active ? 'warning' : 'info', title: nextDistribution ? locale.messages.nextUpdateTitle : locale.messages.updateTitle,
         message: active ? locale.messages.updateActiveTasks : ready.message,
         detail: active ? locale.messages.updateActiveTasksDetail : ready.detail,
         buttons: active ? [locale.messages.updateStopTasks, locale.messages.updateLater] : [locale.messages.installAndRestart],
@@ -815,7 +846,8 @@ async function main(): Promise<void> {
       if (backend.host !== host) throw new DesktopUpdatePreparationError('tasks-unavailable', locale.messages.updateTasksUnavailable)
       try {
         const stillActive = await host.updateTasks('lock')
-        if (stillActive && !active) throw new DesktopUpdatePreparationError('tasks-changed', locale.messages.updateTasksChanged)
+        if (stillActive && (!active || nextDistribution)) throw new DesktopUpdatePreparationError('tasks-changed',
+          nextDistribution ? locale.messages.nextWaitForIdle : locale.messages.updateTasksChanged)
         mandatoryUI?.preparingRestart(stillActive)
         // The embedded Platform document holds credentials issued by the Host that is about to stop.
         await platformView.closeAndWait()
@@ -841,11 +873,12 @@ async function main(): Promise<void> {
       }
       return true
     },
-    undefined, undefined, undefined,
+    undefined, nextDistribution ? () => app.isPackaged : undefined, undefined,
     (success, reason) => { void track('desktop_upgrade_download_result', { is_success: success, ...reason === undefined ? {} : { error_reason: reason } }) },
     updateChannel,
     undefined,
     () => ({ configVersion, unlocked: channelState?.unlocked ?? false, bundledDshVersion: readBundledDshVersion() }),
+    nextUpdates,
   )
 
   if (initialChannel.kind === 'error') updates.suspendConfiguration(initialChannel.error.path)
@@ -858,7 +891,11 @@ async function main(): Promise<void> {
     return state
   }
 
-  const updateSchedule = new DesktopUpdateSchedule(updates, resolveDesktopUpdateScheduleConfig(process.env))
+  const updateSchedule = new DesktopUpdateSchedule(updates, nextDistribution
+    ? { intervalMs: 900_000, maxBackoffMs: 900_000, jitter: 0 }
+    : resolveDesktopUpdateScheduleConfig(process.env))
+  let workspaceTimer: ReturnType<typeof setTimeout> | undefined
+  let automaticUpdates = !nextDistribution
 
   const downloadUpdate = async (version: string, revision = updates.revision): Promise<DesktopUpdateState> => {
     void track('desktop_upgrade_click', {})
@@ -999,6 +1036,7 @@ async function main(): Promise<void> {
   const changeChannel = async (channel: unknown, unlock: boolean): Promise<DesktopChannelChangeResult> => {
     if (!isDesktopUpdateChannel(channel)) throw new Error('desktop update: unsupported channel')
     if (channelState === undefined) throw new Error('desktop update: settings are not initialized')
+    if (nextDistribution) return { kind: 'unchanged', state: channelState }
     if (channel === 'nightly' && !channelState.unlocked && !unlock) {
       throw new Error('desktop update: nightly requires explicit confirmation')
     }
@@ -1203,7 +1241,7 @@ async function main(): Promise<void> {
         if (manual) {
           const result = await ordinaryMessageBox({ title: locale.messages.updateCheckTitle,
             message: formatDesktopMessage(locale.messages.updateAvailable, { version: state.version ?? '' }),
-            detail: locale.messages.updateDetail,
+            detail: nextDistribution && process.platform !== 'darwin' ? locale.messages.nextManualDetail : locale.messages.updateDetail,
             buttons: [locale.messages.updateDownload], cancelId: 1 })
           if (result.response !== 0) return
         }
@@ -1276,10 +1314,11 @@ async function main(): Promise<void> {
 
   const automaticCheck = (): void => {
     if (!quitting) void mandatoryPolicy?.check('foreground-or-resume').catch((error: unknown) => { console.error(error) })
-    if (!quitting) void updateSchedule.check().catch((error: unknown) => { console.error(error) })
+    if (!quitting && automaticUpdates) void updateSchedule.check().catch((error: unknown) => { console.error(error) })
   }
   powerMonitor.on('resume', automaticCheck)
   app.on('will-quit', () => {
+    clearTimeout(workspaceTimer)
     updateSchedule.dispose()
     powerMonitor.off('resume', automaticCheck)
     updates.dispose()
@@ -1521,7 +1560,13 @@ async function main(): Promise<void> {
     else window.showInactive()
     const wasInWorkspace = enteredWorkspace
     enteredWorkspace = true
-    if (!wasInWorkspace) refreshApplicationMenu()
+    if (!wasInWorkspace) {
+      refreshApplicationMenu()
+      if (nextDistribution && app.isPackaged) workspaceTimer = setTimeout(() => {
+        automaticUpdates = true
+        automaticCheck()
+      }, 5_000)
+    }
     if (welcomeWindow !== undefined) {
       welcomeWindow.close()
       window.webContents.send(DESKTOP_IPC.enterWorkspace)
@@ -1655,6 +1700,7 @@ async function main(): Promise<void> {
     stopAccount?.()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.hide()
     if (mainWindow !== undefined && !mainWindow.isDestroyed()) mainWindow.hide()
+    clearTimeout(workspaceTimer)
     updateSchedule.dispose()
     updateDialog.dispose()
     mandatoryUI?.dispose()
@@ -1700,7 +1746,7 @@ async function main(): Promise<void> {
   const policyInput: unknown = app.isPackaged
     ? ('dshMandatoryUpdatePolicy' in manifest ? manifest.dshMandatoryUpdatePolicy : undefined)
     : developmentPolicy === undefined ? undefined : JSON.parse(developmentPolicy) as unknown
-  const policyConfig = resolveDesktopPolicyConfig(policyInput, !app.isPackaged)
+  const policyConfig = nextDistribution ? undefined : resolveDesktopPolicyConfig(policyInput, !app.isPackaged)
   if (policyConfig !== undefined) {
     if (policyConfig.authentication === 'feishu-test') {
       policyAuth = new DesktopPolicyTestAuth(policyConfig.origin, policyConfig.allowedAuthOrigins, locale,

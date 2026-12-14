@@ -10,9 +10,11 @@ description: "在本地或 Windows、macOS 或 Linux 的 GitHub Actions 工作�
 
 在本地或 Windows、macOS 或 Linux 的 GitHub Actions 工作流 中生成 Desktop 安装包，选择部署与签名模式，并获取产物和诊断。本指南区分构建操作、发布与已安装应用验收。使用硬件凭据前，必须检查平台签名要求与共享 runner 风险。
 
-UWork fork 另有 [GitHub 托管预览工作流](../../../.github/workflows/uwork-preview-release.yml)。在 `master` 或版本匹配的 `integrate/dsh-v<product-version>` 分支上指定完整构建版本即可执行验证，打包 Mac ARM、Windows x64，并将两份安装包及 SHA-256 校验作为 GitHub 预发布上传。未签名包安装后的应用名称为 UWork Next，不包含发行更新器或公证。 UWork Next 的 Windows 安装器、卸载器、重启窗口及 macOS 应用包使用产品名称与图标。
+UWork Next 的 [GitHub 预览发布工作流](../../../.github/workflows/uwork-preview-release.yml) 从 `master` 或匹配的 `integrate/dsh-v<product-version>` 分支按同一提交和完整构建版本生成 Mac ARM64 DMG、Windows x64 EXE、Linux x64 AppImage，并校验三个文件的 SHA-256 后发布 GitHub 预览版。沿用独立名称和图标。系统安装包未签名公证，Mac 应用使用临时签名。OSS 签名只校验发布清单和文件身份。
 
-将仓库变量 `WECOM_SYNC_ENABLED` 设为 `true`，每次发布 UWork 版本后，Mac 和 Windows 安装包会同步到 `UWork 发布包/发布包/DSH内核版本/<release-tag>`。将 `WECOM_RELEASE_FOLDER` 设为 `发布包/DSH内核版本`，并配置发布空间的 Actions Secrets `WECOM_CORP_ID`、`WECOM_SECRET`、`WECOM_PROXY_CONFIG` 和 `WECOM_SPACE_ID`。[微盘同步工作流](../../../.github/workflows/wecom-release-sync.yml) 支持只读检查目录访问和按已发布标签补传。上传前核对 GitHub SHA-256，上传后回读每个微盘文件的大小和 SHA-1。
+先在 Actions 变量 `UWORK_NEXT_UPDATE_PUBLIC_KEY` 和 `UWORK_NEXT_EXPERT_PUBLIC_KEY` 分别配置两个 Ed25519 SPKI DER 公钥的 Base64 值。只在各自发布任务使用对应的 PKCS8 DER Base64 秘密 `UWORK_NEXT_UPDATE_PRIVATE_KEY` 和 `UWORK_NEXT_EXPERT_PRIVATE_KEY`。`UWORK_NEXT_ALIYUN_OIDC_PROVIDER_ARN` 指定 OIDC 身份提供方。将 `UWORK_NEXT_ALIYUN_RELEASE_ROLE_ARN` 和 `UWORK_NEXT_ALIYUN_EXPERT_ROLE_ARN` 的读写权限分别限制到原有 OSS 存储桶的 `uwork-next/releases/` 和 `uwork-next/experts/`，仅公开读取可分发对象。正式切换时设置 `UWORK_NEXT_OSS_ENABLED=true`，只允许 `master` 发布。三份安装包和对应校验文件均匿名回读成功后才替换签名清单。若传输中断，在原工作流重跑失败的任务。
+
+将仓库变量 `WECOM_SYNC_ENABLED` 设为 `true`，每次发布 UWork 版本后，Mac、Windows 和已提供的 Linux 安装包会同步到 `UWork 发布包/发布包/DSH内核版本/<release-tag>`。将 `WECOM_RELEASE_FOLDER` 设为 `发布包/DSH内核版本`，并配置发布空间的 Actions Secrets `WECOM_CORP_ID`、`WECOM_SECRET`、`WECOM_PROXY_CONFIG` 和 `WECOM_SPACE_ID`。[微盘同步工作流](../../../.github/workflows/wecom-release-sync.yml) 支持只读检查目录访问和按已发布标签补传。上传前核对 GitHub SHA-256，上传后回读每个微盘文件的大小和 SHA-1。
 
 ## 目录
 

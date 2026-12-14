@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       build_version:
-        description: 'Preview version extending the product version, e.g. 0.2.3-alpha.3.20261130.1'
+        description: 'Preview version extending the product version, e.g. 0.3.0-rc.2.20261215.1'
         required: true
         type: string
 
@@ -19,6 +19,9 @@ env:
   DSH_TELEMETRY_DISABLED: '1'
   DSH_GATE_CONCURRENCY: '1'
   DSH_COVERAGE_TEST_TIMEOUT_MS: '30000'
+  UWORK_NEXT_UPDATE_PUBLIC_KEY: ${{ vars.UWORK_NEXT_UPDATE_PUBLIC_KEY }}
+  UWORK_NEXT_EXPERT_PUBLIC_KEY: ${{ vars.UWORK_NEXT_EXPERT_PUBLIC_KEY }}
+  UWORK_NEXT_OSS_ENABLED: ${{ vars.UWORK_NEXT_OSS_ENABLED }}
   BUILD_VERSION: ${{ inputs.build_version }}
 
 jobs:
@@ -36,7 +39,8 @@ jobs:
       - name: Validate immutable release inputs
         run: node .github/scripts/uwork-preview-release.mjs prepare
       - run: pnpm install --frozen-lockfile
-      - run: node --test .github/scripts/uwork-preview-release.test.mjs
+      - run: node --test .github/scripts/uwork-preview-release.test.mjs .github/scripts/wecom/release.test.mjs
+      - run: node --import tsx/esm --test .github/scripts/uwork-oss/*.test.mjs
       - run: pnpm run build
       - name: Enterprise and settings regressions
         run: >-
@@ -45,6 +49,8 @@ jobs:
           apps/desktop/tests/macos-signature.spec.ts
           apps/desktop/tests/package-macos.spec.ts
           apps/desktop/tests/main-startup.spec.ts
+          apps/desktop/tests/uwork-updates.spec.ts
+          packages/util/uwork-distribution/tests
           apps/desktop/tests/prepare-package-set.spec.ts
           scripts/release/process.spec.ts
           packages/credentials/uwork-enterprise/tests
@@ -60,10 +66,10 @@ jobs:
           packages/api/session-controller/tests/session-models.host.spec.ts
           packages/client/ui-settings-models/tests
           packages/client/ui-uwork-usage/tests
-      - name: Verify custom model editing in Chromium
+      - name: Verify UWork integrations in Chromium
         run: |
           pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium
-          pnpm exec vitest run --config vitest.web.config.ts apps/web/tests/uwork-custom-model.e2e.ts
+          pnpm exec vitest run --config vitest.web.config.ts apps/web/tests/uwork-*.e2e.ts
       - run: pnpm run doc-sync
 
   package:
@@ -75,6 +81,10 @@ jobs:
             runner: macos-15
             platform: darwin
             arch: arm64
+          - target: linux-x64
+            runner: ubuntu-24.04
+            platform: linux
+            arch: x64
           - target: win-x64
             runner: windows-2025
             platform: win32
@@ -128,6 +138,19 @@ jobs:
           }
           $expected = (Get-FileHash 'apps/desktop/resources/uwork/icon.ico').Hash
           if ((Get-FileHash "$root/win-unpacked/resources/tray.ico").Hash -ne $expected) { throw 'Incorrect installed tray icon' }
+      - name: Verify Linux x64 AppImage and application identity
+        if: matrix.target == 'linux-x64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$PWD/apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts"
+          image="$root/uwork-next-$BUILD_VERSION-linux-x64-unsigned.AppImage"
+          test -x "$image"
+          file "$image" | grep -q x86-64
+          cd "$RUNNER_TEMP"
+          "$image" --appimage-extract >/dev/null
+          test -x squashfs-root/uwork-next
+          grep -Fx 'Name=UWork Next' squashfs-root/*.desktop
       - name: Collect exact installers and checksums
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
@@ -157,7 +180,7 @@ jobs:
           pattern: uwork-preview-*
           path: .artifacts/uwork-preview
           merge-multiple: true
-      - name: Verify both platforms from this exact commit
+      - name: Verify all three platforms from this exact commit
         run: node .github/scripts/uwork-preview-release.mjs verify
       - name: Publish GitHub prerelease
         env:
@@ -169,13 +192,13 @@ jobs:
           tag="uwork-v${BUILD_VERSION}"
           product_version="$(node -p 'require("./package.json").version')"
           printf '%s\n' \
-            'UWork Next 未签名预览版，支持 Mac ARM 与 Windows x64。' \
+            'UWork Next 未签名预览版，支持 Mac ARM64、Windows x64 和 Linux x64。' \
             '' \
             "合并上游 DSH ${product_version}，保留企微登录、企业托管模型、公司技能市场及独立数据目录。" \
             "上游更新说明：https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v${product_version}" \
             '自定义 API 获取模型后，可以直接在设置页修改上下文窗口、最大输出 token 数、输入类型和推理档位。再次获取模型会保留手填值。' \
             '' \
-            '此版本为未签名预览版，沿用现有独立安装标识。Windows 安装后交互需在目标机器验收。' \
+            '此版本为未签名预览版，沿用现有独立安装标识。首次使用 OSS 升级需要手动安装带有 Next 验签公钥的版本。' \
             '' \
             "源码提交：${GITHUB_SHA}" \
             "构建记录：https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
@@ -184,6 +207,49 @@ jobs:
             --target "$GITHUB_SHA" --prerelease \
             --title "UWork Next ${BUILD_VERSION}（未签名预览版）" \
             --notes-file .artifacts/release-notes.md
+
+  mirror-next:
+    needs: publish
+    if: vars.UWORK_NEXT_OSS_ENABLED == 'true' && github.ref == 'refs/heads/master' && github.repository == 'Jas0nxlee/uwork_frontend_rb'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5.0.0
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          pattern: uwork-preview-*
+          path: .artifacts/uwork-preview
+          merge-multiple: true
+      - name: Verify the same commit and all installers before requesting OSS credentials
+        run: |
+          node .github/scripts/uwork-preview-release.mjs verify
+          pnpm install --frozen-lockfile --ignore-scripts
+          npm ci --prefix .github/scripts/uwork-oss --ignore-scripts --no-audit --no-fund
+      - name: Authorize only the Next release prefix through OIDC
+        uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
+        id: sts
+        with:
+          oidc-provider-arn: ${{ vars.UWORK_NEXT_ALIYUN_OIDC_PROVIDER_ARN }}
+          role-to-assume: ${{ vars.UWORK_NEXT_ALIYUN_RELEASE_ROLE_ARN }}
+          role-session-name: next-${{ github.run_id }}
+          role-session-expiration: 3600
+          audience: sts.aliyuncs.com
+      - name: Verify public downloads before switching the Next pointer
+        env:
+          ALIYUN_ACCESS_KEY_ID: ${{ steps.sts.outputs.aliyun-access-key-id }}
+          ALIYUN_ACCESS_KEY_SECRET: ${{ steps.sts.outputs.aliyun-access-key-secret }}
+          ALIYUN_SECURITY_TOKEN: ${{ steps.sts.outputs.aliyun-security-token }}
+          UWORK_NEXT_UPDATE_PRIVATE_KEY: ${{ secrets.UWORK_NEXT_UPDATE_PRIVATE_KEY }}
+        run: node --import tsx/esm .github/scripts/uwork-oss/publisher.mjs
 
   sync-wecom:
     needs: publish

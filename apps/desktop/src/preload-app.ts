@@ -69,6 +69,7 @@ function createProductApi(): DshDesktopProductApi {
     },
     textures: createSharedTextureClientExport(ipcRenderer),
     updates: {
+      fixedChannel: process.argv.includes('--uwork-next-updates'),
       channels: {
         get: () => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelGet) as Promise<DesktopChannelState>,
         set: channel => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelSet, channel) as Promise<DesktopChannelChangeResult>,

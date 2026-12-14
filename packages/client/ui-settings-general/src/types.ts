@@ -23,11 +23,13 @@ export interface DesktopUpdatePresentation {
   readonly version?: string
   readonly percent?: number
   readonly failure?: DesktopUpdateFailureKind
+  readonly manualInstall?: boolean
   readonly configurationError?: DesktopChannelState['error']
 }
 
 /** Optional carrier API; it cannot select artifacts or authorize installation. */
 export interface DesktopUpdateBridge {
+  readonly fixedChannel?: boolean
   readonly channels?: DesktopChannelBridge
   status(): Promise<DesktopUpdatePresentation>
   open(): Promise<void>

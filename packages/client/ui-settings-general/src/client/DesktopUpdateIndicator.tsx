@@ -20,7 +20,7 @@ function updateCopy(state: DesktopUpdatePresentation, t: SettingsTranslate): { l
     downloading: t('desktop.update.progress', { percent: state.percent ?? 0 }),
     verifying: t('desktop.update.verifying'),
     installing: t('desktop.update.installing'),
-    ready: t('desktop.update.ready'),
+    ready: state.manualInstall ? t('desktop.update.showInstaller') : t('desktop.update.ready'),
     error: t('desktop.update.retry'),
   }
   const label = labels[state.phase]
