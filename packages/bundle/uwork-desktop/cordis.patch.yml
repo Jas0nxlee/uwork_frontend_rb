@@ -31,6 +31,10 @@
         baseUrl: https://aihub.ucas.com.cn/skillhub
     - id: ui-uwork-company-market
       name: '@deepseek-ai/dsh-client-ui-uwork-company-market'
+    - id: dsh-market
+      name: 'dshmarket'
+      config:
+        findPluginCommand: false
     - id: native-authorization
       name: '@deepseek-ai/dsh-native-authorization'
     - id: uwork-enterprise

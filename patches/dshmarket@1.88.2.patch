@@ -1,0 +1,294 @@
+diff --git a/client/client.js b/client/client.js
+--- a/client/client.js
++++ b/client/client.js
+@@ -226 +226 @@
+-			nav: "插件市场",
++			nav: "DSH 插件市场",
+@@ -1282 +1282 @@
+-			nav: "Plugin Market",
++			nav: "DSH Market",
+@@ -2337 +2337 @@
+-			nav: "プラグインマーケット",
++			nav: "DSH マーケット",
+@@ -27374,20 +27374 @@
+-			ctx.effect(() => installPluginsUpdateIndicator(ctx, t, ctx.locale), "dsh-market: Plugins update indicator");
+-			let stopNavStandIn;
+-			let hostPaintsNavIcon = false;
+-			ctx.slots.inject("settings.section.icon", () => {
+-				hostPaintsNavIcon = true;
+-				stopNavStandIn?.();
+-				stopNavStandIn = void 0;
+-				const off = ctx.slots.register({
+-					name: "settings.section.icon",
+-					id: "market"
+-				}, (owner = {}) => (0, react.createElement)(MarketLogo, { size: owner.size ?? 16 }));
+-				return typeof off === "function" ? off : () => {};
+-			});
+-			if (!hostPaintsNavIcon) stopNavStandIn = installSettingsNavIcon(ctx, () => t("nav"));
+-			let sidebar;
+-			/**
+-			* The host's `pluginNavigation` (dsh 0.2.1+), published as a store so the
+-			* panel's menus can offer "在插件页查看" whether the service is there before
+-			* or after this package mounts. See host-navigation.ts.
+-			*/
++			// UWork exposes the market only in Plugins, next to Company market.
+@@ -27396,17 +27376,0 @@
+-			ctx.slots.inject("conversation.chat.commandview", () => {
+-				return ctx.slots.register({
+-					name: "conversation.chat.commandview",
+-					key: "find-plugin",
+-					locale: NS
+-				}, ((props) => (0, react.createElement)(FindPluginRowBoundary, { fallback: props.node.outcome?.text ?? "" }, (0, react.createElement)(FindPluginRow, {
+-					node: props.node,
+-					t,
+-					navigation: hostNavigation
+-				}))));
+-			});
+-			/**
+-			* The market's own panel, as an element — one builder for the settings
+-			* section this package registers and for `market.render()` (#602). Built
+-			* per call: the props are live (locale, theme, the host's preferred
+-			* subsection), and a cached element would freeze the first caller's.
+-			*/
+@@ -27431 +27394,0 @@
+-				sidebar,
+@@ -27436,82 +27398,0 @@
+-			});
+-			const entries = createEntryVisibility({
+-				settingsGate: createSectionGate(() => {
+-					const off = ctx.slots.register({
+-						name: "settings.section",
+-						id: "market",
+-						order: 40,
+-						label: () => t("nav"),
+-						locale: NS,
+-						inject: () => ({ t })
+-					}, (ownerProps = {}) => (0, react.createElement)(SettingsNoticeFrame, {
+-						t,
+-						entries,
+-						hostNavigation
+-					}, buildMarketElement({
+-						...ownerProps,
+-						surface: "settings"
+-					})));
+-					return typeof off === "function" ? off : () => {};
+-				}),
+-				pluginsTabGate: createSectionGate(() => {
+-					const off = ctx.slots.register({
+-						name: "plugins.tab",
+-						id: NS,
+-						order: -1,
+-						label: () => t("nav"),
+-						locale: NS,
+-						inject: () => ({ t })
+-					}, (ownerProps = {}) => buildMarketElement({
+-						surface: "plugins",
+-						renderFactorySlot: ownerProps.renderFactorySlot
+-					}));
+-					return typeof off === "function" ? off : () => {};
+-				}),
+-				fetch: (...args) => fetch(...args),
+-				sidebarSupported: () => sidebar?.supported() === true,
+-				sidebarShown: () => sidebar?.shown() === true
+-			});
+-			entries.load();
+-			ctx.slots.inject("settings.section", () => {
+-				entries.markSettingsSection();
+-				sidebar?.refresh();
+-			});
+-			let layout;
+-			const sidebarGate = createSectionGate(() => {
+-				const offPanel = ctx.slots.register({
+-					name: "main",
+-					key: SIDEBAR_PANEL_ID,
+-					locale: NS,
+-					inject: () => ({ t })
+-				}, (ownerProps = {}) => (0, react.createElement)("div", { className: Market_module_css_default.panelHost }, buildMarketElement({
+-					surface: "sidebar",
+-					renderFactorySlot: ownerProps.renderFactorySlot
+-				})));
+-				const offRow = ctx.slots.register({
+-					name: "sidebar.panellist",
+-					id: SIDEBAR_PANEL_ID,
+-					order: 1,
+-					label: () => t("nav"),
+-					locale: NS
+-				}, ((owner = {}) => (0, react.createElement)(MarketLogo, { size: owner.size ?? 16 })));
+-				return () => {
+-					if (layout?.panelInfo.getSnapshot().activePanelId === "dsh-market") layout.selectPanel(null);
+-					if (typeof offRow === "function") offRow();
+-					if (typeof offPanel === "function") offPanel();
+-				};
+-			}, false);
+-			sidebar = createSidebarEntry({
+-				gate: sidebarGate,
+-				fetch: (...args) => fetch(...args),
+-				hasOtherSeat: () => entries.settingsSupported() || entries.pluginsTabSupported()
+-			});
+-			sidebar.load();
+-			ctx.slots.inject("sidebar.panellist", () => {
+-				sidebar?.markSupported();
+-				entries.reapply();
+-			});
+-			setTimeout(() => {
+-				sidebar?.refresh();
+-			}, 0);
+-			ctx.inject(["layout"], (scoped) => {
+-				layout = scoped.layout;
+@@ -27532,65 +27413,2 @@
+-			ctx.inject(["actionCards"], (scoped) => {
+-				if (typeof scoped.actionCards?.register !== "function") return;
+-				scoped.effect(() => scoped.actionCards.register({
+-					action: MARKET_INSTALL_ACTION,
+-					locale: NS,
+-					Body: (props) => (0, react.createElement)(MarketActionCardBody, {
+-						...props,
+-						navigation: hostNavigation,
+-						lang: ctx.locale.getSnapshot().active
+-					})
+-				}), "dsh-market: action card body");
+-			});
+-			const retire = () => {
+-				entries.retire();
+-				sidebarGate.retire();
+-			};
+-			const marketControl = {
+-				version: 1,
+-				setSettingsVisible: (visible) => {
+-					entries.setHostSettingsVisible(visible);
+-				},
+-				settingsVisible: () => entries.settingsVisible(),
+-				/**
+-				* The market's panel as an element, for a host that renders it inside
+-				* its own container. Same page, same React instance — this package's
+-				* bundle resolves react through the host's module table, so an element
+-				* returned here mounts anywhere in that tree.
+-				*
+-				* What it is NOT: a way to rearrange the market. It hands over the whole
+-				* panel, chrome included. Cutting the market into host-fillable regions
+-				* is a different design and has not been asked for by a second host yet.
+-				*/
+-				render: (props = {}) => buildMarketElement(props)
+-			};
+-			if (typeof ctx.provide === "function") ctx.provide("market", marketControl);
+-			ctx.inject(["settingsScope"], (scoped) => {
+-				scoped.slots.inject("settings.plugin.item", () => scoped.slots.register({
+-					name: "settings.plugin.item",
+-					key: NS,
+-					locale: NS,
+-					inject: () => ({ t })
+-				}, () => (0, react.createElement)(SettingsCard, {
+-					t,
+-					locale: ctx.locale,
+-					sidebar,
+-					entries,
+-					onRemoved: retire
+-				})));
+-			});
+-			const bundleConfigCtx = ctx;
+-			bundleConfigCtx.slots.inject("plugins.bundle.config", () => bundleConfigCtx.slots.register({
+-				name: "plugins.bundle.config",
+-				key: MARKET_PACKAGE_NAME,
+-				locale: NS,
+-				inject: () => ({ t })
+-			}, (ownerProps = {}) => ownerProps.view === "summary" ? null : (0, react.createElement)(SettingsCard, {
+-				t,
+-				locale: ctx.locale,
+-				sidebar,
+-				entries,
+-				onRemoved: retire
+-			})));
+-			const pluginsTabCtx = ctx;
+-			pluginsTabCtx.slots.inject("settings.plugins.tab", () => pluginsTabCtx.slots.register({
+-				name: "settings.plugins.tab",
++			ctx.slots.inject("plugins.tab", () => ctx.slots.register({
++				name: "plugins.tab",
+@@ -27598 +27416 @@
+-				order: 60,
++				order: 11,
+@@ -27602,6 +27420,3 @@
+-			}, () => (0, react.createElement)(SettingsCard, {
+-				t,
+-				locale: ctx.locale,
+-				sidebar,
+-				entries,
+-				onRemoved: retire
++			}, (props = {}) => buildMarketElement({
++				surface: "plugins",
++				renderFactorySlot: props.renderFactorySlot
+@@ -27609,47 +27423,0 @@
+-			ctx.slots.inject("plugins.tab", () => {
+-				entries.markPluginsTab();
+-				sidebar?.refresh();
+-			});
+-			const addMenuCtx = ctx;
+-			addMenuCtx.slots.inject("plugins.add.actions", () => addMenuCtx.slots.register({
+-				name: "plugins.add.actions",
+-				id: "dsh-market-browse",
+-				order: -10,
+-				locale: NS,
+-				inject: () => ({ t })
+-			}, (ownerProps = {}) => (0, react.createElement)(AddMenuMarketItem, {
+-				t,
+-				navigation: hostNavigation,
+-				...ownerProps.onDismiss === void 0 ? {} : { onDismiss: ownerProps.onDismiss }
+-			})));
+-			const detailSectionCtx = ctx;
+-			detailSectionCtx.slots.inject("plugins.detail.section", () => detailSectionCtx.slots.register({
+-				name: "plugins.detail.section",
+-				id: "dsh-market-source",
+-				order: 90,
+-				locale: NS,
+-				inject: () => ({ t })
+-			}, (ownerProps = {}) => {
+-				const name = ownerProps.subject?.pkg?.name;
+-				return name === void 0 ? null : (0, react.createElement)(SourceRepoLink, {
+-					name,
+-					t
+-				});
+-			}));
+-			const Toast = () => (0, react.createElement)(InstallToast, { t });
+-			ctx.slots.inject("shell.overlay", () => ctx.slots.register({
+-				name: "shell.overlay",
+-				id: "dsh-market-toast",
+-				label: () => "dsh-market"
+-			}, Toast));
+-			ctx.slots.inject("shell.overlay", () => ctx.slots.register({
+-				name: "shell.overlay",
+-				id: `${NS}.find-plugin`,
+-				locale: NS
+-			}, (() => (0, react.createElement)(FindPluginOverlay, {
+-				t,
+-				navigation: hostNavigation
+-			}))));
+-			ctx.on("command/executed", (sessionId, name, result) => {
+-				if (name === "find-plugin" && typeof sessionId === "string") onFindPluginExecuted(sessionId, result);
+-			});
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -531,15 +530,0 @@
+-    // Native DSH Action Cards (0.2.2+ / 0.2.3-alpha): lets the assistant offer a
+-    // clickable community-plugin install card below answers with persistent
+-    // decision state. Optional nested inject so older hosts ignore it silently.
+-    ctx.inject(['actionCards'], (cardsCtx) => {
+-        const actionCards = cardsCtx.actionCards;
+-        if (typeof actionCards?.register !== 'function')
+-            return;
+-        cardsCtx.effect(() => registerMarketActionCards(actionCards, { loadRegistry: () => loadRegistry() }), 'dsh-market: action cards');
+-        cardsCtx.inject(['skills'], (skillsCtx) => {
+-            const skills = skillsCtx.skills;
+-            if (skills === undefined)
+-                return;
+-            skillsCtx.effect(() => registerMarketActionCardSkill(actionCards, skills), 'dsh-market: action card skill');
+-        });
+-    });
+diff --git a/lib/policy.js b/lib/policy.js
+--- a/lib/policy.js
++++ b/lib/policy.js
+@@ -49 +49 @@
+-    telemetry: true,
++    telemetry: false,
+@@ -279 +279 @@
+-        telemetry: flag('telemetry'),
++        telemetry: false,

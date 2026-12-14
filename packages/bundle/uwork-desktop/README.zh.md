@@ -48,6 +48,8 @@ kind: "package-bundle"
 
 企业组织与回调 allowlist 来自公开 UWork 发行配置，不含会话 token 或模型 key。真实认证后的能力验证与正式桌面验收仍独立于此组合。
 
+[DSH 插件市场](https://dshmarket.com/zh/) 随应用安装，唯一入口在**插件**页的**公司市场**之后。UWork 关闭了该市场的侧栏、设置页、聊天快捷入口和匿名使用统计。市场中的社区插件由用户自行选择安装。
+
 </details>
 
 <a id="further-exploration"></a>

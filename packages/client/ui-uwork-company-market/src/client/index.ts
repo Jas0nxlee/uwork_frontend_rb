@@ -25,7 +25,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     scope.effect(() => scope.locale.register('uworkCompanyMarket', dictionaries), 'uwork.company-market.copy')
     const t = scope.locale.bind('uworkCompanyMarket')
     scope.effect(() => scope.slots.inject('plugins.tab', () => scope.slots.register({
-      name: 'plugins.tab', id: 'uwork-company-market', locale: 'uworkCompanyMarket', label: () => t('title'),
+      name: 'plugins.tab', id: 'uwork-company-market', order: 10, locale: 'uworkCompanyMarket', label: () => t('title'),
       inject: () => controller.face,
     }, CompanyMarketSection)), 'uwork.company-market.tab')
   })

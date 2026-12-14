@@ -48,6 +48,8 @@ The patch disables ui-brand-official and inserts UWork branding, the anonymous c
 
 Enterprise organization and callback allowlists come from the public UWork release configuration. They contain no session tokens or model keys. Real authenticated capability verification and formal desktop acceptance remain separate from this composition.
 
+The bundled [DSH Market](https://dshmarket.com/zh/) appears only under **Plugins**, immediately after **Company market**. UWork disables the separate sidebar, settings, chat shortcuts and anonymous usage reporting. Installing a listed community plugin remains a separate user action.
+
 </details>
 
 <a id="further-exploration"></a>
