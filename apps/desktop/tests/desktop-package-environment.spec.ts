@@ -37,7 +37,7 @@ describe('Desktop local packaging configuration', () => {
         Object.entries({ ...settings, DSH_DESKTOP_AUTO_UPDATE_ENV: preset }).map(([key, value]) => `${key}=${value}`).join('\n'))
       const selected = loadDesktopPackageEnvironment('linux', { DSH_PACKAGING_PRESET: preset,
         DSH_PACKAGING_CONFIG_DIR: directory, DSH_DESKTOP_UPDATE_CHANNEL: 'nightly' }, directory)
-      const validate = () => validateDesktopPackageEnvironment(selected, { platform: 'linux', arch: 'x64' })
+      const validate = () => { validateDesktopPackageEnvironment(selected, { platform: 'linux', arch: 'x64' }) }
       if (preset === 'production') expect(validate).toThrow('UWork Next Preview cannot use the legacy production deployment')
       else expect(validate).not.toThrow()
       expect(selected.DSH_DESKTOP_UPDATE_CHANNEL).toBe('nightly')

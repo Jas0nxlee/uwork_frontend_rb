@@ -21,13 +21,14 @@ interface NextUpdateOptions {
 
 /** Verify on-disk bytes after download and again at the point of use. */
 async function matches(file: string, item: NextInstaller): Promise<boolean> {
-  const stat = await lstat(file).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return undefined
+  const stat = await lstat(file).catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined
     throw error
   })
   if (!stat?.isFile() || stat.size !== item.size) return false
   const hash = createHash('sha256')
-  for await (const chunk of createReadStream(file)) hash.update(chunk)
+  const input: AsyncIterable<Uint8Array> = createReadStream(file)
+  for await (const chunk of input) hash.update(chunk)
   return hash.digest('hex') === item.sha256
 }
 
@@ -73,24 +74,31 @@ export class NextUpdates {
     if (!await matches(file, item)) {
       const partial = file + '.' + randomUUID() + '.partial'
       const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(30 * 60_000)])
-      const output = await open(partial, 'wx', 0o600)
       try {
-        let received = 0
-        let last = -1
-        const { size, sha256 } = await downloadPublic(this.options.fetcher, item.url, item.size, signal, async (chunk) => {
-          await output.writeFile(chunk)
-          received += chunk.length
-          const percent = Math.floor(received * 100 / item.size)
-          if (percent > last) { last = percent; progress(percent) }
-        }).finally(() => output.close())
-        if (size !== item.size || sha256 !== item.sha256 || !await matches(partial, item)) {
-          throw new HarnessError('Installer checksum or size mismatch', 'UWORK_INTEGRITY')
-        }
+        await this.receive(partial, item, signal, progress)
+        if (!await matches(partial, item)) throw new HarnessError('Installer failed on-disk verification', 'UWORK_INTEGRITY')
         signal.throwIfAborted()
         await rename(partial, file)
       } finally { await rm(partial, { force: true }) }
     }
     if (item.platform === 'linux') await chmod(file, 0o700)
+  }
+
+  private async receive(
+    path: string, item: NextInstaller, signal: AbortSignal, progress: (percent: number) => void,
+  ): Promise<void> {
+    await using output = await open(path, 'wx', 0o600)
+    let received = 0
+    let last = -1
+    const { size, sha256 } = await downloadPublic(this.options.fetcher, item.url, item.size, signal, async (chunk) => {
+      await output.writeFile(chunk)
+      received += chunk.length
+      const percent = Math.floor(received * 100 / item.size)
+      if (percent > last) { last = percent; progress(percent) }
+    })
+    if (size !== item.size || sha256 !== item.sha256) {
+      throw new HarnessError('Installer checksum or size mismatch', 'UWORK_INTEGRITY')
+    }
   }
 
   /**

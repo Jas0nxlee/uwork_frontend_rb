@@ -28,7 +28,8 @@ async function fixture(platform: string, installed = '0.3.0-rc.2.20261215.9') {
   }
   const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     expect(init).toMatchObject({ credentials: 'omit', redirect: 'error' })
-    if (!String(url).endsWith('latest.json')) return new Response(bytes)
+    const address = url instanceof Request ? url.url : String(url)
+    if (!address.endsWith('latest.json')) return new Response(bytes)
     const signature = sign(null, Buffer.from(JSON.stringify(release)), keys.privateKey).toString('base64')
     return Response.json({ release, signature })
   })

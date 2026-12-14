@@ -78,6 +78,10 @@ export async function installNextDmg(
   const backup = join(staging, 'previous.app')
   let mounted = false
   let preserve = false
+  async function cleanup(): Promise<void> {
+    if (mounted) await run('/usr/bin/hdiutil', ['detach', mount], { timeout: commandTimeout })
+    if (!preserve) await rm(staging, { recursive: true, force: true }).catch((error: unknown) => { console.error(error) })
+  }
   try {
     await run('/usr/bin/hdiutil', ['attach', '-readonly', '-nobrowse', '-noautoopen', '-mountpoint', mount, file],
       { timeout: commandTimeout })
@@ -97,7 +101,6 @@ export async function installNextDmg(
     }
     return true
   } finally {
-    if (mounted) await run('/usr/bin/hdiutil', ['detach', mount], { timeout: commandTimeout })
-    if (!preserve) await rm(staging, { recursive: true, force: true }).catch((error: unknown) => { console.error(error) })
+    await cleanup()
   }
 }
