@@ -358,14 +358,22 @@ export function probeFreePort(): Promise<number> {
 }
 
 /**
+ * Wait for the sidebar to switch between a column and a drawer after a viewport resize.
+ * @param page - Browser page with the mounted sidebar.
+ */
+export async function waitForNavigationLayout(page: Page): Promise<void> {
+  const drawer = await page.evaluate(() => window.innerWidth < 768
+    && !document.documentElement.hasAttribute('data-windows-titlebar'))
+  await page.waitForFunction(expected => Boolean(document.querySelector('[data-sidebar-drawer]')) === expected, drawer)
+}
+
+/**
  * Open collapsed mobile navigation before using a sidebar action.
  * @param page - browser page with the mounted sidebar.
  * @param locale - current UI language.
  */
 export async function revealNavigationDrawer(page: Page, locale: 'en' | 'zh' | 'ja' | 'de'): Promise<void> {
-  const drawer = await page.evaluate(() => window.innerWidth < 768
-    && !document.documentElement.hasAttribute('data-windows-titlebar'))
-  await page.waitForFunction(expected => Boolean(document.querySelector('[data-sidebar-drawer]')) === expected, drawer)
+  await waitForNavigationLayout(page)
   const closed = page.locator('[data-sidebar-drawer][data-sidebar-collapsed]')
   if (await closed.count() === 0) return
   await page.locator('[data-shell-leading]').getByRole('button', {

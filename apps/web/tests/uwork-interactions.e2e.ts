@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium, type Browser } from 'playwright'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
 import { fixtureUserPrompts, launchWebScaffold, selectedSessionFixture, watchConsole, type WebScaffold } from './scaffold.ts'
-import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
+import { connectFreshWorkspace, newEnglishPage, saveFailureShot, waitForNavigationLayout } from './support.ts'
 
 const bundle = fileURLToPath(new URL('../../../packages/bundle/uwork-desktop', import.meta.url))
 const captures = fileURLToPath(new URL('../../../.artifacts/uwork-interactions', import.meta.url))
@@ -87,8 +87,10 @@ it.each(['approval', 'question'] as const)('keeps native %s actions reachable in
   await mkdir(captures, { recursive: true })
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
+    await page.waitForFunction(dark => document.body.hasAttribute('data-ds-dark-theme') === dark, colorScheme === 'dark')
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 })
+      await waitForNavigationLayout(page)
       const geometry = await panel.evaluate((root) => {
         const card = root.firstElementChild
         if (!(card instanceof HTMLElement)) throw new Error('Missing native interaction card')
@@ -116,6 +118,7 @@ it.each(['approval', 'question'] as const)('keeps native %s actions reachable in
     }
   }
   await page.setViewportSize({ width: 1280, height: 900 })
+  await waitForNavigationLayout(page)
   if (kind === 'approval') await panel.getByRole('button', { name: 'Allow once', exact: true }).click()
   else {
     await panel.getByRole('checkbox', { name: 'Blue', exact: true }).click()
