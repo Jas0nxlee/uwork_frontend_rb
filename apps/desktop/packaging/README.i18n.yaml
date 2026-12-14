@@ -3,29 +3,35 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write apps/desktop/packaging/README.md
 /:
-  en: 9bc7767fc1bced33
-  zh: 4f6198337a573cf4
+  en: 3d86b7fda0dde566
+  zh: 14a637f797e22505
 /desktop-packaging:
   en: b35e10c88ade04fe
   zh: a2d09add03407b91
 /desktop-packaging/summary:
-  en: 5b352bda5019afd4
-  zh: 26f04c6f8e5030bc
+  en: 9d8917ca749d2d33
+  zh: 4db80ca587010104
 /desktop-packaging/table-of-contents:
-  en: a6203dc2e690c7e1
-  zh: 07b516549b8e3328
+  en: b0f12f6df70ce59e
+  zh: ebdce941d926e9f3
 /desktop-packaging/choose-a-build-path:
-  en: 0b35c7471c09b27a
-  zh: cc4a382b99fc3210
+  en: a910dcde9b562c3f
+  zh: d61429eebc27446f
 /desktop-packaging/release-versions:
-  en: 12dcd94e8d332b08
-  zh: ba304a623902c9be
+  en: bd8a3a8dbb8dc607
+  zh: 8ab206905804ee93
 /desktop-packaging/configuration-and-local-builds:
-  en: be4bb75e850ec737
-  zh: 72d2242d60dca7eb
+  en: 968210fe93564f53
+  zh: 987a56ff8d21c2b1
+/desktop-packaging/linux-runner-vm-operations:
+  en: 7e46eb98e5a1a8a6
+  zh: 5db278b0e061a739
 /desktop-packaging/windows-actions-packaging:
-  en: b39449c2f945cab9
-  zh: a742ba9efa282be8
+  en: e8969b7a33e8723d
+  zh: 68c20b6fc3ad5997
+/desktop-packaging/linux-packaging-vm-recovery:
+  en: bbe78ea4637658da
+  zh: f30d263b000749c5
 /desktop-packaging/macos-self-hosted-packaging:
   en: b7c6668f451d2e16
   zh: d3125c2bb6cf8e7b
@@ -36,8 +42,8 @@
   en: 98a6dc0b65f26479
   zh: a9de1a1f7076ac37
 /desktop-packaging/macos-release-signing-and-diagnostics:
-  en: a0b4aa1080ecf6fb
-  zh: 37d4b8934f89bee8
+  en: 5112146456cbf925
+  zh: 17ed5833357559f3
 /desktop-packaging/directory-builds-and-preparation:
   en: 5860c306375ddd63
   zh: a76e3cdbbe25c79e
@@ -48,8 +54,8 @@
   en: 268cb7868641cf6e
   zh: ff9a2abcd0370628
 /desktop-packaging/desktop-runtime-preparation:
-  en: 8a4b797bda575a69
-  zh: 3180d0addf7732b9
+  en: b014a41c81e14f26
+  zh: 644b9f21c4a17611
 /desktop-packaging/installation-and-release-verification:
   en: 641d23eb85707224
   zh: 361c3732a0421c74

@@ -23,6 +23,27 @@ async function withDirectory(action: (directory: string) => Promise<void>): Prom
 }
 
 describe('Desktop local packaging configuration', () => {
+  it('rejects unsupported packaging platforms', () => {
+    // @ts-expect-error JavaScript callers can supply unsupported platforms.
+    expect(() => loadDesktopPackageEnvironment('freebsd', {}, '.')).toThrow('Unsupported Desktop packaging platform: freebsd')
+  })
+
+  it.each(['test', 'production'])('loads the Linux %s preset without signing files', async (preset) => {
+    await withDirectory(async (directory) => {
+      await mkdir(join(directory, 'presets'))
+      const settings = preset === 'test' ? RELEASE : { DSH_DESKTOP_APP_ID: RELEASE.DSH_DESKTOP_APP_ID,
+        DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN: 'https://policy.example.com' }
+      await writeFile(join(directory, 'presets', `${preset}.env`),
+        Object.entries({ ...settings, DSH_DESKTOP_AUTO_UPDATE_ENV: preset }).map(([key, value]) => `${key}=${value}`).join('\n'))
+      const selected = loadDesktopPackageEnvironment('linux', { DSH_PACKAGING_PRESET: preset,
+        DSH_PACKAGING_CONFIG_DIR: directory, DSH_DESKTOP_UPDATE_CHANNEL: 'nightly' }, directory)
+      const validate = () => validateDesktopPackageEnvironment(selected, { platform: 'linux', arch: 'x64' })
+      if (preset === 'production') expect(validate).toThrow('UWork Next Preview cannot use the legacy production deployment')
+      else expect(validate).not.toThrow()
+      expect(selected.DSH_DESKTOP_UPDATE_CHANNEL).toBe('nightly')
+    })
+  })
+
   it('loads file-owned compression and defaults to fast Windows archive compression', async () => {
     expect(resolveWindowsPackageSettings({}).compressionLevel).toBe(3)
     await withDirectory(async (directory) => {

@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveDesktopPaths } from '../src/paths.ts'
-import { DesktopProjectManager } from '../src/project-manager.ts'
-import { readProfilePlugins } from '@deepseek-ai/dsh-app-boot'
+import { createPluginProfile, DesktopProjectManager } from '../src/project-manager.ts'
+import { readProfileManifest, writeProfileManifest, readProfilePlugins } from '@deepseek-ai/dsh-app-boot'
 import { runtimeFixture, writePackage } from './runtime-fixture.ts'
 import { readDesktopRuntime, writeDesktopRuntime } from '../src/runtime-tree.ts'
 
@@ -48,7 +48,7 @@ describe('desktop external plugin profile', () => {
     const { manager: original } = setup()
     await original.applyRelease()
     seedPlugin(original)
-    const bundles = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-uwork-desktop']
+    const bundles = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host', '@deepseek-ai/dsh-uwork-desktop']
     const runtime = readDesktopRuntime(original.runtime.dsh)
     const name = '@deepseek-ai/dsh-uwork-desktop'
     writePackage(join(original.runtime.dsh, 'node_modules'), name, { dsh: { bundle: { patch: './bundle.yml' } } })
@@ -75,7 +75,7 @@ describe('desktop external plugin profile', () => {
     const manifest = join(original.paths.profile, 'package.json')
     const before = readFileSync(manifest, 'utf8')
     const manager = new DesktopProjectManager(original.paths, original.runtime,
-      ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-uwork-desktop'])
+      ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host', '@deepseek-ai/dsh-uwork-desktop'])
     await expect(manager.applyRelease()).rejects.toThrow('omits required bundle @deepseek-ai/dsh-uwork-desktop')
     expect(readFileSync(manifest, 'utf8')).toBe(before)
   })
@@ -386,4 +386,17 @@ describe('desktop link-backend projections', () => {
     expect(lstatSync(join(profile, 'node_modules', 'bridge'), { throwIfNoEntry: false })).toBeUndefined()
     expect(existsSync(join(target, 'package.json'))).toBe(true)
   })
+})
+
+
+it('adds the Desktop bundle to an existing profile before third-party overrides only once', () => {
+  const root = temporaryRoot()
+  createPluginProfile(root)
+  const manifest = readProfileManifest('test', root)
+  writeProfileManifest(root, { ...manifest, dsh: { profile: { bundles: ['@deepseek-ai/dsh-web-app', 'third-party'] } } })
+  createPluginProfile(root)
+  createPluginProfile(root)
+  expect(readProfileManifest('test', root).dsh?.profile?.bundles).toEqual([
+    '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host', 'third-party',
+  ])
 })

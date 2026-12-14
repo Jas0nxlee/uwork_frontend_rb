@@ -29,6 +29,7 @@ The boot group launches profile applications and manages their installed composi
 | [`plugin-manager`](plugin-manager/README.md) | Manages current-profile plugins and bundle packages through shared CLI operations | `pluginManager` |
 | [`plugin-market`](plugin-market/README.md) | Reads the plugin indexes the user configures for Discover and the `plugin_market` tool | `pluginMarket` |
 | [`uwork-company-market`](uwork-company-market/README.md) | Reads the anonymous company skill catalog | `uworkCompanyMarket` |
+| [`remote-config`](remote-config/README.md) | Retrieves and persists remote configuration | `remoteConfig` |
 
 <a id="related-documentation"></a>
 ## Related documentation

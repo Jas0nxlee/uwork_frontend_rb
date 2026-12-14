@@ -10,7 +10,7 @@ import { PROFILE_TEMPLATES, type ProfileTemplate } from '@deepseek-ai/dsh-offici
  */
 export function resolveDesktopProfileBundles(product?: DesktopProduct): readonly string[] {
   const web = PROFILE_TEMPLATES.web as ProfileTemplate
-  const bundles = [...web.bundles, ...product?.bundles ?? []]
+  const bundles = [...web.bundles, '@deepseek-ai/dsh-desktop-host', ...product?.bundles ?? []]
   if (new Set(bundles).size !== bundles.length) throw new Error('desktop product: duplicate profile bundle')
   return bundles
 }
