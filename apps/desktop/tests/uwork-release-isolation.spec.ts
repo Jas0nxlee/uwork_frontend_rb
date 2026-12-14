@@ -13,8 +13,8 @@ const environment = {
 }
 
 describe('UWork Preview release isolation', () => {
-  it('uses independent feed and binary prefixes for both supported platforms', () => {
-    for (const [platform, arch] of [['win32', 'x64'], ['darwin', 'arm64']] as const) {
+  it('uses independent feed and binary prefixes for all supported platforms', () => {
+    for (const [platform, arch] of [['win32', 'x64'], ['darwin', 'arm64'], ['linux', 'x64']] as const) {
       const update = resolveDesktopAutoUpdateConfig(environment, platform, arch, product)
       expect(update.keyPrefix).toMatch(/^uwork-next\/[a-f0-9]{32}\/feeds\//u)
       expect(update.binaryKeyPrefix).toMatch(/^uwork-next\/[a-f0-9]{32}\/bin\//u)
@@ -46,6 +46,12 @@ describe('UWork Preview release isolation', () => {
         packagedDistribution: product, environment: updateEnvironment,
       })).rejects.toThrow(/legacy production|independent update origin/u)
     }
+  })
+  it('rejects a retained Linux package against the legacy production bucket', async () => {
+    await expect(createDesktopUploadPlan('linux-x64', {
+      appRoot: '/absent-retained-checkout', packagedProductVersion: '0.3.0-rc.2', packagedDistribution: product,
+      environment: { DSH_DESKTOP_AUTO_UPDATE_ENV: 'production' },
+    })).rejects.toThrow('legacy production')
   })
   it('rejects legacy upload and purge commands before loading release credentials', async () => {
     for (const args of [['win-x64', '--latest'], ['mac-arm64', '--latest', '--purge-only']]) {

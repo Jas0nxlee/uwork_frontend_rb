@@ -77,9 +77,10 @@ export async function publish({ client, prefix, objects, bytes, limit, checkPrev
       throw Error('Invalid OSS key')
     }
     const key = prefix + path
+    const contentType = path.endsWith('.json') ? 'application/json' : 'application/octet-stream'
     try {
       await client.put(key, source, {
-        mime: path.endsWith('.sha256') ? 'text/plain' : path.endsWith('.json') ? 'application/json' : 'application/octet-stream',
+        mime: path.endsWith('.sha256') ? 'text/plain' : contentType,
         headers: {
           'x-oss-forbid-overwrite': 'true', 'Cache-Control': 'public, max-age=31536000, immutable',
           'Content-Disposition': 'attachment; filename="' + path.split('/').at(-1) + '"',

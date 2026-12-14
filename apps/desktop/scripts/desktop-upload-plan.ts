@@ -154,6 +154,25 @@ function uploadArtifact(
   }
 }
 
+async function uploadDistribution(options: DesktopUploadPlanOptions) {
+  let distribution = options.packagedDistribution
+  if (distribution === undefined) {
+    const manifest = await jsonFile(join(options.appRoot ?? APP_ROOT, 'package.json'), 'desktop package')
+    distribution = null
+    if (manifest.dshDesktopProduct !== undefined) {
+      const product = object(manifest.dshDesktopProduct, 'desktop product')
+      if (typeof product.artifactStem !== 'string' || product.artifactStem.length === 0) {
+        throw new Error('desktop upload: missing product artifact stem')
+      }
+      distribution = { artifactStem: product.artifactStem }
+    }
+  }
+  if (distribution?.artifactStem === 'uwork-next' && options.latest) {
+    throw new Error('UWork Next Preview cannot replace legacy website installers')
+  }
+  return distribution
+}
+
 /**
  * Validate the completed package record, dsh version, update metadata, hashes, and target files.
  * @param targetName - Fixed platform and architecture selected by the upload command.
@@ -168,8 +187,11 @@ export async function createDesktopUploadPlan(
   if (target === undefined) {
     throw new Error(`desktop upload: unsupported target ${String(targetName)}`)
   }
-  const update = resolveDesktopUploadConfig(options.environment ?? process.env, target.platform, target.arch)
-  const release = await validateDesktopUploadFiles(targetName, options)
+  const packagedDistribution = await uploadDistribution(options)
+  const update = resolveDesktopUploadConfig(
+    options.environment ?? process.env, target.platform, target.arch, packagedDistribution ?? undefined,
+  )
+  const release = await validateDesktopUploadFiles(targetName, { ...options, packagedDistribution })
   return { ...release, bucket: update.bucket, secretIdEnvName: update.secretIdEnvName, secretKeyEnvName: update.secretKeyEnvName }
 }
 
@@ -191,12 +213,7 @@ export async function validateDesktopUploadFiles(targetName: DesktopPackageTarge
     throw new Error(`desktop upload: desktop version ${desktopVersion} does not match current dsh version ${dshVersion}`)
   }
 
-  const distribution = options.packagedDistribution === undefined
-    ? (JSON.parse(await readFile(join(appRoot, 'package.json'), 'utf8')) as { dshDesktopProduct?: { artifactStem?: string } }).dshDesktopProduct
-    : options.packagedDistribution
-  if (distribution?.artifactStem === 'uwork-next' && options.latest) {
-    throw new Error('UWork Next Preview cannot replace legacy website installers')
-  }
+  const distribution = await uploadDistribution(options)
   const update = resolveDesktopAutoUpdateConfig(environment, target.platform, target.arch, distribution ?? undefined)
   if (target.platform === 'linux' && (update.environment !== 'test' || update.channel !== 'nightly' || options.latest || (options.packagedChannel ?? 'nightly') !== 'nightly')) {
     throw new Error('desktop upload: Linux supports only the test nightly feed')
