@@ -15,9 +15,15 @@ for (const ref of ['refs/heads/master', 'refs/heads/integrate/dsh-v0.2.2-rc.1'])
     t.after(() => rmSync(cwd, { recursive: true, force: true }))
     writeFileSync(join(cwd, 'package.json'), JSON.stringify({ version: '0.2.2-rc.1' }))
     const run = (mode, extra = {}) => spawnSync(process.execPath, [script, mode], {
-      cwd, encoding: 'utf8', env: { ...process.env, UWORK_NEXT_OSS_ENABLED: 'false', GITHUB_REF: ref, GITHUB_SHA: commit, BUILD_VERSION: version, ...extra },
+      cwd, encoding: 'utf8', env: { ...process.env, UWORK_NEXT_BUILD_ONLY: 'false', UWORK_NEXT_OSS_ENABLED: 'false',
+        UWORK_NEXT_UPDATE_PUBLIC_KEY: '', UWORK_NEXT_EXPERT_PUBLIC_KEY: '', GITHUB_REF: ref, GITHUB_SHA: commit, BUILD_VERSION: version, ...extra },
     })
     assert.equal(run('prepare').status, 0)
+    const check = { UWORK_NEXT_BUILD_ONLY: 'true', GITHUB_REF: 'refs/heads/codex/preview-check' }
+    assert.equal(run('prepare', { ...check, UWORK_NEXT_OSS_ENABLED: 'true' }).status, 0)
+    assert.notEqual(run('prepare', { GITHUB_REF: check.GITHUB_REF }).status, 0)
+    assert.notEqual(run('prepare', { ...check, GITHUB_REF: 'refs/tags/preview' }).status, 0)
+    assert.notEqual(run('prepare', { ...check, UWORK_NEXT_UPDATE_PUBLIC_KEY: 'invalid' }).status, 0)
     assert.notEqual(run('prepare', { UWORK_NEXT_OSS_ENABLED: 'true', UWORK_NEXT_UPDATE_PUBLIC_KEY: '' }).status, 0)
     assert.notEqual(run('prepare', { BUILD_VERSION: version.slice(0, -1) + '0' }).status, 0)
     assert.notEqual(run('prepare', { GITHUB_REF: 'refs/heads/feature' }).status, 0)
@@ -36,6 +42,8 @@ for (const ref of ['refs/heads/master', 'refs/heads/integrate/dsh-v0.2.2-rc.1'])
       assert.equal(run('collect', { PACKAGE_TARGET: target }).status, 0)
     }
     assert.equal(run('verify').status, 0)
+    assert.equal(run('verify', check).status, 0)
+    assert.notEqual(run('verify', { GITHUB_REF: check.GITHUB_REF }).status, 0)
     const sums = readFileSync(join(cwd, '.artifacts/uwork-preview/SHA256SUMS'), 'utf8')
     assert.equal(sums.trim().split('\n').length, 3)
     for (const line of sums.trim().split('\n')) {

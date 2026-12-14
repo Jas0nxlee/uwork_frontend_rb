@@ -7,6 +7,10 @@ on:
         description: 'Preview version extending the product version, e.g. 0.3.0-rc.2.20261215.1'
         required: true
         type: string
+      build_only:
+        description: 'Verify all three installers without a release, OSS transfer or WeCom sync'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,6 +21,8 @@ concurrency:
 
 env:
   DSH_TELEMETRY_DISABLED: '1'
+  DSH_SNAPSHOT: replay
+  UWORK_NEXT_BUILD_ONLY: ${{ inputs.build_only }}
   DSH_GATE_CONCURRENCY: '1'
   DSH_COVERAGE_TEST_TIMEOUT_MS: '30000'
   UWORK_NEXT_UPDATE_PUBLIC_KEY: ${{ vars.UWORK_NEXT_UPDATE_PUBLIC_KEY }}
@@ -51,6 +57,15 @@ jobs:
           apps/desktop/tests/package-macos.spec.ts
           apps/desktop/tests/main-startup.spec.ts
           apps/desktop/tests/uwork-updates.spec.ts
+          apps/desktop/tests/uwork-release-isolation.spec.ts
+          apps/desktop/tests/host-update-tasks.spec.ts
+          apps/desktop/tests/profile-bundles.spec.ts
+          apps/desktop/tests/runtime-file-policy.spec.ts
+          apps/desktop/tests/update-coordinator.spec.ts
+          packages/boot/uwork-experts/tests
+          packages/boot/uwork-mobile/tests
+          packages/client/ui-uwork-company-market/tests
+          packages/client/ui-uwork-enterprise/tests
           packages/util/uwork-distribution/tests
           apps/desktop/tests/prepare-package-set.spec.ts
           scripts/release/process.spec.ts
@@ -151,6 +166,8 @@ jobs:
           cd "$RUNNER_TEMP"
           "$image" --appimage-extract >/dev/null
           test -x squashfs-root/uwork-next
+          grep -Fq 'requires Chromium sandboxing' squashfs-root/AppRun
+          if grep -Fq 'NO_SANDBOX=(--no-sandbox)' squashfs-root/AppRun; then exit 1; fi
           grep -Fx 'Name=UWork Next' squashfs-root/*.desktop
       - name: Collect exact installers and checksums
         env:
@@ -163,7 +180,33 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  verify-only:
+    if: inputs.build_only
+    needs: [validate, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          pattern: uwork-preview-*
+          path: .artifacts/uwork-preview
+          merge-multiple: true
+      - run: node .github/scripts/uwork-preview-release.mjs verify
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: uwork-verified-checksums
+          path: .artifacts/uwork-preview/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
   publish:
+    if: ${{ !inputs.build_only }}
     needs: [validate, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -211,7 +254,7 @@ jobs:
 
   mirror-next:
     needs: publish
-    if: vars.UWORK_NEXT_OSS_ENABLED == 'true' && github.ref == 'refs/heads/master' && github.repository == 'Jas0nxlee/uwork_frontend_rb'
+    if: ${{ !inputs.build_only && vars.UWORK_NEXT_OSS_ENABLED == 'true' && github.ref == 'refs/heads/master' && github.repository == 'Jas0nxlee/uwork_frontend_rb' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -254,7 +297,7 @@ jobs:
 
   sync-wecom:
     needs: publish
-    if: vars.WECOM_SYNC_ENABLED == 'true'
+    if: ${{ !inputs.build_only && vars.WECOM_SYNC_ENABLED == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       actions: write

@@ -10,7 +10,11 @@ const prefix = product.includes('-') ? product + '.' : product + '-test.'
 const suffix = version.startsWith(prefix) ? version.slice(prefix.length) : ''
 if (!/^\d{8}\.[1-9]\d*$/.test(suffix)) throw Error('Preview version must extend the product version with YYYYMMDD.number')
 if (!/^[a-f0-9]{40}$/.test(commit)) throw Error('A full source commit is required')
-if (!['refs/heads/master', `refs/heads/integrate/dsh-v${product}`].includes(process.env.GITHUB_REF)) {
+const ref = process.env.GITHUB_REF ?? ''
+const buildOnly = process.env.UWORK_NEXT_BUILD_ONLY === 'true'
+const publishOss = !buildOnly && process.env.UWORK_NEXT_OSS_ENABLED === 'true'
+const checkBranch = buildOnly && /^refs\/heads\/codex\/[a-zA-Z0-9_-]+$/.test(ref)
+if (!checkBranch && !['refs/heads/master', `refs/heads/integrate/dsh-v${product}`].includes(ref)) {
   throw Error('Preview publication requires master or the matching DSH integration branch')
 }
 const output = '.artifacts/uwork-preview'
@@ -31,7 +35,7 @@ switch (process.argv[2]) {
   case 'prepare': {
     const keys = [process.env.UWORK_NEXT_UPDATE_PUBLIC_KEY, process.env.UWORK_NEXT_EXPERT_PUBLIC_KEY]
     for (const value of keys) {
-      if (!value && process.env.UWORK_NEXT_OSS_ENABLED !== 'true') continue
+      if (!value && !publishOss) continue
       if (!value) throw Error('Configure the Next update and expert public keys before publishing')
       const key = createPublicKey({ key: Buffer.from(value, 'base64'), type: 'spki', format: 'der' })
       if (key.asymmetricKeyType !== 'ed25519' || key.export({ format: 'der', type: 'spki' }).toString('base64') !== value) {
@@ -39,7 +43,7 @@ switch (process.argv[2]) {
       }
     }
     if (keys[0] && keys[0] === keys[1]) throw Error('Use independent Next release and expert signing keys')
-    if (process.env.UWORK_NEXT_OSS_ENABLED === 'true' && process.env.GITHUB_REF !== 'refs/heads/master') {
+    if (publishOss && ref !== 'refs/heads/master') {
       throw Error('Next OSS publication requires master')
     }
     console.log(`Validated preview ${version} from ${commit}`)
