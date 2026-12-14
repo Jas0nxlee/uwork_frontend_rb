@@ -14,6 +14,8 @@ The [UWork Next preview workflow](../../../.github/workflows/uwork-preview-relea
 
 With `build_only` enabled, a `codex/<branch>`, `master` or matching integration branch can run the same three builds and checks. This mode keeps installers and checksums as Actions artifacts for 14 days. It skips GitHub publication, OSS transfer and WeCom sync.
 
+The preview workflow builds on macOS 26 ARM64, Windows Server 2025 x64 and Ubuntu 24.04 x64. Its Ubuntu validation job runs the repository's Bubblewrap probe before testing a user-approved workspace write in Chromium.
+
 Packaging reads the product identity directly from source before the first workspace build. Packaging and the desktop host apply the same validation to the manifest.
 
 Legacy upload commands read the product identity from the checkout or retained package before resolving bucket settings. Next rejects legacy production destinations, DeepSeek download origins and replacement of fixed website installers.

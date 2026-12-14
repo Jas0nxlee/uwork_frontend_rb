@@ -48,11 +48,15 @@ jobs:
       - run: node --test .github/scripts/uwork-preview-release.test.mjs .github/scripts/wecom/release.test.mjs
       - run: node --import tsx/esm .github/scripts/uwork-oss/experts.mjs check
       - run: node --import tsx/esm --test .github/scripts/uwork-oss/*.test.mjs
+      - name: Prepare the Linux sandbox for workspace approval tests
+        run: bash scripts/prepare-ci-bubblewrap.sh
       - run: pnpm run build
       - name: Enterprise and settings regressions
         run: >-
           pnpm exec vitest run
           apps/desktop/tests/installer-packaging.spec.ts
+          apps/desktop-host/tests/product.spec.ts
+          apps/desktop/tests/verify-app-cast-helper.spec.ts
           apps/desktop/tests/macos-signature.spec.ts
           apps/desktop/tests/package-macos.spec.ts
           apps/desktop/tests/main-startup.spec.ts
@@ -94,7 +98,7 @@ jobs:
       matrix:
         include:
           - target: mac-arm64
-            runner: macos-15
+            runner: macos-26
             platform: darwin
             arch: arm64
           - target: linux-x64
@@ -119,14 +123,20 @@ jobs:
         with:
           node-version: '^24.22.3'
       - name: Require native architecture
-        shell: bash
         run: node -e "if(process.platform!==process.env.DSH_DESKTOP_TARGET_PLATFORM || process.arch!==process.env.DSH_DESKTOP_TARGET_ARCH) throw Error('Runner architecture mismatch')"
       - run: pnpm install --frozen-lockfile
       - name: Package unsigned preview and run artifact smokes
+        if: runner.os != 'Windows'
         shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
         run: pnpm --dir apps/desktop exec tsx scripts/package-target.ts "$PACKAGE_TARGET" --unsigned --build-version "$BUILD_VERSION"
+      - name: Package unsigned Windows preview and run artifact smokes
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          PACKAGE_TARGET: ${{ matrix.target }}
+        run: pnpm --dir apps/desktop exec tsx scripts/package-target.ts "$env:PACKAGE_TARGET" --unsigned --build-version "$env:BUILD_VERSION"
       - name: Verify product name and icon inside the Mac disk image
         if: matrix.target == 'mac-arm64'
         shell: bash

@@ -14,6 +14,8 @@ UWork Next 的 [GitHub 预览发布工作流](../../../.github/workflows/uwork-p
 
 开启 `build_only` 后，`codex/<分支名>`、`master` 或对应集成分支可执行相同的三端打包和校验。安装包和校验文件在 Actions 保留 14 天，跳过 GitHub 发布、OSS 上传和企微同步。
 
+预览工作流使用 macOS 26 ARM64、Windows Server 2025 x64 和 Ubuntu 24.04 x64 构建。Ubuntu 验证任务先通过仓库的 Bubblewrap 探测，再用 Chromium 测试经用户批准的工作区写入。
+
 首次构建工作区前，打包脚本直接通过源码读取产品标识。打包脚本与桌面主机采用相同的清单校验规则。
 
 旧版上传工具根据当前项目或留存安装包确定产品身份，之后才读取存储桶设置。Next 拒绝使用旧生产通道、DeepSeek 下载域名或覆盖官网固定安装包。
