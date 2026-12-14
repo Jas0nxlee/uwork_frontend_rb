@@ -541,8 +541,9 @@ export default class EnterpriseIdentity extends TypertRemoteService {
     return active === undefined ? { status: 'signed-out' } : { status: 'authenticated', orgId: active.value.orgId, userId: active.value.userId, name: active.value.name, expiresAt: active.value.expiresAt, generation: active.generation }
   }
   private nativeState(): NativeAuthorizationState {
+    const inactive = this.attempt !== undefined ? 'pending' : 'signed-out'
     return {
-      status: this.active !== undefined ? 'signed-in' : this.attempt !== undefined ? 'pending' : 'signed-out',
+      status: this.active !== undefined ? 'signed-in' : inactive,
       choices: this.listOrganizations().organizations.map(org => ({ id: org.orgId, label: org.label })),
       selectedChoiceId: this.active?.value.orgId ?? this.attempt?.org.orgId ?? this.nativeFailure?.orgId ?? this.options.defaultOrgId,
       ...(this.nativeFailure === undefined ? {} : { error: this.nativeFailure.reason }),

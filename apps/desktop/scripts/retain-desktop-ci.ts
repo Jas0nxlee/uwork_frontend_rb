@@ -83,6 +83,7 @@ export async function retainDesktopCi(env: NodeJS.ProcessEnv, appRoot = resolve(
     const validate = async (directory: string) => {
       const release = await validateDesktopUploadFiles(target, {
         environment: settings, artifactsRoot: directory, packagedProductVersion: product.version,
+        packagedDistribution: source.distribution ?? null,
       })
       if (release.version !== version || release.commit !== source.commit) throw new Error('desktop retention: completion record differs from package identity')
       return release

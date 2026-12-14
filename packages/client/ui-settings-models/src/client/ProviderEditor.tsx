@@ -584,7 +584,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
                   the extras differ — DeepSeek's inherited capacities, pi-ai's
                   endpoint interrogation. */}
               {family === 'deepseek'
-                ? (
+                && (
                   <DeepSeekModelsEditor
                     {...catalogProps}
                     defaultContextWindow={typeof defaultContextWindow === 'number'
@@ -592,8 +592,9 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
                       : undefined}
                     defaultMaxTokens={typeof defaultMaxTokens === 'number' ? defaultMaxTokens : undefined}
                   />
-                )
-                : (
+                )}
+              {family !== 'deepseek'
+                && (
                   <ModelListEditor
                     automaticModelMetadata={props.automaticModelMetadata === true && props.declared === true}
                     {...catalogProps}

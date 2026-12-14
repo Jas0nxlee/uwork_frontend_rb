@@ -43,7 +43,8 @@ it.each(['unchanged', 'committed', 'unknown'] as const)('keeps %s feedback while
   h.remote.installSkill.mockResolvedValueOnce({ ok: false, error: new RemoteError('uwork-company-market/install-failed', 'failed', { outcome }) })
   h.controller.install('weather', '1')
   await vi.waitFor(() =>{  expect(h.snapshot().pending).toBe(null) })
-  expect(h.snapshot().failure).toBe(outcome === 'unchanged' ? 'installationUnchanged' : outcome === 'committed' ? 'installationCommitted' : 'installationUnknown')
+  const expected = { unchanged: 'installationUnchanged', committed: 'installationCommitted', unknown: 'installationUnknown' }
+  expect(h.snapshot().failure).toBe(expected[outcome])
   expect(h.remote.installations).toHaveBeenCalledTimes(2)
   h.controller.refresh()
   await vi.waitFor(() =>{  expect(h.snapshot().failure).toBe(null) })

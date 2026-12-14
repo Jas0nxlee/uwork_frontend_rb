@@ -143,12 +143,14 @@ export function installPublicModelDiscovery(ctx: Context, config: PublicModelCat
     return models.map((model): LlmDiscoveredModel => {
       const match = catalog?.match(request.baseURL ?? '', model.id)?.model
       if (match === undefined) return model
-      const input = match.modalities?.input?.flatMap(value =>
-        value === 'text' || value.startsWith('text/') ? ['text' as const]
-          : value === 'image' || value.startsWith('image/') ? ['image' as const] : [])
+      const input = match.modalities?.input?.flatMap((value): ('text' | 'image')[] => {
+        if (value === 'text' || value.startsWith('text/')) return ['text']
+        if (value === 'image' || value.startsWith('image/')) return ['image']
+        return []
+      })
       const levels = match.reasoning_options?.flatMap(option => option.values)
-      const reasoningLevels = match.reasoning === false ? false
-        : levels?.some(level => level !== 'none') ? levels : undefined
+      const advertised = levels?.some(level => level !== 'none') ? levels : undefined
+      const reasoningLevels = match.reasoning === false ? false : advertised
       return {
         ...model,
         ...model.contextWindow !== undefined || !match.limit?.context ? {} : { contextWindow: match.limit.context },

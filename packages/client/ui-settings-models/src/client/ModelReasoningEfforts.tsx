@@ -195,9 +195,9 @@ export function ModelReasoningEfforts(props: ModelReasoningEffortsProps): ReactN
   const outside = levelsOnly && entries?.some(([level, wire]) => outsideLevels(levels, level, wire)) === true
 
   if (automaticModelMetadata && levels.length === 0) {
-    const value = entries === undefined
-      ? t(model['reasoningEfforts'] === false ? 'modelReasoningUnsupported' : 'modelReasoningUnknown')
-      : entries.map(([level, wire]) => level === 'off' && wire === 'none' ? 'none' : level).join(' · ')
+    const missing = model['reasoningEfforts'] === false ? 'modelReasoningUnsupported' : 'modelReasoningUnknown'
+    const value = entries?.map(([level, wire]) => level === 'off' && wire === 'none' ? 'none' : level).join(' · ')
+      ?? t(missing)
     return (
       <div className={styles['modelReasoning']} role="group" aria-label={label}>
         <span className={styles['modelFieldLabel']}>{t('modelReasoningLevel')}</span>

@@ -616,15 +616,14 @@ export class LlmRuntime extends TypertRemoteService {
     for (const model of discovered) {
       if (typeof model.id !== 'string' || model.id.length === 0 || seen.has(model.id)) continue
       seen.add(model.id)
+      const reasoningLevels = model.reasoningLevels ? [...model.reasoningLevels] : model.reasoningLevels
       models.push({
         id: model.id,
         ...model.name === undefined ? {} : { name: model.name },
         ...model.contextWindow === undefined ? {} : { contextWindow: model.contextWindow },
         ...model.maxTokens === undefined ? {} : { maxTokens: model.maxTokens },
         ...model.inputModalities === undefined ? {} : { inputModalities: [...model.inputModalities] },
-        ...model.reasoningLevels === undefined ? {} : {
-          reasoningLevels: model.reasoningLevels === false ? false : [...model.reasoningLevels],
-        },
+        ...reasoningLevels === undefined ? {} : { reasoningLevels },
       })
     }
     return models

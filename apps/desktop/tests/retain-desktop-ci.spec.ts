@@ -31,10 +31,12 @@ async function retainedFixture(target: 'win-x64' | 'mac-x64' | 'mac-arm64', qual
   }))
   await writeFile(join(config, 'presets/test.env'), `DSH_DESKTOP_AUTO_UPDATE_ENV=test\nDOWNLOAD_TEST_RELEASE_ID=${'a'.repeat(32)}\n`)
   const base = `${preview ? 'uwork-next' : 'deepseek-harness'}-1.0.0-${target}`
-  const names = debug ? (target === 'win-x64' ? [`${base}-${qualification}.exe`]
-    : [`${base}-${qualification}.dmg`, `${base}-${qualification}.zip`]) : target === 'win-x64'
+  const debugFiles = target === 'win-x64' ? [`${base}-${qualification}.exe`]
+    : [`${base}-${qualification}.dmg`, `${base}-${qualification}.zip`]
+  const releaseFiles = target === 'win-x64'
     ? [`${base}.exe`, `${base}.exe.blockmap`, 'win-x64-release.json', 'stable.yml']
     : [`${base}.dmg`, `${base}.zip`, `${base}.zip.blockmap`, `${target}-release.json`, 'stable-mac.yml']
+  const names = debug ? debugFiles : releaseFiles
   await Promise.all(names.map(name => writeFile(join(artifacts, name), `fixture ${name}`)))
   const env = {
     DSH_DESKTOP_RELEASES_DIR: '', DSH_PACKAGING_CONFIG_DIR: config, DSH_PACKAGING_PRESET: 'test', DSH_DESKTOP_TARGET_PLATFORM: target === 'win-x64' ? 'win32' : 'darwin',

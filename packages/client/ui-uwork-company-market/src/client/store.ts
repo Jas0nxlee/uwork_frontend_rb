@@ -76,8 +76,9 @@ export class MarketController {
       if (error.code === 'uwork-company-market/invalid-query') failure = 'query'
       if (error.code === 'uwork-company-market/unavailable') {
         const reason = error.details.reason
-        failure = reason === 'unauthorized' || reason === 'forbidden' ? 'auth'
-          : reason === 'rate-limited' ? 'rate' : reason === 'invalid' ? 'invalid' : reason === 'limit' ? 'limit' : 'network'
+        if (reason === 'unauthorized' || reason === 'forbidden') failure = 'auth'
+        else if (reason === 'rate-limited') failure = 'rate'
+        else if (reason === 'invalid' || reason === 'limit') failure = reason
       }
       commit({ status: 'error', text, page, failure, value: this.store.getSnapshot().value })
     }, (_error: unknown) => {

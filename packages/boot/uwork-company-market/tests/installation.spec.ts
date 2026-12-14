@@ -56,7 +56,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       return file
     },
     readFile: async (...args: Parameters<typeof actual.readFile>) => {
-      const path = typeof args[0] === 'string' ? args[0] : args[0] instanceof URL ? args[0].href : ''
+      const path = typeof args[0] === 'string' || args[0] instanceof URL ? String(args[0]) : ''
       if (path.endsWith(join('skill', 'SKILL.md')) && ioFault.mode === 'disappear' && ++ioFault.reads > 1) {
         throw Object.assign(new Error('injected disappearance'), { code: 'ENOENT' })
       }
@@ -95,6 +95,10 @@ vi.mock('@deepseek-ai/dsh-atomic-write', async (importOriginal) => {
   } }
 })
 
+function requestUrl(input: Parameters<typeof fetch>[0]): string {
+  return input instanceof Request ? input.url : String(input)
+}
+
 const source = 'https://market.example/skillhub'
 const signal = () => new AbortController().signal
 const limits = { maxArchiveEntries: 20, maxFileBytes: 4096, maxExpandedBytes: 8192, maxPathBytes: 512 }
@@ -121,7 +125,7 @@ async function mount(root: string, config: Partial<Config> = {}) {
 }
 function server(pkg = pack(), changes: Record<string, unknown> = {}) {
   const fetcher = vi.fn<typeof fetch>(async (input) => {
-    const url = (typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+    const url = requestUrl(input)
     if (url.endsWith('clawhub.json')) return Response.json({ apiBase: '/skillhub/api/v1' })
     if (url.includes('/resolve?')) {
       const version = new URL(url).searchParams.get('version')
@@ -321,7 +325,7 @@ describe('activation acknowledgement failures', () => {
     const ready = Promise.withResolvers<undefined>()
     const original = fetcher.getMockImplementation()!
     fetcher.mockImplementation(async (input, init) => {
-      if ((typeof input === 'string' ? input : input instanceof URL ? input.href : input.url).endsWith('/download')) {
+      if (requestUrl(input).endsWith('/download')) {
         ready.resolve(undefined)
         return new Response(new ReadableStream({ start(controller) {
           init?.signal?.addEventListener('abort', () =>{  controller.error(new Error('download aborted')) }, { once: true })
@@ -648,14 +652,14 @@ describe('resolver and download admission', () => {
   it('rejects a download without a body before activating content', async () => {
     const root = await temporary(), market = await mount(root), fetcher = server()
     const original = fetcher.getMockImplementation()!
-    fetcher.mockImplementation(async (input, init) => (typeof input === 'string' ? input : input instanceof URL ? input.href : input.url).endsWith('/download') ? new Response(null) : await original(input, init))
+    fetcher.mockImplementation(async (input, init) => requestUrl(input).endsWith('/download') ? new Response(null) : await original(input, init))
     await expect(market.installSkill('weather', '1.0.0', signal())).rejects.toMatchObject({ details: { reason: 'format' } })
   })
   it('contains a failing response cancellation while reporting the original compressed-byte limit', async () => {
     const root = await temporary(), market = await mount(root, { maxArchiveBytes: 1 }), fetcher = server()
     const original = fetcher.getMockImplementation()!
     const cancel = vi.fn(async () => { throw new Error('injected cancellation failure') })
-    fetcher.mockImplementation(async (input, init) => (typeof input === 'string' ? input : input instanceof URL ? input.href : input.url).endsWith('/download') ? new Response(new ReadableStream({
+    fetcher.mockImplementation(async (input, init) => requestUrl(input).endsWith('/download') ? new Response(new ReadableStream({
       start(controller) { controller.enqueue(new Uint8Array(2)) }, cancel,
     })) : await original(input, init))
     await expect(market.installSkill('weather', '1.0.0', signal())).rejects.toMatchObject({ details: { reason: 'limit' } })
@@ -692,7 +696,7 @@ it.each(['readdir', 'extra'] as const)('refuses activation when native validatio
   const original = fetcher.getMockImplementation()!
   fetcher.mockImplementation(async (input, init) => {
     const response = await original(input, init)
-    if ((typeof input === 'string' ? input : input instanceof URL ? input.href : input.url).endsWith('/download')) {
+    if (requestUrl(input).endsWith('/download')) {
       const [stage] = await readdir(join(root, 'staging'))
       if (stage === undefined) throw new Error('Missing staged download')
       ioFault.path = join(root, 'staging', stage, 'version'); ioFault.mode = mode
@@ -745,7 +749,8 @@ describe('storage boundaries', () => {
     server()
     await market.installSkill('weather', '1.0.0', signal())
     const index = JSON.parse(await readFile(join(root, 'index.json'), 'utf8')) as DiskIndex
-    const path = kind === 'index' ? join(root, 'index.json') : join(root, 'versions', index.entries[0]!.current, ...kind === 'content' ? ['skill'] : [])
+    const content = kind === 'content' ? ['skill'] : []
+    const path = kind === 'index' ? join(root, 'index.json') : join(root, 'versions', index.entries[0]!.current, ...content)
     await rm(path, { recursive: true })
     if (kind === 'index') await mkdir(path)
     else await writeFile(path, 'unexpected regular file')
@@ -886,7 +891,7 @@ it('keeps the old skill readable while an update downloads and switches only aft
   const fetcher = server(updated), original = fetcher.getMockImplementation()!
   const downloading = Promise.withResolvers<undefined>(), release = Promise.withResolvers<undefined>()
   fetcher.mockImplementation(async (input, init) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    const url = requestUrl(input)
     if (url.endsWith('/download')) {
       downloading.resolve(undefined)
       const abort = () => {

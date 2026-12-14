@@ -466,9 +466,11 @@ describe('SidebarRoot shell', () => {
       {...allowAllAccess}
       startSession={vi.fn()} toggleSidebar={vi.fn()} trackEntryClick={vi.fn()} t={t}
       renderFactorySlot={() => null}
-      renderSlot={((key: string, _owner: unknown, options?: { children?: ReactNode }) => key === 'sidebar.frame' ? options?.children : key === 'sidebar.toggle.badge'
-        ? <Tooltip label="Update — V1.2.3"><span data-testid="badge" /></Tooltip>
-        : null) as SidebarRootComponentProps['renderSlot']}
+      renderSlot={((key: string, _owner: unknown, options?: { children?: ReactNode }) => {
+        if (key === 'sidebar.frame') return options?.children
+        if (key === 'sidebar.toggle.badge') return <Tooltip label="Update — V1.2.3"><span data-testid="badge" /></Tooltip>
+        return null
+      }) as SidebarRootComponentProps['renderSlot']}
     />)
     const toggle = screen.getByRole('button', { name: 'Open sidebar' })
     fireEvent.pointerEnter(toggle)

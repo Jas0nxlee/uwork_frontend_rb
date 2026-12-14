@@ -73,8 +73,9 @@ export class InstallationController {
       const result = await this.remote.installations(signal)
       if (signal.aborted) return
       const current = this.store.getSnapshot()
+      const failure = preserveFailure ? current.failure : null
       this.store.set(result.ok
-        ? { ...current, value: result.value, loading: false, failure: preserveFailure ? current.failure : null }
+        ? { ...current, value: result.value, loading: false, failure }
         : { ...current, loading: false, failure: 'installationRead' })
     } catch (error) {
       void error // Transport rejection is rendered without exposing raw diagnostics.
@@ -94,7 +95,9 @@ export class InstallationController {
           failure = 'installationRejected'
           if (result.error.code === 'uwork-company-market/install-failed') {
             const details = result.error.details
-            failure = details.outcome === 'unchanged' ? 'installationUnchanged' : details.outcome === 'committed' ? 'installationCommitted' : 'installationUnknown'
+            if (details.outcome === 'unchanged') failure = 'installationUnchanged'
+            else if (details.outcome === 'committed') failure = 'installationCommitted'
+            else failure = 'installationUnknown'
           }
         }
       } catch (error) {

@@ -70,9 +70,11 @@ function hostAddonBuilt(): boolean {
   const manifest = JSON.parse(readFileSync(prebuilds, 'utf8')) as {
     readonly binaries: readonly { readonly tool: string; readonly kind: string; readonly libc?: string; readonly path: string }[]
   }
-  const libc = platform === 'linux'
-    ? ((process.report.getReport() as { header: { glibcVersionRuntime?: string } }).header.glibcVersionRuntime ? 'glibc' : 'musl')
-    : undefined
+  let libc: 'glibc' | 'musl' | undefined
+  if (platform === 'linux') {
+    const report = process.report.getReport() as { header: { glibcVersionRuntime?: string } }
+    libc = report.header.glibcVersionRuntime ? 'glibc' : 'musl'
+  }
   // Match the host-only build and flock's runtime choice; unrelated landlock and foreign-libc binaries are not prerequisites.
   const addons = manifest.binaries.filter(binary => binary.tool === 'flock' && binary.kind === 'node-api'
     && (binary.libc === undefined || binary.libc === libc))

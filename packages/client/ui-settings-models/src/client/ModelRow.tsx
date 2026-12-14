@@ -187,7 +187,7 @@ export function ModelRow(props: ModelRowProps): ReactNode {
           <IconTrashOutlineRegular size={14} />
         </button>
         {props.expanded
-          ? (
+          && (
             <div className={styles['modelAdvanced']}>
               {(['contextWindow', 'maxTokens'] as const).map(field => (
                 <label className={styles['modelField']} key={field}>
@@ -222,8 +222,7 @@ export function ModelRow(props: ModelRowProps): ReactNode {
                 )
                 : null}
             </div>
-          )
-          : null}
+          )}
       </div>
     </div>
   )

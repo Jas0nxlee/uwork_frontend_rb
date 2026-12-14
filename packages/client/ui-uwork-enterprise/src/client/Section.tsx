@@ -1,5 +1,5 @@
 /** Workbench account page reads safe resources and receives mutation actions only. */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, Modal, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { EMPTY_MUTATIONS, enterpriseOwner, type EnterpriseFace, type ManagedKeyBinding } from './store.ts'
@@ -21,8 +21,8 @@ export function EnterpriseSection({
   const identity = data?.identity
   const authenticated = resource.status === 'live' && identity?.status === 'authenticated'
   const identityGeneration = identity?.status === 'authenticated' ? identity.generation : ''
-  const binding = identity?.status === 'authenticated'
-    ? { orgId: identity.orgId, userId: identity.userId, generation: identity.generation } : null
+  const binding = useMemo(() => identity?.status === 'authenticated'
+    ? { orgId: identity.orgId, userId: identity.userId, generation: identity.generation } : null, [identity])
   const owner = enterpriseOwner(generation, binding)
   const mutations = useMutations(value => value.owner === owner ? value : EMPTY_MUTATIONS)
   useEffect(() => { enterOwner(owner) }, [enterOwner, owner])
@@ -33,8 +33,23 @@ export function EnterpriseSection({
   const loading = resource.status === 'loading'
   const busy = loading || mutations.signingOut || mutations.creating
   const failed = resource.status === 'failed' || resource.status === 'none'
+  const signedOut = identity?.status === 'restoring' ? 'restoring' : 'signedOut'
+  let modelMessageKey: 'keyRequired' | 'capabilitiesRequired' | 'modelsFailed' | 'modelsLoading' = 'modelsLoading'
+  if (model?.status === 'key-required') modelMessageKey = 'keyRequired'
+  else if (model?.status === 'capabilities-required') modelMessageKey = 'capabilitiesRequired'
+  else if (model?.status === 'error') modelMessageKey = 'modelsFailed'
   const canCreate = authenticated && modelResource.status === 'live' && model?.status === 'key-required' && !mutations.createUnknown
-  const refresh = () => { setRevision(value => value + 1) }
+  const refresh = useCallback(() => { setRevision(value => value + 1) }, [])
+  const disconnect = useCallback(() => { void signOut(owner).then(refresh) }, [owner, refresh, signOut])
+  const ask = useCallback(() => {
+    if (binding !== null) setConfirmation({ owner, binding })
+  }, [binding, owner])
+  const cancel = useCallback(() => { setConfirmation(null) }, [])
+  const confirm = useCallback(() => {
+    if (confirmation?.owner !== owner || !canCreate || busy) return
+    setConfirmation(null)
+    void createManagedKey(confirmation.owner, confirmation.binding).then(refresh)
+  }, [busy, canCreate, confirmation, createManagedKey, owner, refresh])
   return <section className={css.section} aria-label={t('title')} aria-busy={busy}>
     <div className={css.heading}>
       <h2 className={css.title}>{t('title')}</h2>
@@ -47,7 +62,7 @@ export function EnterpriseSection({
     {loading && data === undefined && <div role="status" aria-label={t('loading')} className={css.loading}><StateDot state="ongoing" size={20} /></div>}
     {identity !== undefined && <div className={css.card}>
       {failed && <p className={css.meta}>{t('retained')}</p>}
-      {!failed && !mutations.signOutFailed && <p className={css.status} role="status">{t(authenticated ? 'authenticated' : identity.status === 'restoring' ? 'restoring' : 'signedOut')}</p>}
+      {!failed && !mutations.signOutFailed && <p className={css.status} role="status">{t(authenticated ? 'authenticated' : signedOut)}</p>}
       {identity.status === 'authenticated' && <>
         <dl className={css.details}>
           <dt>{t('name')}</dt><dd>{identity.name}</dd>
@@ -55,7 +70,7 @@ export function EnterpriseSection({
           <dt>{t('organization')}</dt><dd>{data?.organizations.find(org => org.orgId === identity.orgId)?.label ?? identity.orgId}</dd>
         </dl>
         <div className={css.actions}>
-          <Button variant="outline" size="sm" disabled={busy || !authenticated} onClick={() => { void signOut(owner).then(refresh) }}>{t('signOut')}</Button>
+          <Button variant="outline" size="sm" disabled={busy || !authenticated} onClick={disconnect}>{t('signOut')}</Button>
           {mutations.signingOut && <span role="status" className={css.meta}>{t('signingOut')}</span>}
         </div>
       </>}
@@ -79,21 +94,18 @@ export function EnterpriseSection({
           <p className={css.status}>{t('modelsReady')}</p>
           <ul className={css.list}>{model.modelIds.map(id => <li className={css.organization} key={id}>{id}</li>)}</ul>
           {model.needsModelSelection && <p className={css.meta}>{t('selectModel')}</p>}
-        </> : model.status !== 'key-outcome-unknown' && <p className={css.meta}>{t(model.status === 'key-required' ? 'keyRequired' : model.status === 'capabilities-required' ? 'capabilitiesRequired' : model.status === 'error' ? 'modelsFailed' : 'modelsLoading')}</p>}
+        </> : model.status !== 'key-outcome-unknown' && <p className={css.meta}>{t(modelMessageKey)}</p>}
       </>}
       <div className={css.actions}>
         <Button variant="ghost" size="sm" disabled={busy || modelResource.status === 'loading'} onClick={refresh}>{t('refreshModels')}</Button>
         {canCreate && binding !== null && <Button variant="outline" size="sm" disabled={busy}
-          onClick={() => { setConfirmation({ owner, binding }) }}>{t('createKey')}</Button>}
+          onClick={ask}>{t('createKey')}</Button>}
       </div>
     </section>}
-    <Modal open={confirmation?.owner === owner && canCreate} onClose={() => { setConfirmation(null) }} title={t('confirmTitle')} closeLabel={t('close')} description={t('confirmDescription')}
+    <Modal open={confirmation?.owner === owner && canCreate} onClose={cancel} title={t('confirmTitle')} closeLabel={t('close')} description={t('confirmDescription')}
       footer={confirmation === null ? undefined : <>
-        <Button variant="ghost" size="sm" data-modal-autofocus onClick={() => { setConfirmation(null) }}>{t('cancel')}</Button>
-        <Button variant="primary" size="sm" disabled={busy} onClick={() => {
-          setConfirmation(null)
-          void createManagedKey(confirmation.owner, confirmation.binding).then(refresh)
-        }}>{t('confirmCreate')}</Button>
+        <Button variant="ghost" size="sm" data-modal-autofocus onClick={cancel}>{t('cancel')}</Button>
+        <Button variant="primary" size="sm" disabled={busy} onClick={confirm}>{t('confirmCreate')}</Button>
       </>} />
   </section>
 }

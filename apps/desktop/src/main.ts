@@ -794,7 +794,7 @@ async function main(): Promise<void> {
     cachedBundledDshVersion ??= app.isPackaged ? readDesktopRuntime(resources.dsh).release.version : app.getVersion()
   const nextUpdates = nextDistribution ? new NextUpdates({
     platform: process.platform, arch: process.arch, directory: join(app.getPath('userData'), 'next-updates'),
-    fetcher: (input, init) => session.defaultSession.fetch(String(input), init),
+    fetcher: (input, init) => session.defaultSession.fetch(input instanceof URL ? input.href : input, init),
     reveal: async (file, version) => {
       shell.showItemInFolder(file)
       await ordinaryMessageBox({
@@ -1324,7 +1324,8 @@ async function main(): Promise<void> {
     updates.dispose()
   })
 
-  const applicationIconPath = development ? join(app.getAppPath(), 'resources', ...(product?.artifactStem === 'uwork-next' ? ['uwork', 'icon.png'] : ['icon-windows.png']))
+  const icon = product?.artifactStem === 'uwork-next' ? ['uwork', 'icon.png'] : ['icon-windows.png']
+  const applicationIconPath = development ? join(app.getAppPath(), 'resources', ...icon)
     : join(process.resourcesPath, 'icon.png')
   app.setAboutPanelOptions({
     applicationName: product?.name ?? 'DeepSeek Harness',

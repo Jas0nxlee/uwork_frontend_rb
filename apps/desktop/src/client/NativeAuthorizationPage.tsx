@@ -69,6 +69,9 @@ export function NativeAuthorizationPage({ api, initial, locale }: {
     catch (_error: unknown) { if (mounted.current) setFailed(true) }
     finally { if (mounted.current) setBusy(false) }
   }
+  const progress = busy ? m.loading : '\u00a0'
+  const failure = failed || state.error === 'failed' ? m.failed : '\u00a0'
+  const action = failed || state.error ? m.retry : m.start
   return <>
     <div className="titlebar" aria-hidden="true" />
     <main className="native-authorization" aria-labelledby="native-authorization-title" aria-busy={busy}>
@@ -77,12 +80,12 @@ export function NativeAuthorizationPage({ api, initial, locale }: {
       <select id="native-authorization-choice" value={choice} disabled={waiting || busy} onChange={(event) => { setChoice(event.target.value) }}>
         {state.choices.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
       </select>
-      <p role="status">{waiting ? m.waiting : busy ? m.loading : '\u00a0'}</p>
+      <p role="status">{waiting ? m.waiting : progress}</p>
       <div ref={placeholder} className="native-authorization-browser" aria-hidden="true" />
-      <p role="alert" className="key-error">{state.error === 'expired' ? m.expired : failed || state.error === 'failed' ? m.failed : '\u00a0'}</p>
+      <p role="alert" className="key-error">{state.error === 'expired' ? m.expired : failure}</p>
       <div className="native-authorization-actions">
         {waiting ? <button className="secondary" type="button" disabled={busy} onClick={() => { void cancel() }}>{m.cancel}</button>
-          : <button className="primary" type="button" disabled={busy || choice === ''} onClick={() => { void start() }}>{failed || state.error ? m.retry : m.start}</button>}
+          : <button className="primary" type="button" disabled={busy || choice === ''} onClick={() => { void start() }}>{action}</button>}
       </div>
     </main>
   </>

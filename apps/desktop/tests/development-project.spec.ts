@@ -104,7 +104,10 @@ describe('desktop development project', () => {
     mkdirSync(join(dependencies, '@scope'), { recursive: true })
     mkdirSync(join(dependencies, '@deepseek-ai', 'dsh'), { recursive: true })
     writeFileSync(join(cli, 'package.json'), '{"name":"@deepseek-ai/dsh","version":"1.2.3"}\n')
-    writeFileSync(join(host, 'package.json'), '{"name":"@deepseek-ai/dsh-desktop-host","version":"1.2.3"}\n')
+    writeFileSync(join(host, 'package.json'), JSON.stringify({
+      name: '@deepseek-ai/dsh-desktop-host', version: '1.2.3', dsh: { bundle: { patch: './cordis.patch.yml' } },
+    }))
+    writeFileSync(join(host, 'cordis.patch.yml'), '[]\n')
     writeFileSync(join(host, 'lib', 'index.js'), '')
     writeFileSync(join(dependencies, '@deepseek-ai', 'dsh', 'package.json'), '{}\n')
     for (const name of ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']) {

@@ -36,9 +36,9 @@ const REPLAYABLE = new Set([
 class WecomError extends Error {
   constructor(operation, { code, status, transient = false } = {}) {
     // 不输出 errmsg、URL 或底层网络错误，它们可能包含 token、请求体或内部标识。
-    super(
-      `企业微信 ${operation} 失败${code !== undefined ? `（错误码 ${code}）` : status ? `（HTTP ${status}）` : "（网络异常或响应无效）"}`,
-    );
+    const transport = status ? `（HTTP ${status}）` : "（网络异常或响应无效）";
+    const detail = code !== undefined ? `（错误码 ${code}）` : transport;
+    super(`企业微信 ${operation} 失败${detail}`);
     this.code = code;
     this.transient = transient;
   }

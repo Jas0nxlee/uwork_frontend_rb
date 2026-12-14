@@ -128,9 +128,11 @@ it.skipIf(process.platform !== 'linux' && process.platform !== 'darwin').each(['
       } }))
       await writeFile(join(entry, 'flock.js'), 'export const marker = "selected-host"; export async function tryLockExclusive() {}\n')
       await writeFile(join(platform, 'package.json'), '{}')
-      const libc = process.platform === 'linux'
-        ? ((process.report.getReport() as { header: { glibcVersionRuntime?: string } }).header.glibcVersionRuntime ? 'glibc' : 'musl')
-        : undefined
+      let libc: 'glibc' | 'musl' | undefined
+      if (process.platform === 'linux') {
+        const report = process.report.getReport() as { header: { glibcVersionRuntime?: string } }
+        libc = report.header.glibcVersionRuntime ? 'glibc' : 'musl'
+      }
       const path = libc === undefined ? 'bin/system.node' : `bin/${libc}/system.node`
       await writeFile(join(platform, 'prebuilds.json'), JSON.stringify({ binaries: mode === 'no-flock' ? [] : [
         { tool: 'flock', kind: 'node-api', libc, path },

@@ -57,11 +57,12 @@ export function nativeCapabilities(
       }
       if (!Object.keys(reasoningEfforts).length) return []
     }
+    const thinking = entry?.thinkingFormat === undefined ? {} : { thinkingFormat: entry.thinkingFormat }
     return [{ id: model.id, contextWindow: model.contextWindow, maxTokens: model.maxOutputTokens,
       input: model.inputModalities.includes('image') && model.supportsVision !== false ? ['text', 'image'] : ['text'],
       reasoningEfforts: model.supportsReasoning ? reasoningEfforts : false,
       ...(entry === undefined ? {} : { compat: { maxTokensField: 'max_tokens' as const,
-        supportsReasoningEffort: true, ...(entry.thinkingFormat === undefined ? {} : { thinkingFormat: entry.thinkingFormat }) } }) }]
+        supportsReasoningEffort: true, ...thinking } }) }]
   })
 }
 

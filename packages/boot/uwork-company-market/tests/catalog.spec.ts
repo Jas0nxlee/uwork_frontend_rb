@@ -20,7 +20,7 @@ async function mount(config: Partial<Config> = {}) {
 
 function respond(pages: unknown[], discovery: unknown = { apiBase: '/skillhub/api/v1' }) {
   const fetcher = vi.fn<typeof fetch>(async (input) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    const url = input instanceof Request ? input.url : String(input)
     if (url.endsWith('/.well-known/clawhub.json')) return json(discovery)
     const page = Number(new URL(url).searchParams.get('page'))
     return json(pages[page])
@@ -45,7 +45,7 @@ describe('company catalog', () => {
     expect(await market.search('missing', 0, signal())).toMatchObject({ total: 0, items: [], nextPage: null })
     expect(await market.search('', 2, signal())).toMatchObject({ page: 2, nextPage: null, items: [{ slug: 'archive' }] })
     for (const [url, options] of fetcher.mock.calls) {
-      expect(typeof url === 'string' ? url : url instanceof URL ? url.href : url.url).toMatch(/^https:\/\/market.example\/skillhub\//u)
+      expect(url instanceof Request ? url.url : String(url)).toMatch(/^https:\/\/market.example\/skillhub\//u)
       expect(options).toMatchObject({ redirect: 'error', credentials: 'omit', headers: { accept: 'application/json, application/zip' } })
       expect(options?.headers).not.toHaveProperty('authorization')
     }

@@ -87,7 +87,8 @@ async function bench(collapsed = false, track?: TrackProductEvent) {
 }
 
 function PresentationFrame({ collapsed, drawer, children }: PropsRuntime<'sidebar.frame'> & { children: ReactNode }) {
-  return <section aria-label={collapsed ? 'Rail presentation' : drawer ? 'Drawer presentation' : 'Desktop presentation'}>{children}</section>
+  const expanded = drawer ? 'Drawer presentation' : 'Desktop presentation'
+  return <section aria-label={collapsed ? 'Rail presentation' : expanded}>{children}</section>
 }
 
 it('keeps one native owner and live navigation actions when a presentation layer withdraws', async () => {

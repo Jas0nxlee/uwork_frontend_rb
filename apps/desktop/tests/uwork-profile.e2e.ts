@@ -31,7 +31,8 @@ it('boots the configured UWork layer and preserves it after external-plugin reco
   const appManifest = join(repository, 'apps/desktop/package.json')
   const manifest = JSON.parse(readFileSync(appManifest, 'utf8')) as { version: string }
   const bundles = resolveDesktopProfileBundles(desktopProduct(manifest))
-  expect(bundles).toEqual(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-uwork-desktop'])
+  expect(bundles).toEqual(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host',
+    '@deepseek-ai/dsh-uwork-desktop'])
   const userHome = join(root, '用户 home')
   const home = join(userHome, '.uwork/harness-preview')
   const legacyFiles = ['.uwork/v2/settings.json', '.uwork/cli/settings.json', '.dsh/settings.json']
@@ -83,10 +84,11 @@ it('boots the configured UWork layer and preserves it after external-plugin reco
     console.log(process.env.DSH_HOME);
   `], { env: environment })
   expect(bootstrap.stdout.trim()).toBe(home)
+  const proxy = process.env.DSH_WECOM_PROXY === undefined ? {} : { HTTPS_PROXY: process.env.DSH_WECOM_PROXY }
   const liveNetwork = process.env.DSH_WECOM_LIVE === '1'
     ? { ...Object.fromEntries(Object.entries(process.env).filter(([name]) =>
       /^(?:https?_proxy|all_proxy|no_proxy|node_extra_ca_certs)$/iu.test(name))),
-    ...(process.env.DSH_WECOM_PROXY === undefined ? {} : { HTTPS_PROXY: process.env.DSH_WECOM_PROXY }), NODE_USE_ENV_PROXY: '1' }
+    ...proxy, NODE_USE_ENV_PROXY: '1' }
     : {}
   const hostEnvironment = { ...environment, ...liveNetwork, DSH_HOME: home }
   const pnpmDir = join(root, 'runtime/primary-runtime/dependencies/pnpm')

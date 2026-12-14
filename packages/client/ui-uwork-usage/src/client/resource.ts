@@ -9,8 +9,8 @@ import type { UsagePageData } from './types.ts'
 export type UsageRemote = Pick<ClientRemote, '$stream' | 'uworkGateway'>
 function isAborted(signal: AbortSignal): boolean { return signal.aborted }
 function matchesIdentity(binding: GatewayBinding, state: GatewayResource<unknown>): boolean {
-  const owner = state.status === 'ready' ? state.binding
-    : state.status === 'error' ? state.lastSuccess?.binding : undefined
+  if (state.status === 'signed-out') return true
+  const owner = state.status === 'ready' ? state.binding : state.lastSuccess?.binding
   return owner === undefined || (owner.orgId === binding.orgId && owner.userId === binding.userId &&
     owner.generation === binding.generation)
 }

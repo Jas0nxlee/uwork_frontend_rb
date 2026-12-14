@@ -57,7 +57,7 @@ afterEach(async () => {
 })
 function callback(attempt: { callbackUrl: string }) { const url = new URL(attempt.callbackUrl); url.searchParams.set('code', 'private-code'); url.searchParams.set('state', 'org'); return url.href }
 function targetPath(input: Parameters<typeof fetch>[0]): string {
-  return new URL(input instanceof URL ? input.href : typeof input === 'string' ? input : input.url).pathname
+  return new URL(input instanceof Request ? input.url : String(input)).pathname
 }
 function issuer() {
   const mock = vi.fn<typeof fetch>(async (input) => {
@@ -261,7 +261,15 @@ it('deduplicates verification, publishes restoring state and retains failed netw
 })
 it('authorization flow commits through its own CAS and paces handoff polling', async () => {
   const mock = issuer()
-  mock.mockImplementation(async input => targetPath(input).endsWith('/handoff/start') ? reply({ handoff_id: 'id', handoff_secret: 'synthetic', expires_at: new Date(Date.now() + 60000).toISOString() }, 201) : targetPath(input).endsWith('/handoff/claim') && mock.mock.calls.filter(([value]) => targetPath(value).endsWith('/handoff/claim')).length === 1 ? reply(null, 202) : reply(auth()))
+  mock.mockImplementation(async (input) => {
+    const path = targetPath(input)
+    if (path.endsWith('/handoff/start')) {
+      return reply({ handoff_id: 'id', handoff_secret: 'synthetic', expires_at: new Date(Date.now() + 60000).toISOString() }, 201)
+    }
+    const claims = mock.mock.calls.filter(([value]) => targetPath(value).endsWith('/handoff/claim'))
+    if (path.endsWith('/handoff/claim') && claims.length === 1) return reply(null, 202)
+    return reply(auth())
+  })
   const ctx = await harness({ pollIntervalMs: 1 })
   const notices: unknown[] = []
   expect(await ctx.authorization.begin({ key, method: 'org', interaction: { notify: notice => notices.push(notice), prompt: async () => '' } })).toEqual({ status: 'authorized' })

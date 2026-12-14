@@ -390,7 +390,7 @@ export function apply(ctx: Context, config: Config): void {
     })
     const lifetime = ctx.waterfall('llm-pi-ai/discovery-signal', metadata, () => undefined)
     lifetime?.throwIfAborted()
-    const active = lifetime === undefined ? signal : signal === undefined ? lifetime : AbortSignal.any([lifetime, signal])
+    const active = lifetime && signal ? AbortSignal.any([lifetime, signal]) : lifetime ?? signal
     return discoverModels({ ...request, ...active === undefined ? {} : { signal: active } },
       () => storedDiscoveryProfile(request.provider))
   })

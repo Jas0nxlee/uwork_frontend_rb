@@ -542,11 +542,8 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                   {/* Only the adapter can tell a hand-declared route from a
                       shipped one it also has a stored profile for, so the tag
                       follows its answer and stays off when it gives none. */}
-                  {row.readOnly
-                    ? <span className={styles['rowTag']}>{t('managedTag')}</span>
-                    : row.entry.declared === true
-                      ? <span className={styles['rowTag']}>{t('customTag')}</span>
-                      : null}
+                  {(row.readOnly || row.entry.declared === true)
+                    && <span className={styles['rowTag']}>{t(row.readOnly ? 'managedTag' : 'customTag')}</span>}
                   {/* The store keeps the account row only while the account lists models. */}
                   {row.entry.provider === 'deepseek-account'
                     ? (
@@ -626,7 +623,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                 { entryKey: row.adapterNs },
               )}
               {open
-                ? renderProviderEditor({
+                && renderProviderEditor({
                   automaticModelMetadata,
                   target,
                   row,
@@ -642,8 +639,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                   hideTitle: true,
                   readOnly: !state.writable,
                   onClose: (changed) => { closeEditor(changed, target) },
-                })
-                : null}
+                })}
             </li>
           )
         })}

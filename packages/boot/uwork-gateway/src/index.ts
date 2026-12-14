@@ -87,7 +87,10 @@ export class GatewayClient {
           // HTTP status remains authoritative when discarding its private body fails.
           void error
         }
-        const kind = response.status === 401 ? 'unauthorized' : response.status === 403 ? 'forbidden' : response.status === 429 ? 'rate-limited' : 'http'
+        let kind: 'unauthorized' | 'forbidden' | 'rate-limited' | 'http' = 'http'
+        if (response.status === 401) kind = 'unauthorized'
+        else if (response.status === 403) kind = 'forbidden'
+        else if (response.status === 429) kind = 'rate-limited'
         throw new GatewayRequestError(kind, response.status, mutation && (response.status >= 500 || response.status === 408) ? 'unknown' : 'unchanged')
       }
       if (!response.body) throw new GatewayRequestError('invalid', undefined, outcome)
@@ -125,7 +128,8 @@ export class GatewayClient {
       catch { throw new GatewayRequestError('invalid', undefined, outcome) }
     } catch (error) {
       if (error instanceof GatewayRequestError) throw error
-      const kind = this.session.signal.aborted ? 'cancelled' : timeout.aborted ? 'timeout' : 'network'
+      const failure = timeout.aborted ? 'timeout' : 'network'
+      const kind = this.session.signal.aborted ? 'cancelled' : failure
       throw new GatewayRequestError(kind, undefined, outcome)
     }
   }

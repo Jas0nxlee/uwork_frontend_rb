@@ -252,7 +252,7 @@ export class UworkModelProvisioning extends TypertRemoteService {
       const user = descriptor?.user as { providers?: Record<string, PiAiProviderProfile> } | undefined
       const own = this.transaction.requestSignal(request.provider, request.model, request.baseURL, user?.providers?.[request.provider])
       const inherited = next()
-      return own === undefined ? inherited : inherited === undefined ? own : AbortSignal.any([own, inherited])
+      return own && inherited ? AbortSignal.any([own, inherited]) : own ?? inherited
     }))
     ctx.effect(() => ctx.on('llm-pi-ai/discovery-signal', (request, next) => {
       if (request.provider?.startsWith('uwork-')) {
@@ -349,8 +349,10 @@ export class UworkModelProvisioning extends TypertRemoteService {
         return { status: 'error', reason: 'unavailable' }
       }
       if (observation === this.observation) {
-        this.state = { status: 'error', reason: error instanceof GatewayRequestError ? 'gateway'
-          : error instanceof ProvisioningError ? error.code === 'IDENTITY_CHANGED' ? 'identity' : 'storage' : 'unavailable' }
+        let reason: Extract<ModelProvisioningState, { status: 'error' }>['reason'] = 'unavailable'
+        if (error instanceof GatewayRequestError) reason = 'gateway'
+        else if (error instanceof ProvisioningError) reason = error.code === 'IDENTITY_CHANGED' ? 'identity' : 'storage'
+        this.state = { status: 'error', reason }
       }
     }
     return structuredClone(this.state)

@@ -1,14 +1,20 @@
 /** Read-only enterprise quota and aggregate presentation. */
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { Button, IconDataOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { UsageMetric, UsagePeriod } from '@deepseek-ai/dsh-uwork-gateway/types'
+import type { GatewayResource } from '@deepseek-ai/dsh-uwork-gateway-service/types'
 import type {} from './types.ts'
 import type {} from './locales.ts'
 import css from './Page.module.css'
 import { plotTrend } from './trend.ts'
+
+function observationOf<T>(value: GatewayResource<T> | undefined) {
+  if (value?.status === 'ready') return value
+  if (value?.status === 'error') return value.lastSuccess
+}
 
 /** Usage main panel props supplied by the renderer. */
 export type UsagePageProps = PropsRuntime<'main'> & PropsLocale<'uworkUsage'>
@@ -21,20 +27,22 @@ export function UsagePage({ t, useResource }: UsagePageProps): ReactNode {
   const [period, setPeriod] = useState<UsagePeriod>('7d')
   const [metric, setMetric] = useState<UsageMetric>('requests')
   const [revision, setRevision] = useState(0)
+  const refresh = useCallback(() => { setRevision(value => value + 1) }, [])
   const resource = useResource<'uwork-usage'>(`dsh-resource://uwork-usage/${period}/${metric}/${revision}`)
   const page = resource.value
   const loading = resource.status === 'loading' || page?.status === 'loading'
   const state = page?.status === 'ready' ? page.usage : undefined
-  const observation = state?.status === 'ready' ? state : state?.status === 'error' ? state.lastSuccess : undefined
+  const observation = observationOf(state)
   const usage = observation?.data
   const overviewState = page?.status === 'ready' ? page.overview : undefined
-  const overview = overviewState?.status === 'ready' ? overviewState : overviewState?.status === 'error' ? overviewState.lastSuccess : undefined
+  const overview = observationOf(overviewState)
+  const field = metric === 'requests' ? 'requestCount' : metric
   const points = plotTrend(usage?.trend.map(item => ({
-    id: item.date, value: metric === 'requests' ? item.requestCount : metric === 'cost' ? item.cost : item.tokens,
+    id: item.date, value: item[field],
   })) ?? [])
   return <section className={css.page} aria-label={t('title')} aria-busy={loading}>
     <header className={css.header}><h1>{t('title')}</h1>
-      <Button variant="outline" size="sm" disabled={loading} onClick={() => { setRevision(value => value + 1) }}>{t('refresh')}</Button>
+      <Button variant="outline" size="sm" disabled={loading} onClick={refresh}>{t('refresh')}</Button>
     </header>
     <div className={css.filters}>
       <label>{t('period')}<select value={period} onChange={(event) => { setPeriod(event.target.value as UsagePeriod) }}>
@@ -77,7 +85,7 @@ export function UsagePage({ t, useResource }: UsagePageProps): ReactNode {
         </svg>}
         {usage.trend.length === 0 ? <p className={css.meta}>{t('empty')}</p> : <div className={css.tableWrap}><table>
           <thead><tr><th>{t('date')}</th><th>{t(metric)}</th></tr></thead>
-          <tbody>{usage.trend.map(item => <tr key={item.date}><td>{item.date}</td><td>{(metric === 'requests' ? item.requestCount : metric === 'cost' ? item.cost : item.tokens).toLocaleString()}</td></tr>)}</tbody>
+          <tbody>{usage.trend.map(item => <tr key={item.date}><td>{item.date}</td><td>{item[field].toLocaleString()}</td></tr>)}</tbody>
         </table></div>}
       </section>
       <section className={css.section}><h2>{t('models')}</h2>

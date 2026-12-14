@@ -30,7 +30,7 @@ it('boots from a test-only cordis.yml, verifies recovery with the issuer and dur
   ]))
   const token = `e30.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')}.synthetic`
   const external = vi.fn<typeof fetch>(async (input) => {
-    if (new URL(input instanceof URL ? input.href : typeof input === 'string' ? input : input.url).pathname.endsWith('/handoff/start')) return new Response(JSON.stringify({ handoff_id: 'synthetic-attempt', handoff_secret: 'synthetic-private', expires_at: new Date(Date.now() + 60000).toISOString() }), { status: 201 })
+    if (new URL(input instanceof Request ? input.url : String(input)).pathname.endsWith('/handoff/start')) return new Response(JSON.stringify({ handoff_id: 'synthetic-attempt', handoff_secret: 'synthetic-private', expires_at: new Date(Date.now() + 60000).toISOString() }), { status: 201 })
     return new Response(JSON.stringify({ token, user: { id: 'employee', org_id: 'org', name: 'Employee' } }))
   })
   vi.stubGlobal('fetch', external)
@@ -57,7 +57,7 @@ it('boots from a test-only cordis.yml, verifies recovery with the issuer and dur
   const calls = external.mock.calls.length
   const second = await boot()
   expect((await second.uworkIdentity.getState()).status).toBe('authenticated')
-  expect(external.mock.calls.slice(calls).map(([input]) => new URL(input instanceof URL ? input.href : typeof input === 'string' ? input : input.url).pathname)).toEqual(['/api/auth/refresh'])
+  expect(external.mock.calls.slice(calls).map(([input]) => new URL(input instanceof Request ? input.url : String(input)).pathname)).toEqual(['/api/auth/refresh'])
   const peer = await boot()
   const staleReader = await boot()
   await staleReader.uworkIdentity.getState()

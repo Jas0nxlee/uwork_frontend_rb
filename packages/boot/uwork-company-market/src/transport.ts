@@ -14,7 +14,10 @@ export async function marketResponse(url: string, signal: AbortSignal): Promise<
   if (!response.ok) {
     await response.body?.cancel()
     const status = response.status
-    const reason = status === 401 ? 'unauthorized' : status === 403 ? 'forbidden' : status === 429 ? 'rate-limited' : 'http'
+    let reason: 'unauthorized' | 'forbidden' | 'rate-limited' | 'http' = 'http'
+    if (status === 401) reason = 'unauthorized'
+    else if (status === 403) reason = 'forbidden'
+    else if (status === 429) reason = 'rate-limited'
     throw new RemoteError('uwork-company-market/unavailable', 'Company market request failed', { reason, status })
   }
   return response

@@ -21,7 +21,7 @@ let user = 'synthetic-user'
 function external() {
   user = 'synthetic-user'
   const request = vi.fn<typeof fetch>(async (input) => {
-    const url = input instanceof URL ? input : new URL(typeof input === 'string' ? input : input.url)
+    const url = new URL(input instanceof Request ? input.url : input)
     switch (url.pathname) {
       case '/api/auth/handoff/start': return response({ handoff_id: 'synthetic-handoff', handoff_secret: 'synthetic-private-secret', expires_at: new Date(Date.now() + 60000).toISOString() }, 201)
       case '/api/auth/login':
@@ -134,7 +134,7 @@ it('cancels an obsolete filter and never returns its late result', async () => {
   request.mockImplementationOnce(() => firstRead.promise)
   const old = ctx.uworkGateway.readUsage({ period: '7d', metric: 'requests' }, signal())
   const rejected = expect(old).rejects.toMatchObject({ code: 'uwork-gateway/cancelled' })
-  await vi.waitFor(() =>{  expect(request.mock.calls.some(([input]) => (input instanceof URL ? input.href : typeof input === 'string' ? input : input.url).includes('/api/usage/stats'))).toBe(true) })
+  await vi.waitFor(() =>{  expect(request.mock.calls.some(([input]) => (input instanceof Request ? input.url : String(input)).includes('/api/usage/stats'))).toBe(true) })
   expect(await ctx.uworkGateway.readUsage({ period: 'month', metric: 'tokens' }, signal())).toMatchObject({ status: 'ready', data: { period: 'month', metric: 'tokens' } })
   firstRead.resolve(response(stats()))
   await rejected
@@ -166,7 +166,7 @@ it('rejects a late successful response after external generation revocation', as
   const delayed = Promise.withResolvers<Response>()
   request.mockImplementationOnce(() => delayed.promise)
   const work = ctx.uworkGateway.readUsage({ period: '7d', metric: 'requests' }, signal())
-  await vi.waitFor(() =>{  expect(request.mock.calls.some(([input]) => (input instanceof URL ? input.href : typeof input === 'string' ? input : input.url).includes('/api/usage/stats'))).toBe(true) })
+  await vi.waitFor(() =>{  expect(request.mock.calls.some(([input]) => (input instanceof Request ? input.url : String(input)).includes('/api/usage/stats'))).toBe(true) })
   await ctx.credentials.modifyRecord(credentialKey('uwork-enterprise', 'identity'), async () => ({ kind: 'grant', payload: { version: 1, state: 'empty', generation: 'synthetic-revoked' } }))
   delayed.resolve(response(stats()))
   const outcome = await work.catch((error: unknown) => {

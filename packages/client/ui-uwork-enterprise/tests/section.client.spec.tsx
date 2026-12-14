@@ -65,7 +65,10 @@ it('retains details as stale after a resource failure and supports raw organizat
   expect(view.queryByText(en.authenticated)).toBeNull()
 })
 it.each(['idle', 'signed-out', 'syncing', 'capabilities-required', 'key-outcome-unknown', 'error', 'ready'] as const)('presents safe %s model status', (status) => {
-  const model: ModelProvisioningState = status === 'ready' ? { status, provider: 'managed', modelIds: ['model-a'], needsModelSelection: true } : status === 'error' ? { status, reason: 'gateway' } : { status }
+  let model: ModelProvisioningState
+  if (status === 'ready') model = { status, provider: 'managed', modelIds: ['model-a'], needsModelSelection: true }
+  else if (status === 'error') model = { status, reason: 'gateway' }
+  else model = { status }
   const view = render(<EnterpriseSection {...props({ model: { status: 'live', value: model, failure: undefined } })} />)
   if (status === 'ready') { expect(view.getByText('model-a')).not.toBeNull(); expect(view.getByText(en.selectModel)).not.toBeNull() }
   if (status === 'key-outcome-unknown') expect(view.getByRole('alert').textContent).toContain(en.keyUnknown)

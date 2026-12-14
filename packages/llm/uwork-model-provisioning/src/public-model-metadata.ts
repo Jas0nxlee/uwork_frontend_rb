@@ -68,23 +68,17 @@ export function sanitizeMetadata(value: unknown): CatalogMetadata {
     }
   }
   efforts = effortOrder.filter(level => efforts.includes(level))
+  const tokenLimits = {
+    ...(context !== undefined ? { context } : {}),
+    ...(output !== undefined ? { output } : {}),
+  }
+  const modelModes = {
+    ...(inputModes ? { input: inputModes } : {}),
+    ...(outputModes ? { output: outputModes } : {}),
+  }
   return {
-    ...(context !== undefined || output !== undefined
-      ? {
-        limit: {
-          ...(context !== undefined ? { context } : {}),
-          ...(output !== undefined ? { output } : {}),
-        },
-      }
-      : {}),
-    ...(inputModes !== undefined || outputModes !== undefined
-      ? {
-        modalities: {
-          ...(inputModes ? { input: inputModes } : {}),
-          ...(outputModes ? { output: outputModes } : {}),
-        },
-      }
-      : {}),
+    ...(context !== undefined || output !== undefined ? { limit: tokenLimits } : {}),
+    ...(inputModes !== undefined || outputModes !== undefined ? { modalities: modelModes } : {}),
     ...(reasoning === undefined ? {} : { reasoning }),
     ...(efforts.length ? { reasoning_options: [{ type: 'effort', values: efforts }] } : {}),
     ...(toolCall === undefined ? {} : { tool_call: toolCall }),

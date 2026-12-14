@@ -102,7 +102,9 @@ export function parseHandoff(input: unknown, now: number, maximum: number): { id
   const parsed = handoffSchema.safeParse(input)
   if (!parsed.success) throw new IdentityError('PROTOCOL', 'Issuer returned an invalid sign-in handoff')
   const value = parsed.data
-  const expiry = typeof value.expires_at === 'number' ? (value.expires_at < 1e12 ? value.expires_at * 1000 : value.expires_at) : Date.parse(value.expires_at)
+  let expiry = value.expires_at
+  if (typeof expiry === 'string') expiry = Date.parse(expiry)
+  else if (expiry < 1e12) expiry *= 1000
   if (!Number.isSafeInteger(expiry) || expiry <= now) throw new IdentityError('EXPIRED', 'Enterprise sign-in handoff has expired')
   return { id: value.handoff_id, secret: value.handoff_secret, expiresAt: Math.min(expiry, maximum) }
 }
