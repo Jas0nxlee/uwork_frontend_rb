@@ -45,7 +45,9 @@ export interface AgentPresetRow {
 
 /** The roster one deployment currently supplies. */
 export interface AgentPresetRoster {
-  /** Every current declaration, including activation failures. */
+  /** Display metadata for locked compositions provided by another feature. */
+  readonly managed?: readonly AgentPresetRow[]
+  /** Every selectable declaration, including activation failures. */
   readonly presets: readonly AgentPresetRow[]
 }
 

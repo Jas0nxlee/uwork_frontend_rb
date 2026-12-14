@@ -30,6 +30,8 @@ import type { AgentPresetOption } from './settings-store.ts'
 export interface AgentPresetSeatState {
   /** Presets the deployment supplies; empty means the chip renders nothing. */
   options: readonly AgentPresetOption[]
+  /** Display-only composition managed outside the selector. */
+  managed?: AgentPresetOption | null
   /** The staged choice or the current Session's preset; empty until the roster loads or while the Session's preset is unknown. */
   current: string
   /** An error message; explicit selection failures also carry the preset for a Toast. */
@@ -131,7 +133,10 @@ export class AgentPresetSeatController {
     }
     // Read after the waits above: a selection refused during either keeps its announcement for the chip.
     const error = this.store.getSnapshot().error
+    const bound = session && this.presetOfSession(session)
+    const managed = roster.value.managed?.find(row => row.id === bound)
     this.set({
+      ...(managed ? { managed } : this.store.getSnapshot().managed ? { managed: null } : {}),
       options: presetOptions(presets),
       // Staged pick first, then the composition the current session
       // already carries, then the Host-effective default. The middle term is
@@ -143,7 +148,7 @@ export class AgentPresetSeatController {
       error: typeof error === 'object' ? error : null,
       introduce: this.staged.introduce,
     })
-    await this.apply()
+    if (!managed) await this.apply()
   }
 
   /**

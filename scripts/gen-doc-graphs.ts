@@ -238,7 +238,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'uwork-enterprise',
     title: 'Enterprise identity and Host session capability',
     mode: 'service',
-    consumers: ['uwork-gateway-service', 'uwork-model-provisioning', 'client-ui-uwork-enterprise'],
+    consumers: ['uwork-gateway-service', 'uwork-model-provisioning', 'uwork-experts', 'client-ui-uwork-enterprise'],
     note: 'Owns native enterprise sign-in, generation-scoped credential grants and cancellable Host sessions; Clients receive token-free identity projections.',
   },
   {
@@ -258,6 +258,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     consumers: ['client-ui-uwork-enterprise'],
     companions: ['llm-pi-ai', 'uwork-gateway'],
     note: 'Coordinates generation-owned credential routes and recovery through native model settings; Remote methods project safe state and explicit user actions.',
+  },
+  {
+    key: 'uworkExperts',
+    pkg: 'uwork-experts',
+    title: 'Scoped expert roles and delegation',
+    mode: 'service',
+    consumers: ['client-ui-uwork-experts'],
+    note: 'Verifies public role packs, installs private presets and records the account of new direct Sessions.',
   },
   {
     key: 'uworkCompanyMarket',
@@ -905,7 +913,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'skill',
     title: 'Skill provider registry',
     mode: 'seam',
-    implementations: ['sandbox-windows-acl', 'skill-badge', 'skill-filesystem', 'skill-office', 'uwork-company-market'],
+    implementations: ['sandbox-windows-acl', 'skill-badge', 'skill-filesystem', 'skill-office', 'uwork-company-market', 'uwork-experts'],
     consumers: ['tool-skill'],
     note: 'Merges provider skill catalogs; tool-skill renders the session-prefix catalog and loads complete skill bodies.',
   },

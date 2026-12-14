@@ -172,7 +172,7 @@ export class AgentPresetSettingsController {
     this.set({
       status: 'ready',
       error: null,
-      options: presetOptions(presets),
+      options: presetOptions([...presets, ...roster.managed ?? []]),
     })
   }
 

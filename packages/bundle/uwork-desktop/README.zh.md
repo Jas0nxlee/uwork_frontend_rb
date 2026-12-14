@@ -23,6 +23,8 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用此包
 
+打开[专家广场](../../client/ui-uwork-experts/README.zh.md)，可以召唤六位预置专家、发起项目对话或获取经过验证的公开更新。主助手可向已召唤的专家委派任务。
+
 本地 profile 必须能解析该 bundle 及其依赖。按以下顺序配置 profile 的 package.json：
 ```json
 {

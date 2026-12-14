@@ -25,6 +25,8 @@ Choose an Agent’s tools, prompt sections and skills through declarative preset
 <a id="use-this-package"></a>
 ## Use this package
 
+A Host plugin can call `registerVariant` to derive a managed preset from a trusted template, omit specific plugin rows and register scoped contributions. The owner retires its revision with the returned disposer. Managed rows remain visible under `managed` for conversation labels and cannot be selected through the general preset menu.
+
 ### Minimal configuration
 
 ```yaml

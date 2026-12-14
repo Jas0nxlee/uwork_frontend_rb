@@ -1,0 +1,51 @@
+name: UWork Next public experts
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uwork-next-public-experts
+  cancel-in-progress: false
+
+env:
+  UWORK_NEXT_EXPERT_PUBLIC_KEY: ${{ vars.UWORK_NEXT_EXPERT_PUBLIC_KEY }}
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/master' && github.repository == 'Jas0nxlee/uwork_frontend_rb'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5.0.0
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+      - name: Verify the reviewed public packs before requesting OSS credentials
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          npm ci --prefix .github/scripts/uwork-oss --ignore-scripts --no-audit --no-fund
+          node --import tsx/esm .github/scripts/uwork-oss/experts.mjs check
+      - name: Authorize only the Next public expert prefix through OIDC
+        uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
+        id: sts
+        with:
+          oidc-provider-arn: ${{ vars.UWORK_NEXT_ALIYUN_OIDC_PROVIDER_ARN }}
+          role-to-assume: ${{ vars.UWORK_NEXT_ALIYUN_EXPERT_ROLE_ARN }}
+          role-session-name: next-experts-${{ github.run_id }}
+          role-session-expiration: 3600
+          audience: sts.aliyuncs.com
+      - name: Verify public packs before updating the expert directory
+        env:
+          ALIYUN_ACCESS_KEY_ID: ${{ steps.sts.outputs.aliyun-access-key-id }}
+          ALIYUN_ACCESS_KEY_SECRET: ${{ steps.sts.outputs.aliyun-access-key-secret }}
+          ALIYUN_SECURITY_TOKEN: ${{ steps.sts.outputs.aliyun-security-token }}
+          UWORK_NEXT_EXPERT_PRIVATE_KEY: ${{ secrets.UWORK_NEXT_EXPERT_PRIVATE_KEY }}
+        run: node --import tsx/esm .github/scripts/uwork-oss/experts.mjs publish

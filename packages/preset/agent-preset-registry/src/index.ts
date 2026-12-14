@@ -39,6 +39,7 @@ interface Generation {
 interface Definition {
   config: PresetDefinition
   context: Context
+  configure?: (scope: Context) => void
   ready: Promise<void>
   generation?: Generation
   /** Mount failure; unset while a tree is mounted, whose rows {@link AgentPresetRegistry.diagnostic} re-audits on read. */
@@ -121,10 +122,36 @@ export class AgentPresetRegistry extends TypertRemoteService {
    * @returns Definition disposer after activation or its diagnostic settles; the declaring plugin owns it.
    */
   async register(definition: PresetDefinition): Promise<() => Promise<void>> {
-    const context = this.ctx
+    return this.registerDefinition(definition, this.ctx)
+  }
+
+  /**
+   * Derive a managed preset from trusted, already resolved plugin rows. The template keeps its
+   * original resolver and the caller registers extra scoped contributions for this revision only.
+   * @param template - Existing deployment preset identifier.
+   * @param identity - Display metadata and stable id of the new composition.
+   * @param omit - Template row ids superseded by scoped contributions.
+   * @param configure - Host registration function. Never evaluated from serialized preset data.
+   * @returns An asynchronous disposer that retires this revision after its last Agent detaches.
+   */
+  registerVariant(
+    template: string, identity: Omit<PresetDefinition, 'plugins'>, omit: readonly string[],
+    configure: (scope: Context) => void,
+  ): Promise<() => Promise<void>> {
+    const base = this.definitions.get(template)
+    if (!base) throw new RemoteError('agent-preset/not-found', 'Unknown preset template', {
+      agentPreset: template, available: [...this.definitions.keys()],
+    })
+    const plugins = base.config.plugins.filter(row => !row.id || !omit.includes(row.id))
+    return this.registerDefinition({ ...identity, plugins }, base.context, configure)
+  }
+
+  private async registerDefinition(
+    definition: PresetDefinition, context: Context, configure?: (scope: Context) => void,
+  ): Promise<() => Promise<void>> {
     if (!definition.id.trim()) throw new Error('Preset id must not be empty')
     if (this.definitions.has(definition.id)) throw new Error(`Duplicate agent preset: ${definition.id}`)
-    const record: Definition = { config: definition, context, ready: Promise.resolve() }
+    const record: Definition = { config: definition, context, ready: Promise.resolve(), ...(configure ? { configure } : {}) }
     this.definitions.set(definition.id, record)
     let disposed = false
     const unregister = async (): Promise<void> => {
@@ -150,6 +177,7 @@ export class AgentPresetRegistry extends TypertRemoteService {
       if (problem !== undefined) throw new Error(problem)
       const context = scope.ctx.extend({ baseUrl: record.context.baseUrl })
       const mount = await mountPreset(context, record.config.id, record.config.plugins)
+      record.configure?.(context)
       const generation: Generation = { scope, key, mount, users: 0, retired: false }
       context.effect(() => {
         this.generations.set(key, generation)
@@ -236,7 +264,10 @@ export class AgentPresetRegistry extends TypertRemoteService {
   @Remote('list')
   async remoteExportList(): Promise<AgentPresetRoster> {
     const defaultId = this.defaultId
-    return { presets: (await this.list()).map(row => ({ ...row, isDefault: row.id === defaultId })) }
+    const rows = (await this.list()).map(row => ({ ...row, isDefault: row.id === defaultId }))
+    const managed = rows.filter(row => this.definitions.get(row.id)?.configure)
+    const presets = rows.filter(row => !this.definitions.get(row.id)?.configure)
+    return managed.length ? { presets, managed } : { presets }
   }
 
   /** Resolve an identity without starting an Agent.
@@ -404,7 +435,9 @@ export class AgentPresetRegistry extends TypertRemoteService {
   async select(agent: Agent, agentPreset: string): Promise<string> {
     const turn = (this.switches.get(agent.id) ?? Promise.resolve()).then(async () => {
       const boundary = this.owner.agents.turnBoundaryOf(agent.session)
-      if (boundary.openTurnStartSeq !== null || this.selectableProjectionHandle.stateOf(agent.session) === 'started') {
+      const currentPreset = this.composedPreset(agent.ctx)
+      if (this.definitions.get(agentPreset)?.configure || (currentPreset && this.definitions.get(currentPreset)?.configure)
+        || boundary.openTurnStartSeq !== null || this.selectableProjectionHandle.stateOf(agent.session) === 'started') {
         throw new RemoteError('agent-preset/locked', 'This session has already started', { sessionId: agent.id, agentPreset })
       }
       const current = this.definitions.get(agentPreset)?.generation

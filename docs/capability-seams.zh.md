@@ -54,12 +54,15 @@ flowchart LR
   svc_uworkIdentity["ctx.uworkIdentity<br/>Enterprise identity and Host session capability"]
   pkg_uwork_gateway_service["uwork-gateway-service"]
   pkg_uwork_model_provisioning["uwork-model-provisioning"]
+  pkg_uwork_experts["uwork-experts"]
   pkg_client_ui_uwork_enterprise["client-ui-uwork-enterprise"]
   svc_uworkGateway["ctx.uworkGateway<br/>Enterprise account and usage projections"]
   pkg_client_ui_uwork_usage["client-ui-uwork-usage"]
   pkg_uwork_gateway["uwork-gateway"]
   svc_uworkModelProvisioning["ctx.uworkModelProvisioning<br/>Managed enterprise model routes"]
   pkg_llm_pi_ai["llm-pi-ai"]
+  svc_uworkExperts["ctx.uworkExperts<br/>Scoped expert roles and delegation"]
+  pkg_client_ui_uwork_experts["client-ui-uwork-experts"]
   pkg_uwork_company_market["uwork-company-market"]
   svc_uworkCompanyMarket["ctx.uworkCompanyMarket<br/>Public company skills and installations"]
   pkg_client_ui_uwork_company_market["client-ui-uwork-company-market"]
@@ -602,6 +605,8 @@ flowchart LR
   pkg_uwork_company_market --> svc_uworkCompanyMarket
   pkg_uwork_enterprise --> svc_nativeAuthorization
   pkg_uwork_enterprise --> svc_uworkIdentity
+  pkg_uwork_experts --> svc_skills
+  pkg_uwork_experts --> svc_uworkExperts
   pkg_uwork_gateway_service --> svc_uworkGateway
   pkg_uwork_model_provisioning --> svc_uworkModelProvisioning
   pkg_web --> svc_web
@@ -801,8 +806,10 @@ flowchart LR
   svc_typert --> pkg_typert_loader
   svc_userQuestions --> pkg_tool_ask_user
   svc_uworkCompanyMarket --> pkg_client_ui_uwork_company_market
+  svc_uworkExperts --> pkg_client_ui_uwork_experts
   svc_uworkGateway --> pkg_client_ui_uwork_usage
   svc_uworkIdentity --> pkg_client_ui_uwork_enterprise
+  svc_uworkIdentity --> pkg_uwork_experts
   svc_uworkIdentity --> pkg_uwork_gateway_service
   svc_uworkIdentity --> pkg_uwork_model_provisioning
   svc_uworkModelProvisioning --> pkg_client_ui_uwork_enterprise
@@ -858,9 +865,10 @@ flowchart LR
 | `ctx.pluginRegistryProbe` | `core` | [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager) | - | [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager) | - | 在 Host 上并发比较公共安装源响应；初始安装源推荐由 Client 负责。 |
 | `ctx.pluginManager` | `core` | [`plugin-manager`](../packages/boot/plugin-manager) | - | [`plugin-manager`](../packages/boot/plugin-manager) | - | 与 CLI 共享 profile 包操作，并向 Web 和 Agent 调用方分别报告持久状态与运行状态。 |
 | `ctx.nativeAuthorization` | `seam` | [`native-authorization`](../packages/credentials/native-authorization) | [`uwork-enterprise`](../packages/credentials/uwork-enterprise) | - | - | 为私有 Desktop Host/Main 授权选择唯一产品 provider；renderer Remote 方法不暴露导航或回调。 |
-| `ctx.uworkIdentity` | `service` | [`uwork-enterprise`](../packages/credentials/uwork-enterprise) | - | [`uwork-gateway-service`](../packages/boot/uwork-gateway-service), [`uwork-model-provisioning`](../packages/llm/uwork-model-provisioning), [`client-ui-uwork-enterprise`](../packages/client/ui-uwork-enterprise) | - | 拥有原生企业登录、按 generation 隔离的凭据 grant 及可取消 Host 会话；Client 只接收无 token 的身份投影。 |
+| `ctx.uworkIdentity` | `service` | [`uwork-enterprise`](../packages/credentials/uwork-enterprise) | - | [`uwork-gateway-service`](../packages/boot/uwork-gateway-service), [`uwork-model-provisioning`](../packages/llm/uwork-model-provisioning), [`uwork-experts`](../packages/boot/uwork-experts), [`client-ui-uwork-enterprise`](../packages/client/ui-uwork-enterprise) | - | 拥有原生企业登录、按 generation 隔离的凭据 grant 及可取消 Host 会话；Client 只接收无 token 的身份投影。 |
 | `ctx.uworkGateway` | `service` | [`uwork-gateway-service`](../packages/boot/uwork-gateway-service) | - | [`client-ui-uwork-usage`](../packages/client/ui-uwork-usage) | [`uwork-gateway`](../packages/boot/uwork-gateway) | 在当前身份能力内调用仅 Host 使用的网关协议客户端；暴露脱敏账号与有界记账读取，不暴露 key。 |
 | `ctx.uworkModelProvisioning` | `service` | [`uwork-model-provisioning`](../packages/llm/uwork-model-provisioning) | - | [`client-ui-uwork-enterprise`](../packages/client/ui-uwork-enterprise) | [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`uwork-gateway`](../packages/boot/uwork-gateway) | 通过原生模型设置协调 generation 所有的凭据路由及恢复；Remote 方法只投影安全状态和显式用户操作。 |
+| `ctx.uworkExperts` | `service` | [`uwork-experts`](../packages/boot/uwork-experts) | - | [`client-ui-uwork-experts`](../packages/client/ui-uwork-experts) | - | 验证公开专家包、安装专属角色并记录新直聊会话的员工归属。 |
 | `ctx.uworkCompanyMarket` | `service` | [`uwork-company-market`](../packages/boot/uwork-company-market) | - | [`client-ui-uwork-company-market`](../packages/client/ui-uwork-company-market) | - | 负责匿名 SkillHub 发现、经校验的内容事务及公司市场自有安装管理。 |
 | `ctx.connectorAccounts` | `service` | [`client-ui-connector-account`](../packages/client/ui-connector-account) | - | - | - | 保存 CLI 应用插件和 MCP 连接器注册的账号，并通过一个 Remote 把 Host 算好的展示内容提供给插件页；授权页和提示只出现在发起操作的浏览器中。 |
 | `ctx.cliAccounts` | `service` | [`cli-account`](../packages/connector/cli-account) | - | - | - | 保存每个 CLI 应用插件注册的内容：把 CLI 的绝对路径加入必需的运行时上下文，通过有时限的命令让插件的账号操作一次只执行一个，并在 `ctx.connectorAccounts` 这个注册表已加载时把账号注册进去。 |
@@ -943,7 +951,7 @@ flowchart LR
 | `ctx.commands` | `core` | [`commands`](../packages/interaction/commands) | - | - | - | 插件注册直接面向人的命令，而不会把调用发送给模型。 |
 | `ctx.sessionProjections` | `core` | [`session-projection`](../packages/session/session-projection) | - | [`api-session-controller`](../packages/api/session-controller), [`tool-todo`](../packages/todo/tool-todo), [`session-title`](../packages/session/session-title) | - | 领域注册状态驱动的折叠单元，其状态在 sessionData 上；视图阶段把状态映射为客户端视图，Session 控制器提供基线并推送变化的值。 |
 | `ctx.sessionProjectionCache` | `core` | [`session-projection-cache`](../packages/session/session-projection-cache) | - | [`session-data-persisted`](../packages/session/session-data-persisted) | - | 按 Session 持久化已注册状态的 checkpoint（节流 + turn/end/detach 强制点），并提供经身份校验的行供读打开恢复、零 I/O 读取解码。 |
-| `ctx.skills` | `seam` | [`skill`](../packages/skill/skill) | [`sandbox-windows-acl`](../packages/sandbox/sandbox-windows-acl), [`skill-badge`](../packages/experimental/skill-badge), [`skill-filesystem`](../packages/skill/skill-filesystem), [`skill-office`](../packages/skill/skill-office), [`uwork-company-market`](../packages/boot/uwork-company-market) | [`tool-skill`](../packages/skill/tool-skill) | - | 合并提供方的 skill（技能）目录；tool-skill 渲染会话前缀目录，并加载完整的 skill 正文。 |
+| `ctx.skills` | `seam` | [`skill`](../packages/skill/skill) | [`sandbox-windows-acl`](../packages/sandbox/sandbox-windows-acl), [`skill-badge`](../packages/experimental/skill-badge), [`skill-filesystem`](../packages/skill/skill-filesystem), [`skill-office`](../packages/skill/skill-office), [`uwork-company-market`](../packages/boot/uwork-company-market), [`uwork-experts`](../packages/boot/uwork-experts) | [`tool-skill`](../packages/skill/tool-skill) | - | 合并提供方的 skill（技能）目录；tool-skill 渲染会话前缀目录，并加载完整的 skill 正文。 |
 | `ctx.upstreamSkills` | `service` | [`upstream-skills`](../packages/connector/upstream-skills) | - | - | - | 保存每个 CLI 应用插件注册的内容：从厂商 GitHub 仓库下载其入口技能索引的固定上游文件，校验并缓存，文件就位后通过 `ctx.skills` 列出入口技能。 |
 | `ctx.agents` | `core` | [`agent`](../packages/core/agent) | - | [`agent-loop`](../packages/core/agent-loop), [`acp`](../packages/acp/acp), [`subagent`](../packages/subagent/subagent) | - | 拥有实时 Agent 句柄、创建／恢复工厂 seam，以及进程本地的发起方传播。 |
 | `ctx.agentDefaultModel` | `core` | [`agent-default-model`](../packages/core/agent-default-model) | - | [`api-session-controller`](../packages/api/session-controller), [`headless`](../packages/bundle/headless), [`uwork-model-provisioning`](../packages/llm/uwork-model-provisioning) | - | Reads the default ModelSelection from volatile Config and saves selections through the profile editor. |

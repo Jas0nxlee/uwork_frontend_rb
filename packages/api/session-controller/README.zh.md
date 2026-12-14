@@ -27,6 +27,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+主机的 `api-session/creating` 事件包围新建直聊会话的过程。监听器等待 `next()` 发布智能体。复用空白会话或恢复历史时不会触发该事件。
+
 fork 保留包含截点的 `atSeq` 请求字段，并默认选择已完成轮次的截点。命令用 `data.fork()` 在截点处 fork 观察的 Session 数据，并以 `create` 模式把子数据交给 `ctx.agents.createFromData()`。子会话 log 依次包含截至截点的父事件、子会话的标记和修复事件。存储共享截至截点的父前缀；冷观察的 `persistedEventCount` 更小时则截至该值，因此冷读取修复事件留在子会话后缀中。共享前缀的后端在引用前先排空父写者；父会话已存储历史短于截点时不会创建子会话。创建参数见 [fork 升级指南](../../../docs/upgrade-guide/v0.2.2-rc.3/session-fork-source/guide.zh.md)。
 
 提示重试按首次已提交入队记录中的请求标识去重，消息被领取或删除后仍然有效。异步附件准备结束后再次检查，因此并发重试只接受一条输入。接受确认入队，不代表执行或完成。

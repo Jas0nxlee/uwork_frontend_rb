@@ -280,6 +280,8 @@ export function createElectronBuilderConfig(
     // The static AppImage runtime avoids libfuse2. Recheck first launch as a regular user after upgrades.
     ...(resolvedPlatform === 'linux' ? { toolsets: { appimage: '1.0.3' } } : {}),
     linux: {
+      ...(distribution?.artifactStem === 'uwork-next'
+        ? { artifactName: 'uwork-next-${version}-linux-x64' + output.suffix + '.${ext}' } : {}),
       executableName: distribution?.artifactStem ?? 'deepseek-harness',
       executableArgs: [],
       icon: brandIcon(distribution?.artifactStem === 'uwork-next' ? 'icon.png' : 'icon-windows.png'),

@@ -6412,6 +6412,27 @@ export interface Organization {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-uwork-enterprise -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-uwork-experts -->
+<a id="deepseek-aidsh-uwork-experts"></a>
+
+## `@deepseek-ai/dsh-uwork-experts`
+
+- `inject`: `agents` · `agentPresets` · `uworkIdentity` · `tools` · `skills` · `systemPrompt` · `subagents`
+- `source`: [`packages/boot/uwork-experts/src/index.ts`](../packages/boot/uwork-experts/src/index.ts)
+
+```ts config-catalog
+/** Trusted desktop policy. A public role cannot choose plugins, paths or proxy credentials. */
+export interface Config {
+  /** Local deployment preset to derive tools from. */
+  readonly template: string
+  /** Absolute per-profile state folder, defaulting to the active profile's expert directory. */
+  readonly directory?: string
+  /** Request deadline for signed catalog and pack downloads. */
+  readonly timeoutMs: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-uwork-experts -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-uwork-gateway-service -->
 <a id="deepseek-aidsh-uwork-gateway-service"></a>
 
@@ -6888,6 +6909,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-client-ui-uwork-company-market` | — | [`packages/client/ui-uwork-company-market/src/index.ts`](../packages/client/ui-uwork-company-market/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-uwork-conversation` | — | [`packages/client/ui-uwork-conversation/src/index.ts`](../packages/client/ui-uwork-conversation/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-uwork-enterprise` | — | [`packages/client/ui-uwork-enterprise/src/index.ts`](../packages/client/ui-uwork-enterprise/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-uwork-experts` | — | [`packages/client/ui-uwork-experts/src/index.ts`](../packages/client/ui-uwork-experts/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-uwork-interactions` | — | [`packages/client/ui-uwork-interactions/src/index.ts`](../packages/client/ui-uwork-interactions/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-uwork-usage` | — | [`packages/client/ui-uwork-usage/src/index.ts`](../packages/client/ui-uwork-usage/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-uwork-workbench` | — | [`packages/client/ui-uwork-workbench/src/index.ts`](../packages/client/ui-uwork-workbench/src/index.ts) |

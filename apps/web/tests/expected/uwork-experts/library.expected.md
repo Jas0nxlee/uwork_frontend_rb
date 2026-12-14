@@ -1,0 +1,67 @@
+- region "Experts":
+  - heading "Experts" [level=1]
+  - paragraph: Summon an expert to chat directly or delegate a task from your main conversation.
+  - text: Workspace
+  - combobox "Workspace":
+    - option "workspace" [selected]
+  - button "On this device" [pressed]
+  - button "Get online"
+  - textbox "Search experts, skills or tags"
+  - combobox "All tags":
+    - option "All tags" [selected]
+    - option "Troubleshooting"
+    - option "Software setup"
+    - option "Environment repair"
+    - option "Full stack"
+    - option "Debugging"
+    - option "Code quality"
+    - option "Office automation"
+    - option "Batch processing"
+    - option "Scripts"
+    - option "Mini apps"
+    - option "Prototyping"
+    - option "Architecture"
+    - option "Backend development"
+    - option "API design"
+    - option "Data models"
+    - option "Software testing"
+    - option "Acceptance tests"
+    - option "Quality checks"
+  - button "Summoned"
+  - button "Refresh"
+  - article:
+    - heading "Desktop Troubleshooting Guide" [level=2]
+    - paragraph: Diagnose computer, software and development environment issues with focused checks, verifiable fixes and recovery steps.
+    - text: Troubleshooting Software setup Environment repair
+    - button "Details"
+    - button "Summon"
+  - article:
+    - heading "Application Builder" [level=2]
+    - paragraph: Understand a codebase, break down features and bugs, and deliver implementations with clear verification.
+    - text: Full stack Debugging Code quality
+    - button "Details"
+    - button "Summon"
+  - article:
+    - heading "Workflow Automation Builder" [level=2]
+    - paragraph: Turn repetitive file, spreadsheet and browser work into inspectable and recoverable automation.
+    - text: Office automation Batch processing Scripts
+    - button "Details"
+    - button "Summon"
+  - article:
+    - heading "Mini App Builder" [level=2]
+    - paragraph: Turn a business idea into mini app pages, data models, and a practical path to a testable first release.
+    - text: Mini apps Prototyping Architecture
+    - button "Details"
+    - button "Summon"
+  - article:
+    - heading "API and Backend Builder" [level=2]
+    - paragraph: Design APIs, data models and access boundaries and implement verifiable backend features in an existing project.
+    - text: Backend development API design Data models
+    - button "Details"
+    - button "Summon"
+  - article:
+    - heading "Software Acceptance Partner" [level=2]
+    - paragraph: Translate requirements into repeatable acceptance checks for critical paths, failure cases and regression risks.
+    - text: Software testing Acceptance tests Quality checks
+    - button "Details"
+    - button "Summon"

@@ -45,6 +45,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-session-list` | `list_session`, `list_workspace` | `ctx.tools`, `ctx.sessions`, `ctx.sessionQuery`, `ctx.workspaceRegistry`, `ctx.sessionProjections` | `tool/call`, `tool/result` | - | Opt-in access to all Workspace and Session list metadata in the mounted runtime. Cold titles and activity use the optional projection cache; absent values become null titles and creation-time recency. No Agent is activated. |
 | `@deepseek-ai/dsh-tool-session-query` | `session_event_read`, `session_event_search`, `session_event_trace`, `session_search`, `session_trace` | `ctx.tools`, `ctx.systemPrompt`, `ctx.sessionQuery`, `ctx.agents`, `a calling Agent for workspace authority` | `tool/call`, `tool/result` | - | The five read-only tools hide provider cursors and authorize every result from the immutable calling agent session. The package is opt-in; compositions that need enforced deadlines or bounded inline output also mount the generic timeout or spill policies. |
 | `@deepseek-ai/dsh-experimental-tool-subagent-oar` | `subagent_oar` | `ctx.tools`, `ctx.subagents` | `tool/call`, `tool/result`, `parent subagent catalog and completion notices` | - | The subagent_oar tool selects among configured aliases for external providers. This catalog shows Codex and Claude Code aliases; each deployment chooses its providers. Native model and permission settings belong to the selected provider configuration. |
+| `@deepseek-ai/dsh-uwork-experts` | `delegate_expert` | `ctx.tools`, `ctx.subagents`, `ctx.agentPresets`, `ctx.uworkIdentity` | `tool/call`, `tool/result`, `child session events and parent completion notices` | - | UWork Next shows the experts summoned by the active account. This example includes all six bundled roles. |
 | `@deepseek-ai/dsh-tool-subagent` | `list_subagent_models`, `subagent` | `ctx.tools`, `ctx.subagents`, `ctx.systemPrompt`, `ctx.sessionProjections`, `ctx.llm for model discovery and selected-route validation` | `tool/call`, `tool/result`, `child session events through the chosen provider` | `subagent`, `subagent_fork` | The load-time `toolName` selects the delegation name (default `subagent`); `modelSelection` adds optional route fields. `modelDiscovery` defaults off and registers shared discovery on one instance per scope. Web and Desktop presets enable spawn discovery and route fields and leave `subagent_fork` route fields disabled. The Host settings service records authorization for each new top-level Session; child Sessions inherit it. Without a recorded policy, discovery and explicit selection permit only the current parent route. Every delegation returns the child's name promptly; local children accept follow-ups, while external backends report their single execution automatically. |
 | `@deepseek-ai/dsh-tool-subagent-control` | `interrupt_agent`, `list_agents`, `send_message`, `wait_agent` | `ctx.tools`, `ctx.subagents`, `ctx.agents` | `tool/call`, `tool/result`, `child session events through ctx.subagents` | - | The shared control tools discover and contact agents in the subagent tree, interrupt owned descendants, and wait for input in the caller’s inbox. Provider-bound `tool-subagent` instances supply delegation tools. |
 | `@deepseek-ai/dsh-tool-jobs` | `job_kill`, `job_list`, `job_output` | `ctx.tools`, `ctx.jobs`, `ctx.systemPrompt` | `tool/call`, `tool/result`, `user/message via agent.inject() for background completion notices` | - | The kind-agnostic background-job controller: background bash commands and PTY sends are read, listed, and killed through the same three tools. Loading the plugin attaches the controller that arms producers' `ctx.jobs.start()`. |
@@ -2514,6 +2515,45 @@ Delegate a self-contained task to a configured external agent. Choose its runtim
 Source: [`packages/experimental/tool-subagent-oar/src/index.ts`](../packages/experimental/tool-subagent-oar/src/index.ts)
 
 The subagent_oar tool selects among configured aliases for external providers. This catalog shows Codex and Claude Code aliases; each deployment chooses its providers. Native model and permission settings belong to the selected provider configuration.
+
+<a id="deepseek-aidsh-uwork-experts"></a>
+
+## `@deepseek-ai/dsh-uwork-experts`
+
+### `delegate_expert`
+
+Delegate one self-contained task to a summoned specialist. The result returns to the parent conversation. Give the specialist the needed context. Available experts: desktop-troubleshooting-guide (电脑排障助手): Diagnose computer, software and development environment issues with focused checks, verifiable fixes and recovery steps. app-builder (应用开发专家): Understand a codebase, break down features and bugs, and deliver implementations with clear verification. workflow-automation-builder (流程自动化专家): Turn repetitive file, spreadsheet and browser work into inspectable and recoverable automation. miniapp-advisor (小程序落地顾问): Turn a business idea into mini app pages, data models, and a practical path to a testable first release. api-backend-builder (接口与后端专家): Design APIs, data models and access boundaries and implement verifiable backend features in an existing project. software-test-planner (软件验收专家): Translate requirements into repeatable acceptance checks for critical paths, failure cases and regression risks.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "expert": {
+      "type": "string",
+      "enum": [
+        "desktop-troubleshooting-guide",
+        "app-builder",
+        "workflow-automation-builder",
+        "miniapp-advisor",
+        "api-backend-builder",
+        "software-test-planner"
+      ]
+    },
+    "prompt": {
+      "type": "string",
+      "description": "Task, constraints, workspace context and expected deliverable."
+    }
+  },
+  "required": [
+    "expert",
+    "prompt"
+  ]
+}
+```
+
+Source: [`packages/boot/uwork-experts/src/runtime.ts`](../packages/boot/uwork-experts/src/runtime.ts)
+
+UWork Next shows the experts summoned by the active account. This example includes all six bundled roles.
 
 <a id="deepseek-aidsh-tool-subagent"></a>
 

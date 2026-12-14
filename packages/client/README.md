@@ -116,6 +116,7 @@ The kernel packages boot and serve the page; the UI feature packages present it.
 | [`ui-uwork-interactions/`](ui-uwork-interactions/README.md) | UWork interaction controls | — |
 | [`ui-uwork-usage/`](ui-uwork-usage/README.md) | Account usage panel | — |
 | [`ui-uwork-workbench/`](ui-uwork-workbench/README.md) | UWork workspace layout | — |
+| [`ui-uwork-experts/`](ui-uwork-experts/README.md) | UWork expert plaza | — |
 
 -----
 

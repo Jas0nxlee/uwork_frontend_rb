@@ -174,6 +174,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Definition disposer after activation or its diagnostic settles; the declaring plugin owns it.',
       },
       {
+        signature: 'registerVariant( template: string, identity: Omit<PresetDefinition, \'plugins\'>, omit: readonly string[], configure: (scope: Context) => void, ): Promise<() => Promise<void>>',
+        description: 'Derive a managed preset from trusted, already resolved plugin rows. The template keeps its original resolver and the caller registers extra scoped contributions for this revision only.',
+        parameters: [{ name: 'template', description: 'Existing deployment preset identifier.' }, { name: 'identity', description: 'Display metadata and stable id of the new composition.' }, { name: 'omit', description: 'Template row ids superseded by scoped contributions.' }, { name: 'configure', description: 'Host registration function. Never evaluated from serialized preset data.' }],
+        returns: 'An asynchronous disposer that retires this revision after its last Agent detaches.',
+      },
+      {
         signature: 'inspectCompositions(ctx?: Context): AgentPresetInspection[]',
         description: 'Inspect retained revisions, or the exact revision an Agent joined.',
         parameters: [{ name: 'ctx', description: 'optional Agent context; omission includes all retained revisions.' }],
@@ -6134,6 +6140,31 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'uworkExperts',
+    summary: 'Public cards and employee-specific activation.',
+    description: 'Public cards and employee-specific activation.',
+    methods: [
+      {
+        signature: '@Remote list(online: boolean, signal: AbortSignal): Promise<ExpertCatalog>',
+        description: 'Browse bundled and previously acquired experts offline, or check signed public offers explicitly.',
+        parameters: [{ name: 'online', description: 'Read the public directory when true.' }, { name: 'signal', description: 'Caller lifetime.' }],
+        returns: 'Current employee\'s visible role cards and installed revisions.',
+      },
+      {
+        signature: '@Remote summon(request: ExpertRequest, signal: AbortSignal): Promise<ExpertOffer>',
+        description: 'Summon once per account and role, or install an explicitly selected newer revision.',
+        parameters: [{ name: 'request', description: 'Exact source, id and revision confirmed in the plaza.' }, { name: 'signal', description: 'Caller lifetime up to commit.' }],
+        returns: 'Installed expert and private composition id.',
+      },
+      {
+        signature: 'async mobileTask(identity: { orgId: string; userId: string }, sessionId: SessionId, preset: string | null): Promise<{ expert?: ExpertCard } | undefined>',
+        description: 'Resolve an employee task for mobile use. The caller independently verifies project membership and Session type.',
+        parameters: [{ name: 'identity', description: 'Active Host employee grant, excluding credentials.' }, { name: 'sessionId', description: 'Actual Session id.' }, { name: 'preset', description: 'Composition recorded on this Session.' }],
+        returns: 'A primary task or its installed expert, absent when ownership cannot be confirmed.',
+      },
+    ],
+  },
+  {
     key: 'uworkGateway',
     summary: 'Read-only enterprise gateway Remote service.',
     description: 'Read-only enterprise gateway Remote service.',
@@ -6859,6 +6890,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'A Session became visible or its Agent was created or disposed.',
     description: 'A Session became visible or its Agent was created or disposed. Consumers upsert the summary and replace its current running and availability state.',
     parameters: [{ name: 'summary', description: 'current list row for the Session.' }],
+  },
+  {
+    name: 'api-session/creating',
+    mode: 'waterfall',
+    signature: '\'api-session/creating\'(sessionId: SessionId, next: () => Promise<Agent>): Promise<Agent>',
+    summary: 'Observe a new direct Session before it is returned to the caller.',
+    description: 'Observe a new direct Session before it is returned to the caller. Reuse and cold resumes skip this hook.',
+    parameters: [{ name: 'sessionId', description: 'Identity reserved for this new direct Session.' }, { name: 'next', description: 'Create and publish its Agent.' }],
   },
   {
     name: 'api-session/error',
@@ -7846,7 +7885,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AgentPresetRoster',
-    declaration: 'export interface AgentPresetRoster {\n    readonly presets: readonly AgentPresetRow[];\n}',
+    declaration: 'export interface AgentPresetRoster {\n    readonly managed?: readonly AgentPresetRow[];\n    readonly presets: readonly AgentPresetRow[];\n}',
   },
   {
     name: 'AgentPresetRow',
@@ -9283,6 +9322,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ExecutionEnvironmentSnapshot',
     declaration: 'export interface ExecutionEnvironmentSnapshot {\n    readonly shellImpl?: ShellImplementation;\n    readonly shellVersion?: string;\n    readonly sandboxMode?: SandboxMode;\n    readonly sandboxRunner?: SandboxRunner;\n    readonly sandboxEnforcement?: SandboxEnforcement;\n}',
+  },
+  {
+    name: 'ExpertCard',
+    declaration: 'export interface ExpertCard {\n    readonly id: ExpertId;\n    readonly revision: number;\n    readonly category: string;\n    readonly name: string;\n    readonly nameEn: string;\n    readonly description: string;\n    readonly descriptionEn: string;\n    readonly tags: readonly ExpertText[];\n    readonly starterPrompts: readonly ExpertText[];\n    readonly skillIds: readonly string[];\n}',
+  },
+  {
+    name: 'ExpertCatalog',
+    declaration: 'export interface ExpertCatalog {\n    readonly experts: readonly ExpertOffer[];\n}',
+  },
+  {
+    name: 'ExpertId',
+    declaration: 'export type ExpertId = Branded<\'UWorkExpertId\'>;',
+  },
+  {
+    name: 'ExpertOffer',
+    declaration: 'export interface ExpertOffer extends ExpertCard {\n    readonly installedRevision?: number;\n    readonly preset?: string;\n}',
+  },
+  {
+    name: 'ExpertRequest',
+    declaration: 'export interface ExpertRequest {\n    readonly id: ExpertId;\n    readonly revision: number;\n    readonly online: boolean;\n}',
+  },
+  {
+    name: 'ExpertText',
+    declaration: 'export interface ExpertText {\n    readonly zh: string;\n    readonly en: string;\n}',
   },
   {
     name: 'Failure',

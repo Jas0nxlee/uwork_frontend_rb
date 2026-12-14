@@ -1,45 +1,14 @@
 /** Anonymous OSS mirror simulation, including interrupted transfers and immutable retries. */
 import assert from 'node:assert/strict'
-import { createHash, generateKeyPairSync } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { distribution, verifyRelease } from '../../../packages/util/uwork-distribution/src/index.ts'
 import { createPublisher, mirrorRelease, signDocument } from './publisher.mjs'
 
-export function keys() {
-  const { privateKey, publicKey } = generateKeyPairSync('ed25519')
-  return {
-    privateKey: privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64'),
-    publicKey: publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
-  }
-}
-
-export function fakeBucket() {
-  const objects = new Map()
-  const client = {
-    async get(key) {
-      if (!objects.has(key)) throw Object.assign(Error('Missing'), { status: 404, code: 'NoSuchKey' })
-      return { content: objects.get(key) }
-    },
-    async put(key, data, { headers }) {
-      if (client.block && key.includes(client.block)) throw Error('Interrupted')
-      if (objects.has(key) && headers['x-oss-forbid-overwrite'] === 'true') {
-        throw Object.assign(Error('Exists'), { status: 409, code: 'FileAlreadyExists' })
-      }
-      objects.set(key, Buffer.isBuffer(data) ? data : await readFile(data))
-    },
-  }
-  const fetcher = async (url, init) => {
-    assert.equal(new URL(url).host, distribution.host)
-    assert.equal(init.credentials, 'omit')
-    assert.equal(init.redirect, 'error')
-    const data = objects.get(new URL(url).pathname.slice(1))
-    return new Response(data ?? '', { status: data ? 200 : 404 })
-  }
-  return { client, objects, fetcher }
-}
+import { keys, fakeBucket } from './fixtures.mjs'
 
 async function fixture(t) {
   const directory = await mkdtemp(join(tmpdir(), 'uwork-next-oss-'))

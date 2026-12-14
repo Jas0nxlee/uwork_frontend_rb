@@ -9,6 +9,7 @@
 import { globSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
+import { bundledExperts, expertDelegation } from '@deepseek-ai/dsh-uwork-experts'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
 import type { ToolSchema } from '@deepseek-ai/dsh-llm'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
@@ -659,6 +660,21 @@ const TOOL_PACKAGES: ToolPackage[] = [
       })
     },
     note: 'The subagent_oar tool selects among configured aliases for external providers. This catalog shows Codex and Claude Code aliases; each deployment chooses its providers. Native model and permission settings belong to the selected provider configuration.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-uwork-experts',
+    dir: 'uwork-experts',
+    source: 'packages/boot/uwork-experts/src/runtime.ts',
+    requires: ['ctx.tools', 'ctx.subagents', 'ctx.agentPresets', 'ctx.uworkIdentity'],
+    writes: ['tool/call', 'tool/result', 'child session events and parent completion notices'],
+    mount(ctx) {
+      const roster = [...bundledExperts().values()].map(pack => pack.expert)
+      ctx.effect(() => ctx.tools.register(expertDelegation(roster, () => {
+        throw new Error('Catalog collection cannot start expert tasks')
+      })), 'catalog.experts')
+      return Promise.resolve()
+    },
+    note: 'UWork Next shows the experts summoned by the active account. This example includes all six bundled roles.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-subagent',

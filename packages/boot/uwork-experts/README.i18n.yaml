@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/boot/uwork-experts/README.md
+/:
+  en: 0748a1e0ef7075e9
+  zh: 143534935c788aa0
+/deepseek-ai-dsh-uwork-experts:
+  en: 9c7b1ae6bd3050b3
+  zh: 77b548b915ae9a7b
+/deepseek-ai-dsh-uwork-experts/summary:
+  en: abbb147294fb770c
+  zh: 790a1d5936ca5343
+/deepseek-ai-dsh-uwork-experts/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 9a71b7a52fe624ac
+/deepseek-ai-dsh-uwork-experts/use-this-package:
+  en: 56c9a370e62b275a
+  zh: e0beaad54d4d3dd3
+/deepseek-ai-dsh-uwork-experts/understand-the-implementation:
+  en: 070368e62ffd88a0
+  zh: 9a002caf14475b2d
+/deepseek-ai-dsh-uwork-experts/further-exploration:
+  en: 0c7bfd1dd4122ee7
+  zh: a8fbd083ab894402
+/deepseek-ai-dsh-uwork-experts/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-uwork-experts/model-experience/expert-persona-and-skills:
+  en: a92fa4490371297b
+  zh: 91df2c55f300e48e
+/deepseek-ai-dsh-uwork-experts/model-experience/expert-persona-and-skills/what-the-model-sees:
+  en: 9d277f986e7e2f68
+  zh: e8da76eed2a4e085
+/deepseek-ai-dsh-uwork-experts/model-experience/expert-persona-and-skills/token-effect:
+  en: 5dc32ad808fed195
+  zh: ba1b35253bee7f77
+/deepseek-ai-dsh-uwork-experts/model-experience/expert-persona-and-skills/kv-cache-effect:
+  en: 09da4abfb1b2cb86
+  zh: a2be0ac76ee8a3b6
+/deepseek-ai-dsh-uwork-experts/model-experience/delegating-a-task:
+  en: e2dde14925d5a15b
+  zh: 1e14bd6c35af1e00
+/deepseek-ai-dsh-uwork-experts/model-experience/delegating-a-task/what-the-model-sees:
+  en: b581f2497551d101
+  zh: 9c9d968132946aa6
+/deepseek-ai-dsh-uwork-experts/model-experience/delegating-a-task/token-effect:
+  en: feb98628890a17d3
+  zh: 559632e011d36058
+/deepseek-ai-dsh-uwork-experts/model-experience/delegating-a-task/kv-cache-effect:
+  en: 231275ab0274ddb3
+  zh: 006d92669ba1a87e
+/deepseek-ai-dsh-uwork-experts/known-limitations-and-deferred-work:
+  en: a7b80cabe41ebf86
+  zh: 571f0e63f2993294
+/deepseek-ai-dsh-uwork-experts/known-limitations-and-deferred-work/dev-note:
+  en: 42e883dd5c61d2be
+  zh: bf688c8cbf87b52b

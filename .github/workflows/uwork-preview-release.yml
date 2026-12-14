@@ -40,6 +40,7 @@ jobs:
         run: node .github/scripts/uwork-preview-release.mjs prepare
       - run: pnpm install --frozen-lockfile
       - run: node --test .github/scripts/uwork-preview-release.test.mjs .github/scripts/wecom/release.test.mjs
+      - run: node --import tsx/esm .github/scripts/uwork-oss/experts.mjs check
       - run: node --import tsx/esm --test .github/scripts/uwork-oss/*.test.mjs
       - run: pnpm run build
       - name: Enterprise and settings regressions

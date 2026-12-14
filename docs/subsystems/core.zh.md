@@ -582,6 +582,17 @@ presetForSession(session: Session): string | null
  */
 async register(definition: PresetDefinition): Promise<() => Promise<void>>
 
+/**
+ * Derive a managed preset from trusted, already resolved plugin rows. The template keeps its
+ * original resolver and the caller registers extra scoped contributions for this revision only.
+ * @param template - Existing deployment preset identifier.
+ * @param identity - Display metadata and stable id of the new composition.
+ * @param omit - Template row ids superseded by scoped contributions.
+ * @param configure - Host registration function. Never evaluated from serialized preset data.
+ * @returns An asynchronous disposer that retires this revision after its last Agent detaches.
+ */
+registerVariant( template: string, identity: Omit<PresetDefinition, 'plugins'>, omit: readonly string[], configure: (scope: Context) => void, ): Promise<() => Promise<void>>
+
 /** Inspect retained revisions, or the exact revision an Agent joined.
  * @param ctx - optional Agent context; omission includes all retained revisions.
  * @returns detached module references and isolation diagnostics; no match returns an empty list.

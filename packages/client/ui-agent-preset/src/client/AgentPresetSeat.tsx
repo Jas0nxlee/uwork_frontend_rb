@@ -114,6 +114,9 @@ export function AgentPresetSeat({
 
   // A refused initial composition still needs its Toast when there is no chip to show.
   if (!main) return null
+  if (state.managed) {
+    return <span className={css.seat} title={state.managed.description}>{state.managed.name ?? state.managed.id}</span>
+  }
 
   // One wrapper span: the chip is a flex row with a gap, so loose character
   // spans would each pick up the gap between them.

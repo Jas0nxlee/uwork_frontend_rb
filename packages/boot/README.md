@@ -32,6 +32,7 @@ The boot group launches profile applications and manages their installed composi
 | [`remote-config`](remote-config/README.md) | Retrieves and persists remote configuration | `remoteConfig` |
 | [`uwork-gateway/`](uwork-gateway/README.md) | Connects to configured enterprise gateways | — |
 | [`uwork-gateway-service/`](uwork-gateway-service/README.md) | Exposes enterprise usage and account data | `uworkGateway` |
+| [`uwork-experts/`](uwork-experts/README.md) | UWork expert roles and scoped skills | `uworkExperts` |
 
 <a id="related-documentation"></a>
 ## Related documentation

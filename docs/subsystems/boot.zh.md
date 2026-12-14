@@ -63,6 +63,8 @@ interface PendingModule {
 
 ## 公司技能目录
 
+[UWork 专家库](../../packages/boot/uwork-experts/README.zh.md)返回包含 `ExpertOffer` 条目的 `ExpertCatalog`。每条记录含 `ExpertCard` 名片，已安装时还包含当前版本和受管角色。`ExpertRequest` 确认编号、版本及本地或公开来源。
+
 `CompanyMarketPage` 是公开公司目录的搜索结果：`source` 为配置的部署根地址；`items` 包含技能的规范 `slug`、显示 `title`、纯文本 `summary` 和发布 `version`；`total` 为完整目录中的匹配数，`page` 从零开始，`nextPage` 为下一结果页或 null。[公司市场服务](../../packages/boot/uwork-company-market/README.zh.md)负责匿名发现和有界分页；浏览不会创建已安装技能状态。
 
 `CompanyInstallations` 表明当前组成是否具备自有存储，并返回当前安装摘要。每个 `InstalledCompanySkill` 包含规范 slug、准确版本、已校验内容指纹、启用状态和文件数。安装、启停和删除只操作公司市场自有记录；失败结果区分激活未变化、已提交或未知。存储、限制与恢复详见[公司市场包](../../packages/boot/uwork-company-market/README.zh.md)。
@@ -742,6 +744,43 @@ Reads the PUBLIC SkillHub catalog and activates verified company skills.
 ```
 
 Source: [`packages/boot/uwork-company-market/src/index.ts`](../../packages/boot/uwork-company-market/src/index.ts)
+
+<a id="ctxuworkexperts--expertplaza"></a>
+
+### `ctx.uworkExperts` — `ExpertPlaza`
+
+Public cards and employee-specific activation.
+
+```ts cordis-catalog
+/**
+ * Browse bundled and previously acquired experts offline, or check signed public offers explicitly.
+ * @param online - Read the public directory when true.
+ * @param signal - Caller lifetime.
+ * @returns Current employee's visible role cards and installed revisions.
+ */
+@Remote list(online: boolean, signal: AbortSignal): Promise<ExpertCatalog>
+
+/**
+ * Summon once per account and role, or install an explicitly selected newer revision.
+ * @param request - Exact source, id and revision confirmed in the plaza.
+ * @param signal - Caller lifetime up to commit.
+ * @returns Installed expert and private composition id.
+ */
+@Remote summon(request: ExpertRequest, signal: AbortSignal): Promise<ExpertOffer>
+
+/**
+ * Resolve an employee task for mobile use. The caller independently verifies project membership and Session type.
+ * @param identity - Active Host employee grant, excluding credentials.
+ * @param sessionId - Actual Session id.
+ * @param preset - Composition recorded on this Session.
+ * @returns A primary task or its installed expert, absent when ownership cannot be confirmed.
+ */
+async mobileTask(identity: { orgId: string; userId: string }, sessionId: SessionId, preset: string | null): Promise<{ expert?: ExpertCard } | undefined>
+```
+
+Types: [SessionId](core.zh.md)
+
+Source: [`packages/boot/uwork-experts/src/index.ts`](../../packages/boot/uwork-experts/src/index.ts)
 
 <a id="app-boot-events"></a>
 

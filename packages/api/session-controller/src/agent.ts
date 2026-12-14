@@ -14,6 +14,18 @@ import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-ses
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-typert-registry'
 
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * Observe a new direct Session before it is returned to the caller. Reuse and cold resumes skip this hook.
+     * @mode waterfall
+     * @param sessionId - Identity reserved for this new direct Session.
+     * @param next - Create and publish its Agent.
+     */
+    'api-session/creating'(sessionId: SessionId, next: () => Promise<Agent>): Promise<Agent>
+  }
+}
+
 /** Cold Session identity absent from persistence. */
 export class ApiSessionNotFound extends Error {}
 
@@ -442,7 +454,7 @@ export class ApiSessionAgentController {
     } catch (error: unknown) {
       throw new Error(`failed to ensure project directory "${cwd}": ${String(error)}`, { cause: error })
     }
-    return (await this.ctx.agents.create({
+    return this.ctx.waterfall('api-session/creating', sessionId, async () => (await this.ctx.agents.create({
       sessionId,
       agentOptions: this.agentOptions(),
       meta: {
@@ -450,7 +462,7 @@ export class ApiSessionAgentController {
         ...(composition.agentPreset === undefined ? {} : { agentPreset: composition.agentPreset }),
       },
       setup: composition.setup,
-    })).agent
+    })).agent)
   }
 
   /** The canonical spelling of a project directory, which new headers record; see SessionHeader.cwd. */

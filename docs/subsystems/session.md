@@ -1623,6 +1623,26 @@ A Session became visible or its Agent was created or disposed. Consumers upsert 
 
 Source: [`packages/api/session-controller/src/types.ts`](../../packages/api/session-controller/src/types.ts)
 
+<a id="api-sessioncreating--waterfall"></a>
+
+#### `api-session/creating` — waterfall
+
+Observe a new direct Session before it is returned to the caller. Reuse and cold resumes skip this hook.
+
+```ts cordis-catalog
+/**
+ * Observe a new direct Session before it is returned to the caller. Reuse and cold resumes skip this hook.
+ * @mode waterfall
+ * @param sessionId - Identity reserved for this new direct Session.
+ * @param next - Create and publish its Agent.
+ */
+'api-session/creating'(sessionId: SessionId, next: () => Promise<Agent>): Promise<Agent>
+```
+
+Types: [Agent](core.md) · [SessionId](core.md)
+
+Source: [`packages/api/session-controller/src/agent.ts`](../../packages/api/session-controller/src/agent.ts)
+
 <a id="api-sessionerror--emit"></a>
 
 #### `api-session/error` — emit

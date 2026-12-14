@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
+主机插件可通过 `registerVariant` 从受信任的模板派生受管角色，省略指定插件并注册专属内容。调用方通过返回的清理函数停用对应版本。`managed` 保留对话显示名称，通用角色菜单不能切换到受管角色。
+
 ### 最小配置
 
 ```yaml

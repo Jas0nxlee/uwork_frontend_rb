@@ -8,6 +8,13 @@ import { runtimeFixture } from './runtime-fixture.ts'
 
 const windows = { platform: 'win32' as const, arch: 'x64' }
 
+it('omits only the nested undici Git placeholder before sealing the runtime', () => {
+  const root = 'dshmarket/node_modules/undici/lib/llhttp/'
+  expect(desktopRuntimeFileExclusion(root + '.gitkeep', windows, 'win32-x64')).toBeDefined()
+  expect(desktopRuntimeFileExclusion(root + 'llhttp-wasm.js', windows, 'win32-x64')).toBeUndefined()
+  expect(desktopRuntimeFileExclusion('other/.gitkeep', windows, 'win32-x64')).toBeUndefined()
+})
+
 it.each(['sharp', '@img/sharp-linux-x64', 'plugin/node_modules/@img/sharp-libvips-linux-x64'])('replaces %s only in the Linux x64 payload', (path) => {
   expect(desktopRuntimeFileExclusion(path, { platform: 'linux', arch: 'x64' }, 'linux-x64-glibc')).toBeDefined()
   expect(desktopRuntimeFileExclusion(path, windows, 'win32-x64')).toBeUndefined()

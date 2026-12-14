@@ -52,12 +52,15 @@ flowchart LR
   svc_uworkIdentity["ctx.uworkIdentity<br/>Enterprise identity and Host session capability"]
   pkg_uwork_gateway_service["uwork-gateway-service"]
   pkg_uwork_model_provisioning["uwork-model-provisioning"]
+  pkg_uwork_experts["uwork-experts"]
   pkg_client_ui_uwork_enterprise["client-ui-uwork-enterprise"]
   svc_uworkGateway["ctx.uworkGateway<br/>Enterprise account and usage projections"]
   pkg_client_ui_uwork_usage["client-ui-uwork-usage"]
   pkg_uwork_gateway["uwork-gateway"]
   svc_uworkModelProvisioning["ctx.uworkModelProvisioning<br/>Managed enterprise model routes"]
   pkg_llm_pi_ai["llm-pi-ai"]
+  svc_uworkExperts["ctx.uworkExperts<br/>Scoped expert roles and delegation"]
+  pkg_client_ui_uwork_experts["client-ui-uwork-experts"]
   pkg_uwork_company_market["uwork-company-market"]
   svc_uworkCompanyMarket["ctx.uworkCompanyMarket<br/>Public company skills and installations"]
   pkg_client_ui_uwork_company_market["client-ui-uwork-company-market"]
@@ -600,6 +603,8 @@ flowchart LR
   pkg_uwork_company_market --> svc_uworkCompanyMarket
   pkg_uwork_enterprise --> svc_nativeAuthorization
   pkg_uwork_enterprise --> svc_uworkIdentity
+  pkg_uwork_experts --> svc_skills
+  pkg_uwork_experts --> svc_uworkExperts
   pkg_uwork_gateway_service --> svc_uworkGateway
   pkg_uwork_model_provisioning --> svc_uworkModelProvisioning
   pkg_web --> svc_web
@@ -799,8 +804,10 @@ flowchart LR
   svc_typert --> pkg_typert_loader
   svc_userQuestions --> pkg_tool_ask_user
   svc_uworkCompanyMarket --> pkg_client_ui_uwork_company_market
+  svc_uworkExperts --> pkg_client_ui_uwork_experts
   svc_uworkGateway --> pkg_client_ui_uwork_usage
   svc_uworkIdentity --> pkg_client_ui_uwork_enterprise
+  svc_uworkIdentity --> pkg_uwork_experts
   svc_uworkIdentity --> pkg_uwork_gateway_service
   svc_uworkIdentity --> pkg_uwork_model_provisioning
   svc_uworkModelProvisioning --> pkg_client_ui_uwork_enterprise
@@ -856,9 +863,10 @@ flowchart LR
 | `ctx.pluginRegistryProbe` | `core` | [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager) | - | [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager) | - | Races public registry responses on the Host; the Client owns the initial registry recommendation. |
 | `ctx.pluginManager` | `core` | [`plugin-manager`](../packages/boot/plugin-manager) | - | [`plugin-manager`](../packages/boot/plugin-manager) | - | Shares profile package operations with the CLI and reports persisted and running state to Web and agent callers. |
 | `ctx.nativeAuthorization` | `seam` | [`native-authorization`](../packages/credentials/native-authorization) | [`uwork-enterprise`](../packages/credentials/uwork-enterprise) | - | - | Selects one product provider for private Desktop Host/Main authorization; no renderer Remote methods expose navigation or callbacks. |
-| `ctx.uworkIdentity` | `service` | [`uwork-enterprise`](../packages/credentials/uwork-enterprise) | - | [`uwork-gateway-service`](../packages/boot/uwork-gateway-service), [`uwork-model-provisioning`](../packages/llm/uwork-model-provisioning), [`client-ui-uwork-enterprise`](../packages/client/ui-uwork-enterprise) | - | Owns native enterprise sign-in, generation-scoped credential grants and cancellable Host sessions; Clients receive token-free identity projections. |
+| `ctx.uworkIdentity` | `service` | [`uwork-enterprise`](../packages/credentials/uwork-enterprise) | - | [`uwork-gateway-service`](../packages/boot/uwork-gateway-service), [`uwork-model-provisioning`](../packages/llm/uwork-model-provisioning), [`uwork-experts`](../packages/boot/uwork-experts), [`client-ui-uwork-enterprise`](../packages/client/ui-uwork-enterprise) | - | Owns native enterprise sign-in, generation-scoped credential grants and cancellable Host sessions; Clients receive token-free identity projections. |
 | `ctx.uworkGateway` | `service` | [`uwork-gateway-service`](../packages/boot/uwork-gateway-service) | - | [`client-ui-uwork-usage`](../packages/client/ui-uwork-usage) | [`uwork-gateway`](../packages/boot/uwork-gateway) | Uses the Host-only gateway protocol client inside the current identity capability; exposes masked account and bounded accounting reads, never keys. |
 | `ctx.uworkModelProvisioning` | `service` | [`uwork-model-provisioning`](../packages/llm/uwork-model-provisioning) | - | [`client-ui-uwork-enterprise`](../packages/client/ui-uwork-enterprise) | [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`uwork-gateway`](../packages/boot/uwork-gateway) | Coordinates generation-owned credential routes and recovery through native model settings; Remote methods project safe state and explicit user actions. |
+| `ctx.uworkExperts` | `service` | [`uwork-experts`](../packages/boot/uwork-experts) | - | [`client-ui-uwork-experts`](../packages/client/ui-uwork-experts) | - | Verifies public role packs, installs private presets and records the account of new direct Sessions. |
 | `ctx.uworkCompanyMarket` | `service` | [`uwork-company-market`](../packages/boot/uwork-company-market) | - | [`client-ui-uwork-company-market`](../packages/client/ui-uwork-company-market) | - | Owns anonymous SkillHub discovery, verified content transactions and company-only installation management. |
 | `ctx.connectorAccounts` | `service` | [`client-ui-connector-account`](../packages/client/ui-connector-account) | - | - | - | Holds the accounts CLI app plugins and MCP connectors register and serves their Host-computed displays to the Plugins page through one Remote; authorization pages and notices stay in the browser that started the operation. |
 | `ctx.cliAccounts` | `service` | [`cli-account`](../packages/connector/cli-account) | - | - | - | Holds what each CLI app plugin registers: adds the CLI's absolute path to required runtime context, runs the plugin's account operations one at a time through bounded commands, and registers the account with `ctx.connectorAccounts` while that registry is loaded. |
@@ -941,7 +949,7 @@ flowchart LR
 | `ctx.commands` | `core` | [`commands`](../packages/interaction/commands) | - | - | - | Plugins register direct human commands without sending invocations to the model. |
 | `ctx.sessionProjections` | `core` | [`session-projection`](../packages/session/session-projection) | - | [`api-session-controller`](../packages/api/session-controller), [`tool-todo`](../packages/todo/tool-todo), [`session-title`](../packages/session/session-title) | - | Domains register state-driven fold units, whose state lives on sessionData; the view pass maps state to client views, and the Session controller serves baselines and pushes changed values. |
 | `ctx.sessionProjectionCache` | `core` | [`session-projection-cache`](../packages/session/session-projection-cache) | - | [`session-data-persisted`](../packages/session/session-data-persisted) | - | Durably checkpoints registered states per session (throttled + turn/end/detach mandatory points) and serves identity-checked rows that a read open restores and the zero-I/O read decodes. |
-| `ctx.skills` | `seam` | [`skill`](../packages/skill/skill) | [`sandbox-windows-acl`](../packages/sandbox/sandbox-windows-acl), [`skill-badge`](../packages/experimental/skill-badge), [`skill-filesystem`](../packages/skill/skill-filesystem), [`skill-office`](../packages/skill/skill-office), [`uwork-company-market`](../packages/boot/uwork-company-market) | [`tool-skill`](../packages/skill/tool-skill) | - | Merges provider skill catalogs; tool-skill renders the session-prefix catalog and loads complete skill bodies. |
+| `ctx.skills` | `seam` | [`skill`](../packages/skill/skill) | [`sandbox-windows-acl`](../packages/sandbox/sandbox-windows-acl), [`skill-badge`](../packages/experimental/skill-badge), [`skill-filesystem`](../packages/skill/skill-filesystem), [`skill-office`](../packages/skill/skill-office), [`uwork-company-market`](../packages/boot/uwork-company-market), [`uwork-experts`](../packages/boot/uwork-experts) | [`tool-skill`](../packages/skill/tool-skill) | - | Merges provider skill catalogs; tool-skill renders the session-prefix catalog and loads complete skill bodies. |
 | `ctx.upstreamSkills` | `service` | [`upstream-skills`](../packages/connector/upstream-skills) | - | - | - | Holds what each CLI app plugin registers: downloads the pinned upstream files its entry skill indexes from the vendor's GitHub repository, verifies and caches them, and lists the entry skill through `ctx.skills` once they are in place. |
 | `ctx.agents` | `core` | [`agent`](../packages/core/agent) | - | [`agent-loop`](../packages/core/agent-loop), [`acp`](../packages/acp/acp), [`subagent`](../packages/subagent/subagent) | - | Owns live Agent handles, the create/resume factory seam, and process-local initiator propagation. |
 | `ctx.agentDefaultModel` | `core` | [`agent-default-model`](../packages/core/agent-default-model) | - | [`api-session-controller`](../packages/api/session-controller), [`headless`](../packages/bundle/headless), [`uwork-model-provisioning`](../packages/llm/uwork-model-provisioning) | - | Reads the default ModelSelection from volatile Config and saves selections through the profile editor. |

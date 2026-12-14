@@ -116,6 +116,7 @@ kind: "package-group"
 | [`ui-uwork-interactions/`](ui-uwork-interactions/README.zh.md) | UWork 交互控件 | — |
 | [`ui-uwork-usage/`](ui-uwork-usage/README.zh.md) | 账号用量面板 | — |
 | [`ui-uwork-workbench/`](ui-uwork-workbench/README.zh.md) | UWork 工作区布局 | — |
+| [`ui-uwork-experts/`](ui-uwork-experts/README.zh.md) | UWork 专家广场 | — |
 
 -----
 

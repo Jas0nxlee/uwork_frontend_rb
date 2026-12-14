@@ -9,8 +9,8 @@
   en: 066f9812e4654a0e
   zh: 856d14e1884d4efe
 /tool-schema-catalog/tool-package-map:
-  en: d7b7af09ac0e6687
-  zh: 3017dfa744b120f4
+  en: 06aedf75b0d371c0
+  zh: a8746b26c2bfb4a4
 /tool-schema-catalog/deepseek-ai-dsh-im:
   en: 707c35f0d3451baa
   zh: 707c35f0d3451baa
@@ -303,8 +303,14 @@
   en: 8daafae6faf7898e
   zh: 8daafae6faf7898e
 /tool-schema-catalog/deepseek-ai-dsh-experimental-tool-subagent-oar/subagent-oar:
-  en: 4936c61a65f8cdb2
-  zh: 5a1bfbb9738a62a9
+  en: 7f618fb7b54d59e3
+  zh: 95597a203fdd019d
+/tool-schema-catalog/deepseek-ai-dsh-uwork-experts:
+  en: d84494b3c12de910
+  zh: d84494b3c12de910
+/tool-schema-catalog/deepseek-ai-dsh-uwork-experts/delegate-expert:
+  en: bdd8cc5d37e0de9d
+  zh: 4339049eb791f172
 /tool-schema-catalog/deepseek-ai-dsh-tool-subagent:
   en: 841abe0dd5913ea7
   zh: 841abe0dd5913ea7

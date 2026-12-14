@@ -63,6 +63,8 @@ interface PendingModule {
 
 ## Company skill catalog
 
+The [UWork expert library](../../packages/boot/uwork-experts/README.md) returns an `ExpertCatalog` of `ExpertOffer` entries. Each offer combines an `ExpertCard` with the installed revision and managed preset when present. An `ExpertRequest` confirms the id, revision and local or public source.
+
 `CompanyMarketPage` is the public company catalog search result: `source` is its configured deployment root; `items` contains each skill’s canonical `slug`, display `title`, plain `summary` and published `version`; `total` counts matches in the complete catalog, `page` is zero-based and `nextPage` is the next result page or null. The [company market service](../../packages/boot/uwork-company-market/README.md) owns anonymous discovery and bounded pagination; browsing creates no installed skill state.
 
 `CompanyInstallations` reports whether this composition has an owned store and the current installed summaries. Each `InstalledCompanySkill` carries its canonical slug, exact version, verified content fingerprint, enabled state and file count. Installation, enable changes and removal operate only on company-owned records; their failure result distinguishes an unchanged, committed or unknown activation outcome. See the [company market package](../../packages/boot/uwork-company-market/README.md) for storage, limits and recovery.
@@ -742,6 +744,43 @@ Reads the PUBLIC SkillHub catalog and activates verified company skills.
 ```
 
 Source: [`packages/boot/uwork-company-market/src/index.ts`](../../packages/boot/uwork-company-market/src/index.ts)
+
+<a id="ctxuworkexperts--expertplaza"></a>
+
+### `ctx.uworkExperts` — `ExpertPlaza`
+
+Public cards and employee-specific activation.
+
+```ts cordis-catalog
+/**
+ * Browse bundled and previously acquired experts offline, or check signed public offers explicitly.
+ * @param online - Read the public directory when true.
+ * @param signal - Caller lifetime.
+ * @returns Current employee's visible role cards and installed revisions.
+ */
+@Remote list(online: boolean, signal: AbortSignal): Promise<ExpertCatalog>
+
+/**
+ * Summon once per account and role, or install an explicitly selected newer revision.
+ * @param request - Exact source, id and revision confirmed in the plaza.
+ * @param signal - Caller lifetime up to commit.
+ * @returns Installed expert and private composition id.
+ */
+@Remote summon(request: ExpertRequest, signal: AbortSignal): Promise<ExpertOffer>
+
+/**
+ * Resolve an employee task for mobile use. The caller independently verifies project membership and Session type.
+ * @param identity - Active Host employee grant, excluding credentials.
+ * @param sessionId - Actual Session id.
+ * @param preset - Composition recorded on this Session.
+ * @returns A primary task or its installed expert, absent when ownership cannot be confirmed.
+ */
+async mobileTask(identity: { orgId: string; userId: string }, sessionId: SessionId, preset: string | null): Promise<{ expert?: ExpertCard } | undefined>
+```
+
+Types: [SessionId](core.md)
+
+Source: [`packages/boot/uwork-experts/src/index.ts`](../../packages/boot/uwork-experts/src/index.ts)
 
 <a id="app-boot-events"></a>
 

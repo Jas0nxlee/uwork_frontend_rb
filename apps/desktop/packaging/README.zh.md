@@ -14,6 +14,8 @@ UWork Next 的 [GitHub 预览发布工作流](../../../.github/workflows/uwork-p
 
 先在 Actions 变量 `UWORK_NEXT_UPDATE_PUBLIC_KEY` 和 `UWORK_NEXT_EXPERT_PUBLIC_KEY` 分别配置两个 Ed25519 SPKI DER 公钥的 Base64 值。只在各自发布任务使用对应的 PKCS8 DER Base64 秘密 `UWORK_NEXT_UPDATE_PRIVATE_KEY` 和 `UWORK_NEXT_EXPERT_PRIVATE_KEY`。`UWORK_NEXT_ALIYUN_OIDC_PROVIDER_ARN` 指定 OIDC 身份提供方。将 `UWORK_NEXT_ALIYUN_RELEASE_ROLE_ARN` 和 `UWORK_NEXT_ALIYUN_EXPERT_ROLE_ARN` 的读写权限分别限制到原有 OSS 存储桶的 `uwork-next/releases/` 和 `uwork-next/experts/`，仅公开读取可分发对象。正式切换时设置 `UWORK_NEXT_OSS_ENABLED=true`，只允许 `master` 发布。三份安装包和对应校验文件均匿名回读成功后才替换签名清单。若传输中断，在原工作流重跑失败的任务。
 
+[公开专家发布工作流](../../../.github/workflows/uwork-next-experts.yml)独立运行。逐包审查内容、公开分发许可和依赖技能，将新版本与 SHA-256 摘要写入[公开清单](../../../.github/scripts/uwork-oss/public-experts.json)。单独分发的专家包保存在 `.github/scripts/uwork-oss/public/<id>.json`。发布前运行 `node --import tsx/esm .github/scripts/uwork-oss/experts.mjs check`。发布程序不上传用户配置目录。主运行环境提供 Playwright Core 和无头 Chromium 用于浏览器任务，并提供 Python 表格处理库。
+
 将仓库变量 `WECOM_SYNC_ENABLED` 设为 `true`，每次发布 UWork 版本后，Mac、Windows 和已提供的 Linux 安装包会同步到 `UWork 发布包/发布包/DSH内核版本/<release-tag>`。将 `WECOM_RELEASE_FOLDER` 设为 `发布包/DSH内核版本`，并配置发布空间的 Actions Secrets `WECOM_CORP_ID`、`WECOM_SECRET`、`WECOM_PROXY_CONFIG` 和 `WECOM_SPACE_ID`。[微盘同步工作流](../../../.github/workflows/wecom-release-sync.yml) 支持只读检查目录访问和按已发布标签补传。上传前核对 GitHub SHA-256，上传后回读每个微盘文件的大小和 SHA-1。
 
 ## 目录

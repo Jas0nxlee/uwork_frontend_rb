@@ -1,0 +1,41 @@
+{
+  "revision": 1,
+  "items": [
+    {
+      "id": "desktop-troubleshooting-guide",
+      "revision": 1,
+      "sha256": "8bc14fbd7f5ca186c63fa5c017412836a33e9d0a7edf31d40655560c53732cfd",
+      "source": "bundled"
+    },
+    {
+      "id": "app-builder",
+      "revision": 2,
+      "sha256": "507fa82a40ddf57118c7fe41f92d6c0467c64a142e526c4b092ed5ced324e3bc",
+      "source": "bundled"
+    },
+    {
+      "id": "workflow-automation-builder",
+      "revision": 2,
+      "sha256": "f27b6b89d47f49c872d7cd0c494912868781ce798c0ed35293b80f5b84e60252",
+      "source": "bundled"
+    },
+    {
+      "id": "miniapp-advisor",
+      "revision": 1,
+      "sha256": "e01378e793c57f064be233e503a6a7b60e595c93f1dcd1b6713d5bf39bece6d8",
+      "source": "bundled"
+    },
+    {
+      "id": "api-backend-builder",
+      "revision": 2,
+      "sha256": "ee15796e045168bd87c16f81873cb47ea58ba83ad4cd639a8049eea318b4c5f7",
+      "source": "bundled"
+    },
+    {
+      "id": "software-test-planner",
+      "revision": 2,
+      "sha256": "02c47e73a4098dd1b6b398502bf43e1318a8ea9fc96f6db018fbcb83f2097559",
+      "source": "bundled"
+    }
+  ]
+}

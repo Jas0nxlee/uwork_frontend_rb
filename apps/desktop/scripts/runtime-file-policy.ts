@@ -27,6 +27,8 @@ export function desktopRuntimeFileExclusion(
     return 'replaced by the Linux Electron sharp distribution'
   }
   const entry = packageParts.slice(nameParts).join('/')
+  // electron-builder drops Git placeholders from ASAR even when an explicit files glob matches them.
+  if (name === 'undici' && entry === 'lib/llhttp/.gitkeep') return 'undici source placeholder'
   if (name.startsWith('@deepseek-ai/libreoffice-kit-')) {
     if (name !== `@deepseek-ai/libreoffice-kit-${officeEngine}`) return 'LibreOffice other platform'
   }

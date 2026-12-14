@@ -4348,6 +4348,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-conversation ConversationPanel key \'conversation\'',
       'client-ui-plugin-manager PluginManagerPage',
       'client-ui-schedule TaskManagerPage',
+      'client-ui-uwork-experts ExpertPage',
       'client-ui-uwork-usage UsagePage',
       'experimental-client-ui-forge ReviewPage',
       'client-ui-im-connector BotsPage',
@@ -6757,6 +6758,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [
       'client-ui-plugin-manager PluginsPanelIcon',
       'client-ui-schedule TaskManagerIcon',
+      'client-ui-uwork-experts ExpertIcon id \'uwork-experts\'',
       'client-ui-uwork-usage UsageIcon id \'uwork-usage\'',
       'experimental-client-ui-forge ReviewNavIcon',
       'client-ui-im-connector BotsIcon',
