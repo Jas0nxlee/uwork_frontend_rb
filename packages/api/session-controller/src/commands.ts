@@ -351,9 +351,10 @@ export class SessionCommandController {
    * has already validated the content and built the durable message source.
    * @param request - Session identity, prompt content, and delivery mode.
    * @param source - caller metadata recorded on the accepted ordinary or retry user message.
+   * @param beforeEnqueue - Optional synchronous Host authorization immediately before mutation.
    * @returns acknowledgement that the Agent accepted the prompt.
    */
-  async prompt(request: SessionPromptRequest, source: MessageSource): Promise<SessionPromptValue> {
+  async prompt(request: SessionPromptRequest, source: MessageSource, beforeEnqueue?: (agent: Agent) => void): Promise<SessionPromptValue> {
     const agent = await this.resolveAgent(request.sessionId)
     if (this.hasPromptRequest(agent.session, request.requestId)) return { accepted: true }
     requirePromptModel(agent)
@@ -365,6 +366,7 @@ export class SessionCommandController {
             || inbox.nextTurn.length > 0 || inbox.nextStep.some(message => message.source.kind === 'user')) {
             throw new RemoteError('session/agent-busy', 'generation continuation is unavailable', { reason: 'NO_CONTINUABLE_FAILURE_OR_PENDING_INPUT' })
           }
+          beforeEnqueue?.(agent)
           agent.followup(createUserMessage({ content: [], source }))
           return Promise.resolve({ accepted: true as const })
         })
@@ -405,6 +407,7 @@ export class SessionCommandController {
           )
         }
         using binding = this.ctx.fileUploads.bindPrompt(agent, admission.receiptIds, request.requestId)
+        beforeEnqueue?.(agent)
         if (request.mode === 'steer') agent.steer(message)
         else agent.followup(message)
         binding.commit()

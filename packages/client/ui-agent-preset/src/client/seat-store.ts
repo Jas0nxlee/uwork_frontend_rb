@@ -135,8 +135,9 @@ export class AgentPresetSeatController {
     const error = this.store.getSnapshot().error
     const bound = session && this.presetOfSession(session)
     const managed = roster.value.managed?.find(row => row.id === bound)
+    const hadRole = this.store.getSnapshot().managed
     this.set({
-      ...(managed ? { managed } : this.store.getSnapshot().managed ? { managed: null } : {}),
+      ...(managed || hadRole ? { managed: managed ?? null } : {}),
       options: presetOptions(presets),
       // Staged pick first, then the composition the current session
       // already carries, then the Host-effective default. The middle term is

@@ -21,6 +21,8 @@ English | [中文](README.zh.md)
 
 ## Use This Package
 
+`issuerOrigin()` lets the Host bind phone verification to the same configured identity issuer. The token remains inside `withSession`.
+
 Load the credential provider, authorization service and native-authorization service before this plugin. Configuration requires `apiBaseUrl`, `organizations` and `defaultOrgId`; each organization supplies its exact `orgId`, `corpId`, numeric `agentId` and HTTPS `callbackUrl`, plus an optional display `label`. The API URL must be a pure HTTPS origin. Callback URLs cannot contain credentials, queries or fragments. Unknown fields, duplicate organizations and an unconfigured default fail startup. [Public deployment data](../../../tasks/fixtures/public-services/enterprise-identity.json) contains no credentials.
 
 `requestTimeoutMs`, `attemptTimeoutMs`, `pollIntervalMs`, `observationIntervalMs` and `maxResponseBytes` bound issuer operations, attempts, polling, cross-process revocation detection and complete JSON responses. Defaults are 15 seconds, five minutes, 1.5 seconds, one second and 64 KiB respectively.

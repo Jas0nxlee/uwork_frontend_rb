@@ -36,6 +36,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       open: (address, { signal }) => {
         const url = new URL(address)
         return openModels(scope.remote.uworkModelProvisioning, url.searchParams.get('authenticated') === 'true', signal, {
+          reuseReady: url.searchParams.get('revision') === '0',
           owner: url.searchParams.get('owner') ?? '', completedCreation: Number(url.searchParams.get('completed')),
           readIdentity: () => scope.remote.uworkIdentity.getState(), connection: () => connection.generation.getSnapshot()?.id,
           settled: (owner, completed) => { mutations.acceptModelRead(owner, completed) },

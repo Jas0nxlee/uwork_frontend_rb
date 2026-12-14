@@ -1,0 +1,9 @@
+.section { display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
+.card { display: grid; gap: 14px; padding: 16px; border-radius: var(--dsw-radius-xl); border: 0.5px solid var(--dsw-alias-settings-card-stroke); background: var(--dsw-alias-settings-card-fill); }
+.title { margin: 0 0 4px; font-size: 14px; line-height: 20px; font-weight: 500; }
+.body, .failure, .status { margin: 0; font-size: 13px; line-height: 20px; }
+.status, .device dt { color: var(--dsw-alias-label-secondary); }
+.failure { color: var(--dsw-alias-state-error-primary); }
+.row, .device { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.device { padding-top: 12px; border-top: 0.5px solid var(--dsw-alias-settings-card-stroke); font-size: 13px; line-height: 20px; margin: 0; }
+.device dd { margin: 0; user-select: text; }

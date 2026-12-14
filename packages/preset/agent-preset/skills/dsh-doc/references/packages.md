@@ -50,6 +50,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-uwork-company-market` | yes | Anonymous PUBLIC SkillHub catalog, verified content installation and native skill discovery |
 | `@deepseek-ai/dsh-uwork-experts` | yes | UWork expert profiles and verified skills |
 | `@deepseek-ai/dsh-uwork-gateway-service` | yes | Generation-scoped enterprise gateway account and usage Remote service |
+| `@deepseek-ai/dsh-uwork-mobile` | yes | UWork mobile control |
 
 ## browser-use
 
@@ -155,6 +156,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-uwork-enterprise` | no | Safe UWork enterprise account status and sign-out in native settings |
 | `@deepseek-ai/dsh-client-ui-uwork-experts` | no | UWork expert profiles and verified skills UI |
 | `@deepseek-ai/dsh-client-ui-uwork-interactions` | no | UWork presentation around native approval and question composers |
+| `@deepseek-ai/dsh-client-ui-uwork-mobile` | no | UWork mobile control UI |
 | `@deepseek-ai/dsh-client-ui-uwork-usage` | no | Enterprise usage and quota with identity-scoped safe aggregate reads |
 | `@deepseek-ai/dsh-client-ui-uwork-workbench` | no | UWork workbench presentation over native retained tabs and docking |
 | `@deepseek-ai/dsh-client-ui-workflow-run` | no | Durable workflow-run Conversation Node and nested member disclosure for dsh web |

@@ -31,7 +31,7 @@ Browse with `list(false)`, explicitly fetch public offers with `list(true)` and 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Host verifies a signed directory, each selected digest and the exact skill list. Receipts support offline restoration. Updating an idle role replaces its composition and rebinds its Sessions under the same preset id. An activation or storage failure restores the previous composition. Direct Session creation also records the authenticated employee in a local receipt, separate from public content.
+The Host verifies a signed directory, each selected digest and the exact skill list. Receipts support offline restoration. Updating an idle role holds each Agent in maintenance until its Sessions rebind under the same preset id and the replacement is saved. Pending input waits for the update or rollback. An activation or storage failure restores the previous composition. Direct Session creation also records the authenticated employee in a local receipt, separate from public content.
 
 </details>
 

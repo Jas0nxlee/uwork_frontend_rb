@@ -344,6 +344,10 @@ export class UworkModelProvisioning extends TypertRemoteService {
       if (observation === this.observation) this.state = next
     }
     catch (error) {
+      if (!createKey && signal.aborted && observation === this.observation) {
+        this.state = { status: 'idle' }
+        return { status: 'error', reason: 'unavailable' }
+      }
       if (observation === this.observation) {
         this.state = { status: 'error', reason: error instanceof GatewayRequestError ? 'gateway'
           : error instanceof ProvisioningError ? error.code === 'IDENTITY_CHANGED' ? 'identity' : 'storage' : 'unavailable' }

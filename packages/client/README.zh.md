@@ -117,6 +117,7 @@ kind: "package-group"
 | [`ui-uwork-usage/`](ui-uwork-usage/README.zh.md) | 账号用量面板 | — |
 | [`ui-uwork-workbench/`](ui-uwork-workbench/README.zh.md) | UWork 工作区布局 | — |
 | [`ui-uwork-experts/`](ui-uwork-experts/README.zh.md) | UWork 专家广场 | — |
+| [`ui-uwork-mobile/`](ui-uwork-mobile/README.zh.md) | 手机远程控制设置 | — |
 
 -----
 

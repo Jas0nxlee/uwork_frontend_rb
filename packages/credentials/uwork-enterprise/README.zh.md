@@ -22,6 +22,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+`issuerOrigin()` 让主机使用当前登录服务核对手机身份。令牌只在 `withSession` 内使用。
+
 在本插件之前加载凭据提供者、授权服务和 native-authorization 服务。配置必须提供 `apiBaseUrl`、`organizations` 和 `defaultOrgId`；每个组织指定准确的 `orgId`、`corpId`、数字字符串 `agentId` 和 HTTPS `callbackUrl`，可选显示 `label`。API 地址必须是纯 HTTPS origin。回调地址不能包含用户凭据、查询参数或片段。未知字段、重复组织或未配置的默认组织会阻止启动。[公开部署数据](../../../tasks/fixtures/public-services/enterprise-identity.json) 不包含凭据。
 
 `requestTimeoutMs`、`attemptTimeoutMs`、`pollIntervalMs`、`observationIntervalMs` 和 `maxResponseBytes` 分别限制发行方请求、登录尝试、轮询、跨进程撤销检测和完整 JSON 响应。默认值依次为 15 秒、5 分钟、1.5 秒、1 秒和 64 KiB。

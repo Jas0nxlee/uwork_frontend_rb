@@ -1241,6 +1241,16 @@ resolveAgent(sessionId: SessionId): Promise<ApiSessionAgentResult>
 @Remote('prompt') async prompt(request: SessionPromptRequest, signal: AbortSignal): Promise<SessionPromptValue>
 
 /**
+ * Queue one plain-text Host input through normal prompt validation and request deduplication.
+ * @param sessionId - Existing direct Session.
+ * @param requestId - Durable id shared across retries.
+ * @param text - Non-empty user text without attachments.
+ * @param admit - Final synchronous check of caller authority, Agent and route before inbox mutation.
+ * @returns Acceptance receipt, also returned for a previously admitted request.
+ */
+queueText(sessionId: SessionId, requestId: SessionRequestId, text: string, admit: (agent: Agent) => void): Promise<SessionPromptValue>
+
+/**
  * Read one image from the attachment store after gateway authorization.
  * @param request - image reference and gateway permission scope; Session existence is not checked.
  * @returns the durable attachment reference and base64-encoded bytes.
@@ -1334,7 +1344,7 @@ resolveAgent(sessionId: SessionId): Promise<ApiSessionAgentResult>
 @Remote({ mode: 'stream' }) async *control(signal: AbortSignal): AsyncIterable<SessionControlFrame>
 ```
 
-Types: [SessionId](core.md) · [SessionSearchRequest](session-query.md)
+Types: [Agent](core.md) · [SessionId](core.md) · [SessionSearchRequest](session-query.md)
 
 Source: [`packages/api/session-controller/src/index.ts`](../../packages/api/session-controller/src/index.ts)
 

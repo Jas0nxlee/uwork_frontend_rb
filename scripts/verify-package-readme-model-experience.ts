@@ -121,6 +121,8 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/client/ui-uwork-workbench': { kind: 'none', reason: 'Native workbench presentation changes no model input, Session events or tool results.' },
   'packages/client/ui-uwork-interactions': { kind: 'none', reason: 'Layout-neutral native interaction presentation adds no model input and retains native answer ownership.' },
   'packages/client/ui-uwork-enterprise': { kind: 'none', reason: 'Browser enterprise account presentation and user actions add no model context, messages or tool schemas.' },
+  'packages/boot/uwork-mobile': { kind: 'indirect', reason: 'The Session controller constructs ordinary text inputs for mobile submissions.' },
+  'packages/client/ui-uwork-mobile': { kind: 'none', reason: 'Desktop phone consent and status have no model-visible fields.' },
   'packages/client/ui-uwork-experts': { kind: 'none', reason: 'The plaza selects a managed preset and drafts text in the native composer.' },
   'packages/client/ui-uwork-usage': { kind: 'none', reason: 'Browser enterprise usage presentation reads accounting projections without constructing model input.' },
   'packages/credentials/native-authorization': { kind: 'none', reason: 'Native sign-in registration and token-free state add no model context, tools or request rendering.' },

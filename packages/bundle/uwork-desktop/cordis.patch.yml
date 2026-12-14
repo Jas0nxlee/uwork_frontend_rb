@@ -67,6 +67,10 @@
       name: '@deepseek-ai/dsh-uwork-experts'
     - id: ui-uwork-experts
       name: '@deepseek-ai/dsh-client-ui-uwork-experts'
+    - id: uwork-mobile
+      name: '@deepseek-ai/dsh-uwork-mobile'
+    - id: ui-uwork-mobile
+      name: '@deepseek-ai/dsh-client-ui-uwork-mobile'
     - id: uwork-gateway-service
       name: '@deepseek-ai/dsh-uwork-gateway-service'
       config:

@@ -65,6 +65,8 @@ interface PendingModule {
 
 [UWork 专家库](../../packages/boot/uwork-experts/README.zh.md)返回包含 `ExpertOffer` 条目的 `ExpertCatalog`。每条记录含 `ExpertCard` 名片，已安装时还包含当前版本和受管角色。`ExpertRequest` 确认编号、版本及本地或公开来源。
 
+[手机远控服务](../../packages/boot/uwork-mobile/README.zh.md)返回 `MobileState`，包含本机名称、当前登录代次、授权状态、连接阶段和可选的错误类别。只有登录服务确认组织和员工一致后，才允许手机访问。
+
 `CompanyMarketPage` 是公开公司目录的搜索结果：`source` 为配置的部署根地址；`items` 包含技能的规范 `slug`、显示 `title`、纯文本 `summary` 和发布 `version`；`total` 为完整目录中的匹配数，`page` 从零开始，`nextPage` 为下一结果页或 null。[公司市场服务](../../packages/boot/uwork-company-market/README.zh.md)负责匿名发现和有界分页；浏览不会创建已安装技能状态。
 
 `CompanyInstallations` 表明当前组成是否具备自有存储，并返回当前安装摘要。每个 `InstalledCompanySkill` 包含规范 slug、准确版本、已校验内容指纹、启用状态和文件数。安装、启停和删除只操作公司市场自有记录；失败结果区分激活未变化、已提交或未知。存储、限制与恢复详见[公司市场包](../../packages/boot/uwork-company-market/README.zh.md)。
@@ -769,6 +771,14 @@ Public cards and employee-specific activation.
 @Remote summon(request: ExpertRequest, signal: AbortSignal): Promise<ExpertOffer>
 
 /**
+ * Verify ownership before reading a cold task's exact projections.
+ * @param identity - Active employee without credentials.
+ * @param sessionId - Session referenced by the local workspace.
+ * @returns Whether this employee created the task in a direct conversation.
+ */
+async ownsSession(identity: { orgId: string; userId: string }, sessionId: SessionId): Promise<boolean>
+
+/**
  * Resolve an employee task for mobile use. The caller independently verifies project membership and Session type.
  * @param identity - Active Host employee grant, excluding credentials.
  * @param sessionId - Actual Session id.
@@ -781,6 +791,31 @@ async mobileTask(identity: { orgId: string; userId: string }, sessionId: Session
 Types: [SessionId](core.zh.md)
 
 Source: [`packages/boot/uwork-experts/src/index.ts`](../../packages/boot/uwork-experts/src/index.ts)
+
+<a id="ctxuworkmobile--mobilecontrol"></a>
+
+### `ctx.uworkMobile` — `MobileControl`
+
+Keeps the phone transport within the lifetime of a Host-only identity capability.
+
+```ts cordis-catalog
+/**
+ * Read connection state without exposing a session token, relay address or pairing hash.
+ * @returns Current device label, account generation, connection phase and safe failure category.
+ */
+@Remote async getState(): Promise<MobileState>
+
+/**
+ * Start or revoke phone access for this sign-in only. No setting is restored on launch.
+ * @param enabled - Explicit selection in desktop settings.
+ * @param generation - Verified identity shown when the user acted.
+ * @param signal - Cancels the request before opt-in.
+ * @returns The resulting opt-in and transport status.
+ */
+@Remote async setEnabled(enabled: boolean, generation: string, signal: AbortSignal): Promise<MobileState>
+```
+
+Source: [`packages/boot/uwork-mobile/src/index.ts`](../../packages/boot/uwork-mobile/src/index.ts)
 
 <a id="app-boot-events"></a>
 
@@ -951,4 +986,25 @@ The configured index sources changed.
 ```
 
 Source: [`packages/boot/plugin-market/src/types.ts`](../../packages/boot/plugin-market/src/types.ts)
+
+<a id="uwork-mobile-events"></a>
+
+### `uwork-mobile/*` events
+
+<a id="uwork-mobilewrite--waterfall"></a>
+
+#### `uwork-mobile/write` — waterfall
+
+Hold desktop update admission while submitting or cancelling a mobile task.
+
+```ts cordis-catalog
+/**
+ * Hold desktop update admission while submitting or cancelling a mobile task.
+ * @mode waterfall
+ * @param next - Execute one already authenticated operation.
+ */
+'uwork-mobile/write'(next: () => Promise<void>): Promise<void>
+```
+
+Source: [`packages/boot/uwork-mobile/src/index.ts`](../../packages/boot/uwork-mobile/src/index.ts)
 <!-- END GENERATED cordis-surface -->

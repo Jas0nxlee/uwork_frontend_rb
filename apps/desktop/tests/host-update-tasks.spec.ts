@@ -1,3 +1,4 @@
+import type {} from '@deepseek-ai/dsh-uwork-mobile'
 import { Context } from '@deepseek-ai/cordis'
 import { type JobId, JobRegistry } from '@deepseek-ai/dsh-jobs'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -60,6 +61,29 @@ function request(next: () => Promise<void>) {
 }
 
 describe('Desktop Host update task protection', () => {
+  it('drains phone writes and bars new commands until the installation lock is released', async () => {
+    const pending = Promise.withResolvers<undefined>()
+    const started = Promise.withResolvers<undefined>()
+    const writing = ctx.waterfall('uwork-mobile/write', async () => {
+      started.resolve(undefined)
+      await pending.promise
+      const agent = idleAgent()
+      agent.status = 'running'
+      agents.push(agent)
+    })
+    await started.promise
+    const locked = inspect('lock')
+    const submit = vi.fn(async () => {})
+    await expect(async () => ctx.waterfall('uwork-mobile/write', submit)).rejects.toThrow('admission is closed')
+    expect(submit).not.toHaveBeenCalled()
+    pending.resolve(undefined)
+    await writing
+    expect(await locked).toBe(true)
+    await inspect('unlock')
+    await ctx.waterfall('uwork-mobile/write', submit)
+    expect(submit).toHaveBeenCalledOnce()
+  })
+
   it.each(['running', 'nextTurn', 'nextStep'] as const)('counts %s agent work without stopping it', async (kind) => {
     const agent = idleAgent()
     if (kind === 'running') agent.status = 'running'

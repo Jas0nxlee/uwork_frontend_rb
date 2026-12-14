@@ -65,6 +65,8 @@ interface PendingModule {
 
 The [UWork expert library](../../packages/boot/uwork-experts/README.md) returns an `ExpertCatalog` of `ExpertOffer` entries. Each offer combines an `ExpertCard` with the installed revision and managed preset when present. An `ExpertRequest` confirms the id, revision and local or public source.
 
+The [phone adapter](../../packages/boot/uwork-mobile/README.md) exposes `MobileState` with the computer name, current identity generation, consent, phase and optional safe failure category. A relay connection remains untrusted until the identity issuer confirms the same organization and employee.
+
 `CompanyMarketPage` is the public company catalog search result: `source` is its configured deployment root; `items` contains each skill’s canonical `slug`, display `title`, plain `summary` and published `version`; `total` counts matches in the complete catalog, `page` is zero-based and `nextPage` is the next result page or null. The [company market service](../../packages/boot/uwork-company-market/README.md) owns anonymous discovery and bounded pagination; browsing creates no installed skill state.
 
 `CompanyInstallations` reports whether this composition has an owned store and the current installed summaries. Each `InstalledCompanySkill` carries its canonical slug, exact version, verified content fingerprint, enabled state and file count. Installation, enable changes and removal operate only on company-owned records; their failure result distinguishes an unchanged, committed or unknown activation outcome. See the [company market package](../../packages/boot/uwork-company-market/README.md) for storage, limits and recovery.
@@ -769,6 +771,14 @@ Public cards and employee-specific activation.
 @Remote summon(request: ExpertRequest, signal: AbortSignal): Promise<ExpertOffer>
 
 /**
+ * Verify ownership before reading a cold task's exact projections.
+ * @param identity - Active employee without credentials.
+ * @param sessionId - Session referenced by the local workspace.
+ * @returns Whether this employee created the task in a direct conversation.
+ */
+async ownsSession(identity: { orgId: string; userId: string }, sessionId: SessionId): Promise<boolean>
+
+/**
  * Resolve an employee task for mobile use. The caller independently verifies project membership and Session type.
  * @param identity - Active Host employee grant, excluding credentials.
  * @param sessionId - Actual Session id.
@@ -781,6 +791,31 @@ async mobileTask(identity: { orgId: string; userId: string }, sessionId: Session
 Types: [SessionId](core.md)
 
 Source: [`packages/boot/uwork-experts/src/index.ts`](../../packages/boot/uwork-experts/src/index.ts)
+
+<a id="ctxuworkmobile--mobilecontrol"></a>
+
+### `ctx.uworkMobile` — `MobileControl`
+
+Keeps the phone transport within the lifetime of a Host-only identity capability.
+
+```ts cordis-catalog
+/**
+ * Read connection state without exposing a session token, relay address or pairing hash.
+ * @returns Current device label, account generation, connection phase and safe failure category.
+ */
+@Remote async getState(): Promise<MobileState>
+
+/**
+ * Start or revoke phone access for this sign-in only. No setting is restored on launch.
+ * @param enabled - Explicit selection in desktop settings.
+ * @param generation - Verified identity shown when the user acted.
+ * @param signal - Cancels the request before opt-in.
+ * @returns The resulting opt-in and transport status.
+ */
+@Remote async setEnabled(enabled: boolean, generation: string, signal: AbortSignal): Promise<MobileState>
+```
+
+Source: [`packages/boot/uwork-mobile/src/index.ts`](../../packages/boot/uwork-mobile/src/index.ts)
 
 <a id="app-boot-events"></a>
 
@@ -951,4 +986,25 @@ The configured index sources changed.
 ```
 
 Source: [`packages/boot/plugin-market/src/types.ts`](../../packages/boot/plugin-market/src/types.ts)
+
+<a id="uwork-mobile-events"></a>
+
+### `uwork-mobile/*` events
+
+<a id="uwork-mobilewrite--waterfall"></a>
+
+#### `uwork-mobile/write` — waterfall
+
+Hold desktop update admission while submitting or cancelling a mobile task.
+
+```ts cordis-catalog
+/**
+ * Hold desktop update admission while submitting or cancelling a mobile task.
+ * @mode waterfall
+ * @param next - Execute one already authenticated operation.
+ */
+'uwork-mobile/write'(next: () => Promise<void>): Promise<void>
+```
+
+Source: [`packages/boot/uwork-mobile/src/index.ts`](../../packages/boot/uwork-mobile/src/index.ts)
 <!-- END GENERATED cordis-surface -->

@@ -1,8 +1,10 @@
 /** Desktop installation admission and task inspection for the shared Web Host. */
 
 import type { Context } from '@deepseek-ai/cordis'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-jobs'
+import type {} from '@deepseek-ai/dsh-uwork-mobile'
 import type {} from '@deepseek-ai/dsh-client-connection'
 
 /**
@@ -31,16 +33,23 @@ export function installDesktopUpdateTaskControl(ctx: Context): (action: 'inspect
   let stopped = false
   ctx.effect(() => () => { stopped = true })
   const pendingRequests = new Set<Promise<void>>()
+  const track = async (next: () => Promise<void>) => {
+    const finished = Promise.withResolvers<void>()
+    pendingRequests.add(finished.promise)
+    try { await next() }
+    finally { pendingRequests.delete(finished.promise); finished.resolve() }
+  }
+  ctx.on('uwork-mobile/write', (next) => {
+    if (locked || stopped) throw new HarnessError('desktop update: mobile task admission is closed', 'DESKTOP_UPDATE_LOCKED')
+    return track(next)
+  })
   ctx.on('connection/request', async (_request, response, next) => {
     if (locked) {
       response.writeHead(503)
       response.end()
       return
     }
-    const finished = Promise.withResolvers<void>()
-    pendingRequests.add(finished.promise)
-    try { await next() }
-    finally { pendingRequests.delete(finished.promise); finished.resolve() }
+    await track(next)
   })
   return async (action) => {
     if (stopped) throw new Error('desktop update: Host is stopping')

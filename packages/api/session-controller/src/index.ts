@@ -41,6 +41,7 @@ import type {
   SessionListValue,
   SessionEventsPage, SessionPageRequest, SessionEventFrame, SessionObserveEventRequest,
   SessionProjectionFrame, SessionStateRequest, SessionState, SessionWaitRequest, SessionWaitValue,
+  SessionRequestId,
   SessionPromptRequest,
   SessionPromptValue,
   SessionRenameRequest,
@@ -303,6 +304,20 @@ export class SessionController extends TypertRemoteService {
       ...(principal === undefined ? {} : { principal }),
     }
     return this.commands.prompt(request, source)
+  }
+
+  /**
+   * Queue one plain-text Host input through normal prompt validation and request deduplication.
+   * @param sessionId - Existing direct Session.
+   * @param requestId - Durable id shared across retries.
+   * @param text - Non-empty user text without attachments.
+   * @param admit - Final synchronous check of caller authority, Agent and route before inbox mutation.
+   * @returns Acceptance receipt, also returned for a previously admitted request.
+   */
+  queueText(sessionId: SessionId, requestId: SessionRequestId, text: string, admit: (agent: Agent) => void): Promise<SessionPromptValue> {
+    if (!text.trim()) throw new RemoteError('gateway/bad-request', 'A text prompt cannot be empty', {})
+    return this.commands.prompt({ sessionId, requestId, content: [{ type: 'text', text }], mode: 'queue' },
+      { kind: 'user', rpcId: requestId }, admit)
   }
 
   /**

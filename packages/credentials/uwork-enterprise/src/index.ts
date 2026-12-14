@@ -151,6 +151,14 @@ export default class EnterpriseIdentity extends TypertRemoteService {
   }
 
   /**
+   * Resolve the trusted issuer for an authenticated Host capability.
+   * @returns The deployment's canonical issuer origin, without callback paths or grant data.
+   */
+  issuerOrigin(): string {
+    return new URL(this.options.apiBaseUrl).origin
+  }
+
+  /**
    * Safe configured organization choices; no callbacks, issuer secrets or tokens.
    * @returns public organizations and the configured default.
    */

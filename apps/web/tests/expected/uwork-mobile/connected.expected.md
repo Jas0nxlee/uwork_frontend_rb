@@ -1,0 +1,9 @@
+- region "Mobile control":
+  - paragraph: Open the UWork workbench in WeCom on your phone. Select this computer using the same organization and account.
+  - heading "Allow access from WeCom" [level=3]
+  - status: Connected
+  - switch "Allow access from WeCom" [checked]
+  - term: This computer
+  - definition: Test computer
+  - paragraph: Start main assistant tasks, choose a company model, or continue chats you started with experts on this computer.
+  - paragraph: Your phone can see project paths, task titles and recent conversation text. Approvals stay on this computer. Access ends when you turn it off, sign out or quit.

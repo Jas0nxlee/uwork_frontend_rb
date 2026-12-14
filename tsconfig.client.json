@@ -61,6 +61,7 @@
     { "path": "./packages/client/ui-uwork-conversation" },
     { "path": "./packages/client/ui-uwork-interactions" },
     { "path": "./packages/client/ui-uwork-usage" },
+    { "path": "./packages/client/ui-uwork-mobile" },
     { "path": "./packages/client/ui-uwork-experts" },
     { "path": "./packages/client/ui-uwork-enterprise" },
     { "path": "./packages/computer-use/app-cast/tsconfig.client.json" },

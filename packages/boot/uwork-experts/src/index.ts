@@ -12,8 +12,6 @@ import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typer
 import { bundledExperts, displayCard, ExpertFailure, PublicExperts, type ExpertPack } from './catalog.ts'
 import { employeeScope, ExpertStore, libraryScope, presetName } from './ownership.ts'
 import { ExpertRuntime } from './runtime.ts'
-export { bundledExperts } from './catalog.ts'
-export { expertDelegation } from './runtime.ts'
 import type { ExpertCard, ExpertCatalog, ExpertId, ExpertOffer, ExpertRequest } from './types.ts'
 
 /** Trusted desktop policy. A public role cannot choose plugins, paths or proxy credentials. */
@@ -48,6 +46,7 @@ export default class ExpertPlaza extends TypertRemoteService {
   private readonly lifetime = new AbortController()
   private readonly host: Context
   private currentOwner: string | undefined
+  private readonly storedRevisions = new Map<ExpertId, number>()
   private tail: Promise<void> = Promise.resolve()
 
   constructor(ctx: Context, private readonly options: Config) {
@@ -113,6 +112,7 @@ export default class ExpertPlaza extends TypertRemoteService {
   private async activate(owner: string): Promise<void> {
     if (this.currentOwner === owner) return
     this.currentOwner = undefined
+    this.storedRevisions.clear()
     await this.runtime.dispose()
     const installed = await this.store.read(owner)
     const packs: ExpertPack[] = []
@@ -120,6 +120,7 @@ export default class ExpertPlaza extends TypertRemoteService {
       const id = brandString<ExpertId>(key)
       const pack = value.receipt ? this.online.restore(id, value.receipt) : this.local.get(id)
       if (!pack || pack.expert.revision < value.revision) throw new ExpertFailure('integrity')
+      this.storedRevisions.set(id, value.revision)
       packs.push(pack)
     }
     await this.runtime.load(owner, packs)
@@ -142,8 +143,9 @@ export default class ExpertPlaza extends TypertRemoteService {
       return result
     }).catch((error: unknown) => {
       if (signal.aborted) throw signal.reason
+      const fallback = active.aborted ? 'unavailable' : 'activation'
       throw new RemoteError('uwork-experts/failed', 'Could not load the selected expert', {
-        reason: error instanceof ExpertFailure ? error.reason : active.aborted ? 'unavailable' : 'activation',
+        reason: error instanceof ExpertFailure ? error.reason : fallback,
       }, { cause: error })
     })
   }
@@ -182,11 +184,25 @@ export default class ExpertPlaza extends TypertRemoteService {
       active.throwIfAborted()
       await this.runtime.install(owner, pack, async () => {
         if (owner !== await this.owner()) throw new ExpertFailure('changed')
-        try { await this.store.save(owner, id, previous?.expert.revision, { revision, ...(receipt ? { receipt } : {}) }, active) }
+        try {
+          await this.store.save(owner, id, this.storedRevisions.get(id), { revision, ...(receipt ? { receipt } : {}) }, active)
+          this.storedRevisions.set(id, revision)
+        }
         catch (cause) { throw cause instanceof ExpertFailure ? cause : new ExpertFailure('storage', cause) }
       })
       return this.offer(displayCard(pack))
     })
+  }
+
+  /**
+   * Verify ownership before reading a cold task's exact projections.
+   * @param identity - Active employee without credentials.
+   * @param sessionId - Session referenced by the local workspace.
+   * @returns Whether this employee created the task in a direct conversation.
+   */
+  async ownsSession(identity: { orgId: string; userId: string }, sessionId: SessionId): Promise<boolean> {
+    const owner = employeeScope(identity)
+    return this.currentOwner === owner && await this.store.belongsTo(sessionId, owner) && this.currentOwner === owner
   }
 
   /**
@@ -199,7 +215,7 @@ export default class ExpertPlaza extends TypertRemoteService {
   async mobileTask(identity: { orgId: string; userId: string }, sessionId: SessionId, preset: string | null):
   Promise<{ expert?: ExpertCard } | undefined> {
     const owner = employeeScope(identity)
-    if (owner !== this.currentOwner || !await this.store.belongsTo(sessionId, owner)) return undefined
+    if (!await this.ownsSession(identity, sessionId)) return undefined
     if (preset === this.options.template) return {}
     if (!preset?.startsWith('uwork-expert-')) return undefined
     for (const [id, role] of this.runtime.active) {

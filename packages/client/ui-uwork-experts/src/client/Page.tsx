@@ -47,13 +47,14 @@ function Actions({ t, item, confirming, preview, busy, pending, workspace, selec
     <Button size="sm" variant="ghost" onClick={cancel}>{t('cancel')}</Button>
     <Button size="sm" variant="primary" disabled={busy} onClick={approve}>{t('confirm')}</Button>
   </div>
+  const summonLabel = t(pending ? 'waiting' : 'summon')
   return <div className={css.actions}>
     {preview && <Button size="sm" variant="ghost" onClick={show}>{t('details')}</Button>}
     {update && <Button size="sm" variant="outline" disabled={busy} onClick={ask}>{t('update')}</Button>}
     {item.preset ? <Button size="sm" variant="primary" disabled={busy}
       onClick={chat}>{t('chat')}</Button>
       : <Button size="sm" variant="outline" disabled={busy}
-        onClick={summon}>{t(pending ? 'waiting' : 'summon')}</Button>}
+        onClick={summon}>{summonLabel}</Button>}
   </div>
 }
 

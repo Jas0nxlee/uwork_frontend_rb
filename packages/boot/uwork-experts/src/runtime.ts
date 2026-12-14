@@ -138,7 +138,34 @@ export class ExpertRuntime {
     if (previous && previous.pack.expert.revision >= pack.expert.revision) return previous
     const preset = presetName(owner, id)
     this.checkIdle(preset)
+    const release = Promise.withResolvers<void>()
+    const holds: Promise<void>[] = []
+    const signals: AbortSignal[] = []
     this.changing.add(preset)
+    try {
+      // Maintenance prevents a new turn from observing a partially replaced role.
+      try {
+        for (const agent of this.users(preset)) {
+          holds.push(agent.runMaintenance((signal) => {
+            signals.push(signal)
+            return release.promise
+          }))
+        }
+      } catch (cause) { throw new ExpertFailure('busy', cause) }
+      return await this.replace(owner, pack, preset, previous, async () => {
+        if (signals.some(signal => signal.aborted)) throw new ExpertFailure('busy')
+        await persist()
+      })
+    } finally {
+      this.changing.delete(preset)
+      release.resolve()
+      await Promise.all(holds)
+    }
+  }
+
+  private async replace(owner: string, pack: ExpertPack, preset: string, previous: ActiveRole | undefined,
+    persist: () => Promise<void>): Promise<ActiveRole> {
+    const id = pack.expert.id
     let next: ActiveRole | undefined
     try {
       await previous?.retire()
@@ -159,7 +186,7 @@ export class ExpertRuntime {
       }
       await this.refreshTool(owner)
       throw error
-    } finally { this.changing.delete(preset) }
+    }
   }
 
   private async refreshTool(owner: string): Promise<void> {

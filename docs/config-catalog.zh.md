@@ -6453,6 +6453,27 @@ export interface Config extends GatewayConfig {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-uwork-gateway-service -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-uwork-mobile -->
+<a id="deepseek-aidsh-uwork-mobile"></a>
+
+## `@deepseek-ai/dsh-uwork-mobile`
+
+- `inject`: `uworkIdentity` · `uworkModelProvisioning` · `uworkExperts` · `sessionController` · `workspaceRegistry` · `permissionPresets` · `agentPresets` · `agentDefaultModel` · `agents` · `sessions` · `llm`
+- `source`: [`packages/boot/uwork-mobile/src/index.ts`](../packages/boot/uwork-mobile/src/index.ts)
+
+```ts config-catalog
+/** Deployment choices for the phone adapter. The authentication service owns the issuer. */
+export interface Config {
+  /** Optional desktop display label, defaulting to this computer's local hostname. */
+  readonly deviceName?: string
+  /** Trusted primary preset for newly created mobile tasks. */
+  readonly primary: string
+  /** Minimum delay between refreshes of an active device's task index. */
+  readonly refreshMs: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-uwork-mobile -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-uwork-model-provisioning -->
 <a id="deepseek-aidsh-uwork-model-provisioning"></a>
 
@@ -6913,6 +6934,7 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-uwork-enterprise` | — | [`packages/client/ui-uwork-enterprise/src/index.ts`](../packages/client/ui-uwork-enterprise/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-uwork-experts` | — | [`packages/client/ui-uwork-experts/src/index.ts`](../packages/client/ui-uwork-experts/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-uwork-interactions` | — | [`packages/client/ui-uwork-interactions/src/index.ts`](../packages/client/ui-uwork-interactions/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-uwork-mobile` | — | [`packages/client/ui-uwork-mobile/src/index.ts`](../packages/client/ui-uwork-mobile/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-uwork-usage` | — | [`packages/client/ui-uwork-usage/src/index.ts`](../packages/client/ui-uwork-usage/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-uwork-workbench` | — | [`packages/client/ui-uwork-workbench/src/index.ts`](../packages/client/ui-uwork-workbench/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-workflow-run` | — | [`packages/client/ui-workflow-run/src/index.ts`](../packages/client/ui-workflow-run/src/index.ts) |

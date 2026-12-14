@@ -23,6 +23,17 @@ function bench() {
   const models = { refresh: vi.fn().mockResolvedValue({ ok: true, value: { status: 'key-required' } }) }
   return { controller, identity, models, proof, connection }
 }
+it('keeps a ready route active on the first settings read and refreshes on request', async () => {
+  const h = bench()
+  const models = { ...h.models, createManagedKey: vi.fn(), getState: vi.fn().mockResolvedValue({
+    ok: true, value: { status: 'ready', provider: 'managed', modelIds: ['m'], needsModelSelection: false },
+  }) }
+  expect(await collect(openModels(models, true, h.controller.signal, { ...h.proof, reuseReady: true })))
+    .toMatchObject([{ ok: true, value: { status: 'ready' } }])
+  expect(models.refresh).not.toHaveBeenCalled()
+  await collect(openModels(models, true, h.controller.signal, h.proof))
+  expect(models.refresh).toHaveBeenCalledOnce()
+})
 it('publishes authoritative identity changes with public organization labels', async () => {
   const h = bench()
   const values = await collect(openAccount(h.identity as never, h.controller.signal))
@@ -45,7 +56,7 @@ it.each(['ready', 'refused', 'throw', 'aborted', 'aborted-throw', 'signed-out'] 
   if (kind === 'aborted' || kind === 'aborted-throw') h.controller.abort()
   const values = await collect(openModels(h.models as never, kind !== 'signed-out', h.controller.signal, h.proof))
   expect(values.length).toBe(kind.includes('aborted') ? 0 : 1)
-  expect(h.models.refresh).toHaveBeenCalledTimes(kind === 'signed-out' ? 0 : 1)
+  expect(h.models.refresh).toHaveBeenCalledTimes(kind === 'signed-out' || kind.startsWith('aborted') ? 0 : 1)
 })
 it('does not read old Host identity while disconnected', async () => {
   const h = bench()

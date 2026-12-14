@@ -23,11 +23,11 @@
   },
   "files": [
     "lib/index.js",
+    "LICENSE-Youdao",
+    "LICENSE-UWork",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",
-    "LICENSE-Youdao",
-    "LICENSE-UWork",
     "src"
   ],
   "license": "MIT",

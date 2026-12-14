@@ -24,6 +24,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
+打开设置时优先复用当前账号已验证的可用模型。选择**刷新模型**可重新检查授权。
+
 装配 [UWork desktop bundle](../../bundle/uwork-desktop/README.zh.md)，在设置中打开企业账户。如需切换组织，请退出后在原生登录窗口选择组织。此包没有配置字段。
 
 <a id="implementation"></a>

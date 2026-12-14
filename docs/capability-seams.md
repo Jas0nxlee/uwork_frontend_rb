@@ -53,12 +53,15 @@ flowchart LR
   pkg_uwork_gateway_service["uwork-gateway-service"]
   pkg_uwork_model_provisioning["uwork-model-provisioning"]
   pkg_uwork_experts["uwork-experts"]
+  pkg_uwork_mobile["uwork-mobile"]
   pkg_client_ui_uwork_enterprise["client-ui-uwork-enterprise"]
   svc_uworkGateway["ctx.uworkGateway<br/>Enterprise account and usage projections"]
   pkg_client_ui_uwork_usage["client-ui-uwork-usage"]
   pkg_uwork_gateway["uwork-gateway"]
   svc_uworkModelProvisioning["ctx.uworkModelProvisioning<br/>Managed enterprise model routes"]
   pkg_llm_pi_ai["llm-pi-ai"]
+  svc_uworkMobile["ctx.uworkMobile<br/>WeCom phone control"]
+  pkg_client_ui_uwork_mobile["client-ui-uwork-mobile"]
   svc_uworkExperts["ctx.uworkExperts<br/>Scoped expert roles and delegation"]
   pkg_client_ui_uwork_experts["client-ui-uwork-experts"]
   pkg_uwork_company_market["uwork-company-market"]
@@ -606,6 +609,7 @@ flowchart LR
   pkg_uwork_experts --> svc_skills
   pkg_uwork_experts --> svc_uworkExperts
   pkg_uwork_gateway_service --> svc_uworkGateway
+  pkg_uwork_mobile --> svc_uworkMobile
   pkg_uwork_model_provisioning --> svc_uworkModelProvisioning
   pkg_web --> svc_web
   pkg_web_app --> svc_webApp
@@ -805,12 +809,16 @@ flowchart LR
   svc_userQuestions --> pkg_tool_ask_user
   svc_uworkCompanyMarket --> pkg_client_ui_uwork_company_market
   svc_uworkExperts --> pkg_client_ui_uwork_experts
+  svc_uworkExperts --> pkg_uwork_mobile
   svc_uworkGateway --> pkg_client_ui_uwork_usage
   svc_uworkIdentity --> pkg_client_ui_uwork_enterprise
   svc_uworkIdentity --> pkg_uwork_experts
   svc_uworkIdentity --> pkg_uwork_gateway_service
+  svc_uworkIdentity --> pkg_uwork_mobile
   svc_uworkIdentity --> pkg_uwork_model_provisioning
+  svc_uworkMobile --> pkg_client_ui_uwork_mobile
   svc_uworkModelProvisioning --> pkg_client_ui_uwork_enterprise
+  svc_uworkModelProvisioning --> pkg_uwork_mobile
   svc_web --> pkg_tool_web
   svc_webApp --> pkg_harness_dev_context
   svc_webServer --> pkg_client_connection
@@ -863,10 +871,11 @@ flowchart LR
 | `ctx.pluginRegistryProbe` | `core` | [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager) | - | [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager) | - | Races public registry responses on the Host; the Client owns the initial registry recommendation. |
 | `ctx.pluginManager` | `core` | [`plugin-manager`](../packages/boot/plugin-manager) | - | [`plugin-manager`](../packages/boot/plugin-manager) | - | Shares profile package operations with the CLI and reports persisted and running state to Web and agent callers. |
 | `ctx.nativeAuthorization` | `seam` | [`native-authorization`](../packages/credentials/native-authorization) | [`uwork-enterprise`](../packages/credentials/uwork-enterprise) | - | - | Selects one product provider for private Desktop Host/Main authorization; no renderer Remote methods expose navigation or callbacks. |
-| `ctx.uworkIdentity` | `service` | [`uwork-enterprise`](../packages/credentials/uwork-enterprise) | - | [`uwork-gateway-service`](../packages/boot/uwork-gateway-service), [`uwork-model-provisioning`](../packages/llm/uwork-model-provisioning), [`uwork-experts`](../packages/boot/uwork-experts), [`client-ui-uwork-enterprise`](../packages/client/ui-uwork-enterprise) | - | Owns native enterprise sign-in, generation-scoped credential grants and cancellable Host sessions; Clients receive token-free identity projections. |
+| `ctx.uworkIdentity` | `service` | [`uwork-enterprise`](../packages/credentials/uwork-enterprise) | - | [`uwork-gateway-service`](../packages/boot/uwork-gateway-service), [`uwork-model-provisioning`](../packages/llm/uwork-model-provisioning), [`uwork-experts`](../packages/boot/uwork-experts), [`uwork-mobile`](../packages/boot/uwork-mobile), [`client-ui-uwork-enterprise`](../packages/client/ui-uwork-enterprise) | - | Owns native enterprise sign-in, generation-scoped credential grants and cancellable Host sessions; Clients receive token-free identity projections. |
 | `ctx.uworkGateway` | `service` | [`uwork-gateway-service`](../packages/boot/uwork-gateway-service) | - | [`client-ui-uwork-usage`](../packages/client/ui-uwork-usage) | [`uwork-gateway`](../packages/boot/uwork-gateway) | Uses the Host-only gateway protocol client inside the current identity capability; exposes masked account and bounded accounting reads, never keys. |
-| `ctx.uworkModelProvisioning` | `service` | [`uwork-model-provisioning`](../packages/llm/uwork-model-provisioning) | - | [`client-ui-uwork-enterprise`](../packages/client/ui-uwork-enterprise) | [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`uwork-gateway`](../packages/boot/uwork-gateway) | Coordinates generation-owned credential routes and recovery through native model settings; Remote methods project safe state and explicit user actions. |
-| `ctx.uworkExperts` | `service` | [`uwork-experts`](../packages/boot/uwork-experts) | - | [`client-ui-uwork-experts`](../packages/client/ui-uwork-experts) | - | Verifies public role packs, installs private presets and records the account of new direct Sessions. |
+| `ctx.uworkModelProvisioning` | `service` | [`uwork-model-provisioning`](../packages/llm/uwork-model-provisioning) | - | [`client-ui-uwork-enterprise`](../packages/client/ui-uwork-enterprise), [`uwork-mobile`](../packages/boot/uwork-mobile) | [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`uwork-gateway`](../packages/boot/uwork-gateway) | Coordinates generation-owned credential routes and recovery through native model settings; Remote methods project safe state and explicit user actions. |
+| `ctx.uworkMobile` | `service` | [`uwork-mobile`](../packages/boot/uwork-mobile) | - | [`client-ui-uwork-mobile`](../packages/client/ui-uwork-mobile) | - | Authenticates paired employees and forwards approved text commands to owned direct Sessions. |
+| `ctx.uworkExperts` | `service` | [`uwork-experts`](../packages/boot/uwork-experts) | - | [`client-ui-uwork-experts`](../packages/client/ui-uwork-experts), [`uwork-mobile`](../packages/boot/uwork-mobile) | - | Verifies public role packs, installs private presets and records the account of new direct Sessions. |
 | `ctx.uworkCompanyMarket` | `service` | [`uwork-company-market`](../packages/boot/uwork-company-market) | - | [`client-ui-uwork-company-market`](../packages/client/ui-uwork-company-market) | - | Owns anonymous SkillHub discovery, verified content transactions and company-only installation management. |
 | `ctx.connectorAccounts` | `service` | [`client-ui-connector-account`](../packages/client/ui-connector-account) | - | - | - | Holds the accounts CLI app plugins and MCP connectors register and serves their Host-computed displays to the Plugins page through one Remote; authorization pages and notices stay in the browser that started the operation. |
 | `ctx.cliAccounts` | `service` | [`cli-account`](../packages/connector/cli-account) | - | - | - | Holds what each CLI app plugin registers: adds the CLI's absolute path to required runtime context, runs the plugin's account operations one at a time through bounded commands, and registers the account with `ctx.connectorAccounts` while that registry is loaded. |

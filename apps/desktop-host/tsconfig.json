@@ -8,9 +8,11 @@
     "src"
   ],
   "references": [
+    { "path": "../../packages/boot/uwork-mobile" },
     { "path": "../../packages/boot/remote-config" },
     { "path": "../../packages/host/authentication-desktop" },
     { "path": "../../vendor/cordis" },
+    { "path": "../../packages/util/error" },
     { "path": "../../packages/core/agent" },
     { "path": "../../packages/api/workspace-files/tsconfig.host.json" },
     { "path": "../../packages/jobs/jobs" },

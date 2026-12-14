@@ -24,6 +24,8 @@ Show the verified enterprise account, public organization labels, managed-model 
 <a id="use-this-package"></a>
 ## Use this package
 
+Opening Settings reuses the current verified model route when ready. Use **Refresh models** to request a fresh authorization check.
+
 Compose the [UWork desktop bundle](../../bundle/uwork-desktop/README.md). Open Enterprise account in Settings. To switch organizations, sign out and select the organization in the native sign-in window. This package has no configuration fields.
 
 <a id="implementation"></a>

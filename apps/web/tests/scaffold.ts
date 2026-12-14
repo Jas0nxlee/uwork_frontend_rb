@@ -23,7 +23,7 @@
 // assertConsumed for the teardown fixture-consumption check).
 import { existsSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -454,6 +454,8 @@ export interface LaunchOptions {
   }
   /** Reuse an existing harness home so a second Host can verify user settings across origins. */
   harnessHome?: string
+  /** Copy an earlier test's Session and workspace files into fresh roots before either store opens. */
+  restoreFrom?: { sessions: string; storage: string }
 }
 
 /** Dispose the booted tree and remove the owned temp roots and overlay file, reporting every independent cleanup failure. */
@@ -747,6 +749,12 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
   let publicProxy: PrefixProxy | undefined
   let replayHandle: ReplayHandle | undefined
   try {
+    if (options.restoreFrom) {
+      await Promise.all([
+        cp(options.restoreFrom.sessions, persistenceRoot, { recursive: true }),
+        cp(options.restoreFrom.storage, join(workspaceCwd, '.dsh-storages'), { recursive: true }),
+      ])
+    }
     // The proxy takes its browser-facing port before the boot so the mount URL
     // is final by the time any row reads it; its target follows the listener.
     if (publicHost !== undefined && publicPrefix !== undefined) {

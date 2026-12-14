@@ -4354,6 +4354,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'acknowledgement that the Agent accepted the prompt.',
       },
       {
+        signature: 'queueText(sessionId: SessionId, requestId: SessionRequestId, text: string, admit: (agent: Agent) => void): Promise<SessionPromptValue>',
+        description: 'Queue one plain-text Host input through normal prompt validation and request deduplication.',
+        parameters: [{ name: 'sessionId', description: 'Existing direct Session.' }, { name: 'requestId', description: 'Durable id shared across retries.' }, { name: 'text', description: 'Non-empty user text without attachments.' }, { name: 'admit', description: 'Final synchronous check of caller authority, Agent and route before inbox mutation.' }],
+        returns: 'Acceptance receipt, also returned for a previously admitted request.',
+      },
+      {
         signature: '@Remote(\'attachment\') attachment(request: SessionAttachmentRequest): Promise<SessionAttachmentValue>',
         description: 'Read one image from the attachment store after gateway authorization.',
         parameters: [{ name: 'request', description: 'image reference and gateway permission scope; Session existence is not checked.' }],
@@ -6157,6 +6163,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Installed expert and private composition id.',
       },
       {
+        signature: 'async ownsSession(identity: { orgId: string; userId: string }, sessionId: SessionId): Promise<boolean>',
+        description: 'Verify ownership before reading a cold task\'s exact projections.',
+        parameters: [{ name: 'identity', description: 'Active employee without credentials.' }, { name: 'sessionId', description: 'Session referenced by the local workspace.' }],
+        returns: 'Whether this employee created the task in a direct conversation.',
+      },
+      {
         signature: 'async mobileTask(identity: { orgId: string; userId: string }, sessionId: SessionId, preset: string | null): Promise<{ expert?: ExpertCard } | undefined>',
         description: 'Resolve an employee task for mobile use. The caller independently verifies project membership and Session type.',
         parameters: [{ name: 'identity', description: 'Active Host employee grant, excluding credentials.' }, { name: 'sessionId', description: 'Actual Session id.' }, { name: 'preset', description: 'Composition recorded on this Session.' }],
@@ -6200,6 +6212,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     summary: 'Owns only enterprise identity.',
     description: 'Owns only enterprise identity. Personal provider settings and company/personal skills are outside this service.',
     methods: [
+      {
+        signature: 'issuerOrigin(): string',
+        description: 'Resolve the trusted issuer for an authenticated Host capability.',
+        parameters: [],
+        returns: 'The deployment\'s canonical issuer origin, without callback paths or grant data.',
+      },
       {
         signature: '@Remote listOrganizations(): { defaultOrgId: string; organizations: Array<{ orgId: string; label: string }> }',
         description: 'Safe configured organization choices; no callbacks, issuer secrets or tokens.',
@@ -6262,6 +6280,25 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'run', description: 'Host operation; must honor its session signal and keep the token private.' }, { name: 'signal', description: 'optional caller cancellation, combined with identity and plugin lifetimes.' }],
         returns: 'the operation result only while its authenticated generation remains current.',
         throws: ['IdentityError when signed out, expired, revoked or unable to verify a saved grant.'],
+      },
+    ],
+  },
+  {
+    key: 'uworkMobile',
+    summary: 'Keeps the phone transport within the lifetime of a Host-only identity capability.',
+    description: 'Keeps the phone transport within the lifetime of a Host-only identity capability.',
+    methods: [
+      {
+        signature: '@Remote async getState(): Promise<MobileState>',
+        description: 'Read connection state without exposing a session token, relay address or pairing hash.',
+        parameters: [],
+        returns: 'Current device label, account generation, connection phase and safe failure category.',
+      },
+      {
+        signature: '@Remote async setEnabled(enabled: boolean, generation: string, signal: AbortSignal): Promise<MobileState>',
+        description: 'Start or revoke phone access for this sign-in only. No setting is restored on launch.',
+        parameters: [{ name: 'enabled', description: 'Explicit selection in desktop settings.' }, { name: 'generation', description: 'Verified identity shown when the user acted.' }, { name: 'signal', description: 'Cancels the request before opt-in.' }],
+        returns: 'The resulting opt-in and transport status.',
       },
     ],
   },
@@ -7586,6 +7623,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Emitted when safe identity changes or is withdrawn.',
     description: 'Emitted when safe identity changes or is withdrawn. Never contains credentials.',
     parameters: [{ name: 'state', description: 'safe identity projection after the transition.' }],
+  },
+  {
+    name: 'uwork-mobile/write',
+    mode: 'waterfall',
+    signature: '\'uwork-mobile/write\'(next: () => Promise<void>): Promise<void>',
+    summary: 'Hold desktop update admission while submitting or cancelling a mobile task.',
+    description: 'Hold desktop update admission while submitting or cancelling a mobile task.',
+    parameters: [{ name: 'next', description: 'Execute one already authenticated operation.' }],
   },
   {
     name: 'web/providers-changed',
@@ -11060,6 +11105,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MessageSourceMap {\n    user: {\n        kind: \'user\';\n    };\n    model: ModelMessageSource;\n    tool: ToolMessageSource;\n    \'system-prompt\': SystemPromptMessageSource;\n}',
   },
   {
+    name: 'MobileFailure',
+    declaration: 'export type MobileFailure = typeof MobileFailure[keyof typeof MobileFailure];',
+  },
+  {
+    name: 'MobileState',
+    declaration: 'export interface MobileState {\n    status: MobileStatus;\n    deviceName: string;\n    generation: string | null;\n    enabled: boolean;\n    detail?: MobileFailure;\n}',
+  },
+  {
+    name: 'MobileStatus',
+    declaration: 'export type MobileStatus = typeof MobileStatus[keyof typeof MobileStatus];',
+  },
+  {
     name: 'ModDefinition',
     declaration: 'export interface ModDefinition {\n    readonly name: string;\n    readonly version?: string;\n    readonly root?: string;\n    readonly options?: PluginOptions;\n    readonly register: ModRegister;\n}',
   },
@@ -11114,6 +11171,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ModelReasoningEffort',
     declaration: 'export interface ModelReasoningEffort {\n    readonly id: string;\n    readonly name: string;\n    readonly description?: string;\n}',
+  },
+  {
+    name: 'ModelThinkingLevel',
+    declaration: 'export type ModelThinkingLevel = string;',
   },
   {
     name: 'ModEvents',

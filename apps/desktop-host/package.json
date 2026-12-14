@@ -27,6 +27,7 @@
     "koffi": "3.1.1",
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh": "workspace:*",
+    "@deepseek-ai/dsh-error": "workspace:*",
     "@deepseek-ai/dsh-agent": "workspace:*",
     "@deepseek-ai/dsh-app-boot": "workspace:*",
     "@deepseek-ai/dsh-client-connection": "workspace:*",
@@ -42,6 +43,7 @@
     "@deepseek-ai/dsh-remote-config": "workspace:*"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-uwork-mobile": "workspace:*",
     "ws": "^8.21.3",
     "@types/ws": "^8.18.1",
     "@deepseek-ai/dsh-api-gateway": "workspace:*",

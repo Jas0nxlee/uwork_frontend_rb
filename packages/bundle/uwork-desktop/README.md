@@ -23,6 +23,8 @@ Compose UWork presentation, native enterprise sign-in, managed model routes, ent
 <a id="use-this-package"></a>
 ## Use this package
 
+[Mobile control](../../client/ui-uwork-mobile/README.md) in Settings enables WeCom access for the active employee. Phones can create main-assistant tasks and continue existing expert conversations. Approvals stay on the desktop.
+
 Open [Experts](../../client/ui-uwork-experts/README.md) to summon one of six bundled specialists, start a project conversation or get a verified public update. The main assistant can delegate to a summoned expert.
 
 The local profile must resolve this bundle and its dependencies. Configure its package.json in this order:

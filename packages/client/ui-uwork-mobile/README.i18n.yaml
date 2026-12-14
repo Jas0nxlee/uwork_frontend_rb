@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-uwork-mobile/README.md
+/:
+  en: e9296d0796d5cc9e
+  zh: f795a67050f11875
+/deepseek-ai-dsh-client-ui-uwork-mobile:
+  en: 73248703fc5e20b8
+  zh: 16a1dc573f100ccc
+/deepseek-ai-dsh-client-ui-uwork-mobile/summary:
+  en: a05e8b38f23ee423
+  zh: 9984e392ae26f534
+/deepseek-ai-dsh-client-ui-uwork-mobile/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: 9a71b7a52fe624ac
+/deepseek-ai-dsh-client-ui-uwork-mobile/use-this-package:
+  en: 2b26ed26aa373c91
+  zh: 21e1478f6a97c083
+/deepseek-ai-dsh-client-ui-uwork-mobile/understand-the-implementation:
+  en: e2a5c66020a3c098
+  zh: 639ffaf03ca8f427
+/deepseek-ai-dsh-client-ui-uwork-mobile/further-exploration:
+  en: f631d3abad8fa647
+  zh: 29df858deab290d1
+/deepseek-ai-dsh-client-ui-uwork-mobile/model-experience:
+  en: 476eea3e81257741
+  zh: 7e287e3a6524d913
+/deepseek-ai-dsh-client-ui-uwork-mobile/model-experience/kv-cache-effect:
+  en: 0cc27e9e46fb1bcf
+  zh: fdbcdb66b3fc7848
+/deepseek-ai-dsh-client-ui-uwork-mobile/known-limitations-and-deferred-work:
+  en: 8fd26af1f89b41b6
+  zh: fd870c414aa28ddd
+/deepseek-ai-dsh-client-ui-uwork-mobile/known-limitations-and-deferred-work/dev-note:
+  en: 2321d08b3f137377
+  zh: c9310f3bfca1e6fe

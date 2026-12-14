@@ -27,6 +27,7 @@ function isAborted(signal: AbortSignal): boolean { return signal.aborted }
 
 /** Apply-world authority and completed-action proof for a model read. */
 export interface ModelReadProof {
+  readonly reuseReady?: boolean
   readonly owner: string
   readonly completedCreation: number
   readonly readIdentity: TypertClientRemote['uworkIdentity']['getState']
@@ -77,7 +78,10 @@ export async function* openModels(
 ): AsyncIterable<RemoteResult<ModelProvisioningState>> {
   if (!authenticated) { yield { ok: true, value: { status: 'signed-out' } }; return }
   try {
-    const result = await remote.refresh(signal)
+    if (isAborted(signal)) return
+    const current = proof.reuseReady ? await remote.getState(signal) : undefined
+    if (isAborted(signal)) return
+    const result = current?.ok && current.value.status === 'ready' ? current : await remote.refresh(signal)
     if (isAborted(signal)) return
     if (result.ok) {
       const identity = await proof.readIdentity()

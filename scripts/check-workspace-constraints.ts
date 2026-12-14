@@ -270,6 +270,9 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@deepseek-ai/dsh-sandbox-windows-acl': ['lib/runner.js', 'lib/types-*.js', 'assets'],
   '@deepseek-ai/dsh-skill-badge': ['assets'],
   '@deepseek-ai/dsh-skill-office': ['assets'],
+  '@deepseek-ai/dsh-uwork-distribution': ['LICENSE-Youdao', 'LICENSE-UWork'],
+  '@deepseek-ai/dsh-uwork-experts': ['assets'],
+  '@deepseek-ai/dsh-uwork-mobile': ['LICENSE-UWork'],
   '@deepseek-ai/dsh-subprocess': ['lib/control.js'],
   // The execution host daemon is copied alone to another machine as its own bundle.
   '@deepseek-ai/dsh-exec-host': ['lib/daemon.js'],

@@ -171,6 +171,15 @@ it('syncs after login, seals routes after logout and observes cross-process iden
   getState.mockResolvedValue({ status: 'signed-out' })
   expect(await f.ctx.uworkModelProvisioning.getState(new AbortController().signal)).toEqual({ status: 'signed-out' })
 })
+it('rechecks the authorized model route after a cancelled settings read', async () => {
+  const f = await fixture({ gateway: true })
+  identity(f.ctx)
+  gateway()
+  const signal = new AbortController().signal
+  expect((await f.ctx.uworkModelProvisioning.refresh(signal)).status).toBe('ready')
+  await f.ctx.uworkModelProvisioning.refresh(AbortSignal.abort())
+  expect((await f.ctx.uworkModelProvisioning.getState(signal)).status).toBe('ready')
+})
 it('classifies identity absence and backend failures without serializing private upstream errors', async () => {
   const f = await fixture({ gateway: true }); const signal = new AbortController().signal
   expect(await f.ctx.uworkModelProvisioning.refresh(signal)).toEqual({ status: 'error', reason: 'storage' })
