@@ -1,5 +1,11 @@
 name: UWork Next download page
 on:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/uwork-download.yml
+      - .github/scripts/uwork-oss/download.html
+      - .github/scripts/uwork-oss/download.mjs
   workflow_dispatch:
   workflow_call:
 
