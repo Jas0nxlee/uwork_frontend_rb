@@ -317,3 +317,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: gh workflow run wecom-release-sync.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH" -f tag="uwork-v$BUILD_VERSION"
+
+  download-page:
+    needs: mirror-next
+    permissions:
+      contents: read
+      id-token: write
+      pages: write
+    uses: ./.github/workflows/uwork-download.yml
