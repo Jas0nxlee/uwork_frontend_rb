@@ -36,6 +36,7 @@ import { desktopTargetPlatform, preparedElectronExecutable, resolveDesktopBuildT
 import { desktopRuntimeFileExclusion } from './runtime-file-policy.ts'
 import { verifyAppCastHelper } from './verify-app-cast-helper.ts'
 import { buildCuaAnimator } from './build-cua-animator.ts'
+import { prepareMacOSCuaHelper } from './macos-cua-helper.ts'
 import { verifyWindowsCuaHelper } from './verify-windows-cua-helper.ts'
 import { downloadRuntimeNpmPackage } from '../../../scripts/primary-runtime/prepare.ts'
 import { selectOfficeEngine } from '../../../scripts/libreoffice-packages.mjs'
@@ -180,6 +181,11 @@ async function main(): Promise<void> {
     }
     if (!existsSync(join(DSH_OUTPUT_ROOT, 'node_modules', '@deepseek-ai', `libreoffice-kit-${officeEngine}`, 'prebuilds.json'))) {
       throw new Error(`desktop runtime: missing required LibreOffice engine ${officeEngine}`)
+    }
+    if (target.platform === 'darwin') {
+      const scratch = process.env.DSH_DESKTOP_UNSIGNED === '1' ? join(BUILD_ROOT, 'cua-build') : undefined
+      await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:macos-cua-helper',
+        async () => { prepareMacOSCuaHelper(DSH_OUTPUT_ROOT, target.arch, scratch) })
     }
     if (target.platform === 'win32') {
       verifyWindowsCuaHelper(DSH_OUTPUT_ROOT, target.arch)

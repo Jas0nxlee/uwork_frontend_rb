@@ -1,4 +1,4 @@
-// A helper-owned drag source accompanies System Settings without requiring Accessibility access.
+// The helper can identify its own bundle before the user grants it any permissions.
 import AppKit
 import ApplicationServices
 import Foundation
@@ -9,6 +9,10 @@ struct PermissionGuideText: Sendable {
     let finderLabel: String
     let unavailableMessage: String
     let settingsMessage: String
+    let copyPathLabel: String
+    let copiedLabel: String
+    let copyFailureMessage: String
+    let dropFailureMessage: String
 }
 
 struct PermissionGuideApplication: Sendable {
@@ -23,6 +27,22 @@ struct PermissionGuideApplication: Sendable {
             throw NativeFailure(code: "APPLICATION_UNAVAILABLE", message: "The permission application is unavailable; enable Computer Use again")
         }
         return url
+    }
+
+    @MainActor func copyPath(to pasteboard: NSPasteboard) throws(NativeFailure) -> Bool {
+        let path = try validatedURL().path
+        pasteboard.clearContents()
+        return pasteboard.setString(path, forType: .string)
+    }
+
+    @MainActor func dragItem() throws(NativeFailure) -> NSPasteboardItem {
+        let bundle = try validatedURL()
+        let item = NSPasteboardItem()
+        guard item.setString(bundle.absoluteString, forType: .fileURL),
+              item.setString(bundle.absoluteString, forType: .URL) else {
+            throw NativeFailure(code: "APPLICATION_UNAVAILABLE", message: "Could not prepare the permission application for dragging")
+        }
+        return item
     }
 }
 
@@ -142,6 +162,9 @@ enum PermissionGuidePlacement {
     private var failureLabel: NSTextField?
     private var instructionLabel: NSTextField?
     private var text: PermissionGuideText?
+    private var application: PermissionGuideApplication?
+    private weak var copyButton: NSButton?
+    private var copiedAt: Int?
     private var windowFollow: PermissionGuideWindowFollow?
     private var dragging = false
     private var settingsOpenFailed = false
@@ -153,6 +176,7 @@ enum PermissionGuidePlacement {
         _ = try application.validatedURL()
         self.owner = owner
         self.text = text
+        self.application = application
         self.granted = granted
         returnApplication = previousApplication?.bundleIdentifier == "com.apple.systempreferences" ? nil : previousApplication
         dragging = false
@@ -197,7 +221,7 @@ enum PermissionGuidePlacement {
         ])
 
         let gesture = NSImageView()
-        gesture.image = NSImage(systemSymbolName: "hand.draw", accessibilityDescription: nil)?
+        gesture.image = NSImage(systemSymbolName: "plus.circle", accessibilityDescription: nil)?
             .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 27, weight: .semibold))
         gesture.contentTintColor = .systemBlue
         gesture.translatesAutoresizingMaskIntoConstraints = false
@@ -227,11 +251,15 @@ enum PermissionGuidePlacement {
             }, dragEnded: { [weak self, weak panel] operation in
                 guard let self, let panel, self.panel === panel else { return }
                 self.dragging = false
-                if operation.isEmpty { self.update() }
-                else { self.dismiss(activatePrevious: false) }
+                if operation.isEmpty { self.showFailure(text.dropFailureMessage) }
+                self.update()
             }, reportFailure: { [weak self] in self?.showFailure(text.unavailableMessage) })
         panel.initialFirstResponder = item
-        let row = NSStackView(views: [back, item])
+        let copy = NSButton(title: text.copyPathLabel, target: self, action: #selector(copyPath(_:)))
+        copy.bezelStyle = .rounded
+        copy.setContentCompressionResistancePriority(.required, for: .horizontal)
+        copyButton = copy
+        let row = NSStackView(views: [back, item, copy])
         row.orientation = .horizontal
         row.alignment = .centerY
         row.spacing = 12
@@ -289,6 +317,20 @@ enum PermissionGuidePlacement {
 
     @objc private func goBack() { dismiss(activatePrevious: true) }
 
+    @objc private func copyPath(_ sender: NSButton) {
+        guard let application, let text else { return }
+        do {
+            guard try application.copyPath(to: .general) else {
+                showFailure(text.copyFailureMessage)
+                return
+            }
+            copiedAt = NSPasteboard.general.changeCount
+            sender.title = text.copiedLabel
+            if !settingsOpenFailed { failureLabel?.isHidden = true }
+            updatePosition()
+        } catch { showFailure(text.unavailableMessage) }
+    }
+
     private func dismiss(activatePrevious: Bool) {
         timer?.invalidate()
         timer = nil
@@ -301,6 +343,9 @@ enum PermissionGuidePlacement {
         failureLabel = nil
         instructionLabel = nil
         text = nil
+        application = nil
+        copyButton = nil
+        copiedAt = nil
         windowFollow?.invalidate()
         windowFollow = nil
         dragging = false
@@ -318,6 +363,10 @@ enum PermissionGuidePlacement {
     private func update() {
         guard panel != nil, !dragging else { return }
         if granted?() == true { dismiss(activatePrevious: false); return }
+        if let copiedAt, copiedAt != NSPasteboard.general.changeCount, let text {
+            copyButton?.title = text.copyPathLabel
+            self.copiedAt = nil
+        }
         updatePosition()
     }
 
@@ -463,6 +512,8 @@ enum PermissionGuidePlacement {
         layer?.borderColor = NSColor.separatorColor.cgColor
         let image = NSImageView(image: icon)
         let label = NSTextField(labelWithString: application.name)
+        label.lineBreakMode = .byTruncatingMiddle
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         label.font = .systemFont(ofSize: 15)
         image.translatesAutoresizingMaskIntoConstraints = false
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -522,8 +573,9 @@ enum PermissionGuidePlacement {
 
     override func mouseDragged(with event: NSEvent) {
         do {
-            let item = NSDraggingItem(pasteboardWriter: try application.validatedURL() as NSURL)
-            item.setDraggingFrame(NSRect(x: 10, y: 7, width: 30, height: 30), contents: icon)
+            let item = NSDraggingItem(pasteboardWriter: try application.dragItem())
+            let point = convert(event.locationInWindow, from: nil)
+            item.setDraggingFrame(NSRect(x: point.x - 15, y: point.y - 15, width: 30, height: 30), contents: icon)
             beginDraggingSession(with: [item], event: event, source: self)
         } catch { reportFailure() }
     }
@@ -540,7 +592,9 @@ enum PermissionGuidePlacement {
         dragBegan()
     }
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) { dragEnded(operation) }
-    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { .copy }
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        [.copy, .link, .generic]
+    }
     func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { true }
 
     @objc private func showInFinder() {

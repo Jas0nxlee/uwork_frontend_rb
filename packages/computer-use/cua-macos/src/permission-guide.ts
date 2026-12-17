@@ -7,31 +7,48 @@ export const PermissionSettingsParameters = z.object({ settingsMessage: z.string
 /** Native-only guide fields, validated again by the Swift request parser. */
 export const PermissionGuideParameters = PermissionSettingsParameters.extend({
   instruction: z.string().min(1), backLabel: z.string().min(1), finderLabel: z.string().min(1),
+  copyPathLabel: z.string().min(1), copiedLabel: z.string().min(1),
+  copyFailureMessage: z.string().min(1), dropFailureMessage: z.string().min(1),
   unavailableMessage: z.string().min(1), pollIntervalMs: z.number().int().min(100).max(2 ** 31 - 1),
 })
 
 const en = {
-  instruction: 'Drag {application} to the list in System Settings to allow {permission}',
+  accessibilityGuide: 'In macOS 27.3 or later, click + under System & App Protection Override and choose {application} from Recently Requested. To browse, copy its path, click + and press ⇧⌘G in the file picker.',
+  screenRecordingGuide: 'Enable {application} in the upper recording list. If missing, copy its path, click + below that list, press ⇧⌘G and paste.',
+  copyPathLabel: 'Copy path',
+  copiedLabel: 'Copied',
+  copyFailureMessage: 'Could not copy the path. Use Show in Finder.',
+  dropFailureMessage: 'Drop not accepted. Use + to select the app.',
   backLabel: 'Back',
   finderLabel: 'Show in Finder',
   unavailableMessage: 'Application unavailable. Enable Computer Use again and retry.',
   settingsMessage: 'Open System Settings > Privacy & Security > {permission} manually.',
-  accessibility: 'Accessibility',
-  screenRecording: 'Screen Recording',
+  accessibility: 'System & App Protection Override (Accessibility before macOS 27.3)',
+  screenRecording: 'Screen & System Audio Recording',
 }
 
 const zh = {
-  instruction: '将 {application} 拖入系统设置中的列表以允许{permission}',
+  accessibilityGuide: '在“系统与App保护覆盖”（macOS 27.3 起）点“＋”，从“最近请求”选 {application}。未列出时，复制路径，点“＋”选取 App，按 ⇧⌘G 粘贴。',
+  screenRecordingGuide: '在“录屏与系统录音”上方列表中开启 {application}。未列出时，先复制路径，点该列表下的“＋”，按 ⇧⌘G 粘贴。',
+  copyPathLabel: '复制路径',
+  copiedLabel: '已复制',
+  copyFailureMessage: '复制失败，请在 Finder 中显示此应用。',
+  dropFailureMessage: '系统未接收拖放，请点“＋”添加应用。',
   backLabel: '返回',
   finderLabel: '在 Finder 中显示',
   unavailableMessage: '找不到此应用。请重新启用“自动电脑操作”插件后重试',
-  settingsMessage: '请手动打开系统设置 > 隐私与安全性 > {permission}',
-  accessibility: '辅助功能',
-  screenRecording: '屏幕录制',
+  settingsMessage: '请手动打开系统设置 > 隐私与安全 > {permission}',
+  accessibility: '系统与App保护覆盖（macOS 27.3 以前为“辅助功能”）',
+  screenRecording: '录屏与系统录音（屏幕录制）',
 } satisfies typeof en
 
 const ja = {
-  instruction: '{permission}を許可するには、{application}をシステム設定の一覧にドラッグしてください',
+  accessibilityGuide: '「＋」を押して {application} を選択します。表示されない場合はパスをコピーし、ファイル選択画面で ⇧⌘G を押してペーストします。',
+  screenRecordingGuide: '上の画面収録リストで {application} をオンにします。なければパスをコピーし、「＋」を押し、⇧⌘G でペーストします。',
+  copyPathLabel: 'パスをコピー',
+  copiedLabel: 'コピー済み',
+  copyFailureMessage: 'コピーできません。Finder で表示してください。',
+  dropFailureMessage: 'ドロップできません。「＋」から追加してください。',
   backLabel: '戻る',
   finderLabel: 'Finder で表示',
   unavailableMessage: 'アプリが見つかりません。Computer Use を再度有効にしてください。',
@@ -41,7 +58,12 @@ const ja = {
 } satisfies typeof en
 
 const es = {
-  instruction: 'Arrastra {application} a la lista de Configuración del sistema para permitir {permission}',
+  accessibilityGuide: 'Pulsa + y elige {application}. Si no aparece, copia la ruta y pulsa ⇧⌘G en el selector de archivos para pegarla.',
+  screenRecordingGuide: 'Activa {application} en la lista superior. Si no aparece, copia la ruta, pulsa + y usa ⇧⌘G para pegarla.',
+  copyPathLabel: 'Copiar ruta',
+  copiedLabel: 'Copiada',
+  copyFailureMessage: 'No se pudo copiar la ruta. Usa Mostrar en Finder.',
+  dropFailureMessage: 'No se pudo soltar la app. Pulsa + para añadirla.',
   backLabel: 'Volver',
   finderLabel: 'Mostrar en Finder',
   unavailableMessage: 'Aplicación no disponible. Vuelve a activar Computer Use e inténtalo de nuevo.',
@@ -51,7 +73,12 @@ const es = {
 } satisfies typeof en
 
 const fr = {
-  instruction: 'Glissez {application} dans la liste des Réglages Système pour autoriser {permission}',
+  accessibilityGuide: 'Cliquez sur + et choisissez {application}. Si elle manque, copiez le chemin et appuyez sur ⇧⌘G dans le sélecteur pour le coller.',
+  screenRecordingGuide: 'Activez {application} dans la liste du haut. Si elle manque, copiez le chemin, cliquez sur + puis utilisez ⇧⌘G pour le coller.',
+  copyPathLabel: 'Copier le chemin',
+  copiedLabel: 'Copié',
+  copyFailureMessage: 'Copie impossible. Utilisez Afficher dans le Finder.',
+  dropFailureMessage: 'Dépôt refusé. Utilisez + pour ajouter l’app.',
   backLabel: 'Retour',
   finderLabel: 'Afficher dans le Finder',
   unavailableMessage: 'Application introuvable. Réactivez Computer Use et réessayez.',
@@ -61,7 +88,12 @@ const fr = {
 } satisfies typeof en
 
 const de = {
-  instruction: 'Ziehe {application} in die Liste in den Systemeinstellungen, um {permission} zu erlauben',
+  accessibilityGuide: 'Klicke auf + und wähle {application}. Fehlt die App, kopiere den Pfad und füge ihn mit ⇧⌘G im Dateidialog ein.',
+  screenRecordingGuide: 'Aktiviere {application} in der oberen Liste. Fehlt die App, kopiere den Pfad, klicke auf + und füge ihn mit ⇧⌘G ein.',
+  copyPathLabel: 'Pfad kopieren',
+  copiedLabel: 'Kopiert',
+  copyFailureMessage: 'Kopieren fehlgeschlagen. Nutze „Im Finder anzeigen“.',
+  dropFailureMessage: 'Ablegen abgelehnt. Füge die App über + hinzu.',
   backLabel: 'Zurück',
   finderLabel: 'Im Finder anzeigen',
   unavailableMessage: 'Anwendung nicht verfügbar. Aktiviere Computer Use erneut.',
@@ -71,7 +103,12 @@ const de = {
 } satisfies typeof en
 
 const ru = {
-  instruction: 'Перетащите {application} в список в Системных настройках, чтобы разрешить {permission}',
+  accessibilityGuide: 'Нажмите + и выберите {application}. Если приложения нет, скопируйте путь и нажмите ⇧⌘G в окне выбора, чтобы вставить его.',
+  screenRecordingGuide: 'Включите {application} в верхнем списке. Если приложения нет, скопируйте путь, нажмите + и вставьте путь через ⇧⌘G.',
+  copyPathLabel: 'Скопировать путь',
+  copiedLabel: 'Скопировано',
+  copyFailureMessage: 'Не удалось скопировать путь. Выберите «Показать в Finder».',
+  dropFailureMessage: 'Перетаскивание отклонено. Добавьте приложение через +.',
   backLabel: 'Назад',
   finderLabel: 'Показать в Finder',
   unavailableMessage: 'Приложение недоступно. Снова включите Computer Use и повторите попытку.',
@@ -81,7 +118,12 @@ const ru = {
 } satisfies typeof en
 
 const pt = {
-  instruction: 'Arraste {application} para a lista nos Ajustes do Sistema para permitir {permission}',
+  accessibilityGuide: 'Clique em + e selecione {application}. Se o app não aparecer, copie o caminho e pressione ⇧⌘G no seletor de arquivos para colá-lo.',
+  screenRecordingGuide: 'Ative {application} na lista superior. Se não aparecer, copie o caminho, clique em + e pressione ⇧⌘G para colá-lo.',
+  copyPathLabel: 'Copiar caminho',
+  copiedLabel: 'Copiado',
+  copyFailureMessage: 'Falha ao copiar. Use Mostrar no Finder.',
+  dropFailureMessage: 'O sistema não aceitou o item. Adicione o app com +.',
   backLabel: 'Voltar',
   finderLabel: 'Mostrar no Finder',
   unavailableMessage: 'Aplicativo indisponível. Ative Computer Use novamente e tente de novo.',
@@ -104,7 +146,9 @@ export function createPermissionParameters(pollIntervalMs: number): CuaBackend['
     const settingsMessage = text.settingsMessage.replace('{permission}', text[permission])
     if (method === 'openPermissionSettings') return { permission, settingsMessage }
     return { permission, settingsMessage, pollIntervalMs,
-      instruction: text.instruction.replace('{permission}', text[permission]),
+      instruction: permission === 'accessibility' ? text.accessibilityGuide : text.screenRecordingGuide,
+      copyPathLabel: text.copyPathLabel, copiedLabel: text.copiedLabel,
+      copyFailureMessage: text.copyFailureMessage, dropFailureMessage: text.dropFailureMessage,
       backLabel: text.backLabel, finderLabel: text.finderLabel, unavailableMessage: text.unavailableMessage }
   }
 }

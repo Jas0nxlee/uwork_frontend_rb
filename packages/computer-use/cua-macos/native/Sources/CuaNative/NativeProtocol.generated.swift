@@ -25,7 +25,7 @@ enum NativeProtocol {
         "permissionStatus": [],
         "pressKey": ["appHandle", "key", "modifiers", "useSystemInput", "windowId"],
         "releaseHeldInputs": [],
-        "requestPermission": ["backLabel", "finderLabel", "instruction", "permission", "pollIntervalMs", "settingsMessage", "unavailableMessage"],
+        "requestPermission": ["backLabel", "copiedLabel", "copyFailureMessage", "copyPathLabel", "dropFailureMessage", "finderLabel", "instruction", "permission", "pollIntervalMs", "settingsMessage", "unavailableMessage"],
         "screenshot": ["appHandle", "windowId"],
         "scroll": ["appHandle", "deltaLinesX", "deltaLinesY", "snapshotId", "windowId", "x", "y"],
         "selectText": ["appHandle", "elementId", "prefix", "selectionType", "snapshotId", "suffix", "text", "windowId"],

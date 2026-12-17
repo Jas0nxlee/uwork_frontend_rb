@@ -7,10 +7,20 @@ import Foundation
 @MainActor struct SystemPermissionActions {
     var accessibility: @MainActor () -> Bool
     var screenRecording: @MainActor () -> Bool
+    var requestAccessibility: @MainActor () -> Void
+    var requestScreenRecording: @MainActor () -> Void
     var open: (URL) -> Bool
 
     static func system() -> Self {
         Self(accessibility: { AXIsProcessTrusted() }, screenRecording: { CGPreflightScreenCaptureAccess() },
+             requestAccessibility: {
+                 let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+                 _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+             },
+             requestScreenRecording: {
+                 // The permission dialog can outlive the request. Keep the guide and status queries responsive.
+                 DispatchQueue.global(qos: .userInitiated).async { _ = CGRequestScreenCaptureAccess() }
+             },
              open: { NSWorkspace.shared.open($0) })
     }
 }
@@ -51,9 +61,14 @@ import Foundation
 
     func request(_ permission: String, owner: UUID, text: PermissionGuideText, interval: TimeInterval) throws -> JSONValue {
         let observe: @MainActor () -> Bool
+        let prompt: @MainActor () -> Void
         switch permission {
-        case "accessibility": observe = actions.accessibility
-        case "screenRecording": observe = actions.screenRecording
+        case "accessibility":
+            observe = actions.accessibility
+            prompt = actions.requestAccessibility
+        case "screenRecording":
+            observe = actions.screenRecording
+            prompt = actions.requestScreenRecording
         default: throw RequestParameters.invalid("permission must be accessibility or screenRecording")
         }
         var guideFailure: NativeFailure?
@@ -64,6 +79,7 @@ import Foundation
                 }
                 try guide.show(application: PermissionGuideApplication(url: URL(fileURLWithPath: path), identifier: identifier),
                                text: text, owner: owner, interval: interval, granted: observe)
+                prompt()
             } catch {
                 guide.dismiss()
                 guideFailure = error.code == "APPLICATION_UNAVAILABLE"

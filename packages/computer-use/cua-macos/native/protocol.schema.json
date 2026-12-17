@@ -1571,6 +1571,22 @@
               "type": "string",
               "minLength": 1
             },
+            "copyPathLabel": {
+              "type": "string",
+              "minLength": 1
+            },
+            "copiedLabel": {
+              "type": "string",
+              "minLength": 1
+            },
+            "copyFailureMessage": {
+              "type": "string",
+              "minLength": 1
+            },
+            "dropFailureMessage": {
+              "type": "string",
+              "minLength": 1
+            },
             "unavailableMessage": {
               "type": "string",
               "minLength": 1
@@ -1587,6 +1603,10 @@
             "instruction",
             "backLabel",
             "finderLabel",
+            "copyPathLabel",
+            "copiedLabel",
+            "copyFailureMessage",
+            "dropFailureMessage",
             "unavailableMessage",
             "pollIntervalMs"
           ],

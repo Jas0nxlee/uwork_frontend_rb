@@ -1611,14 +1611,19 @@ it('routes permission actions through the macOS provider with the Client languag
   await f.ctx.cuaAccess.requestPermission('accessibility', 'zh')
   expect(native.request).toHaveBeenLastCalledWith('requestPermission', {
     permission: 'accessibility', pollIntervalMs: 1000,
-    instruction: '将 {application} 拖入系统设置中的列表以允许辅助功能', backLabel: '返回', finderLabel: '在 Finder 中显示',
+    instruction: '在“系统与App保护覆盖”（macOS 27.3 起）点“＋”，从“最近请求”选 {application}。未列出时，复制路径，点“＋”选取 App，按 ⇧⌘G 粘贴。',
+    copyPathLabel: '复制路径',
+    copiedLabel: '已复制',
+    copyFailureMessage: '复制失败，请在 Finder 中显示此应用。',
+    dropFailureMessage: '系统未接收拖放，请点“＋”添加应用。',
+    backLabel: '返回', finderLabel: '在 Finder 中显示',
     unavailableMessage: '找不到此应用。请重新启用“自动电脑操作”插件后重试',
-    settingsMessage: '请手动打开系统设置 > 隐私与安全性 > 辅助功能',
+    settingsMessage: '请手动打开系统设置 > 隐私与安全 > 系统与App保护覆盖（macOS 27.3 以前为“辅助功能”）',
   }, expect.any(AbortSignal))
   native.request.mockResolvedValueOnce({ opened: true })
   await f.ctx.cuaAccess.openSettings('screenRecording', 'en')
   expect(native.request).toHaveBeenLastCalledWith('openPermissionSettings', {
-    permission: 'screenRecording', settingsMessage: 'Open System Settings > Privacy & Security > Screen Recording manually.',
+    permission: 'screenRecording', settingsMessage: 'Open System Settings > Privacy & Security > Screen & System Audio Recording manually.',
   }, expect.any(AbortSignal))
 })
 

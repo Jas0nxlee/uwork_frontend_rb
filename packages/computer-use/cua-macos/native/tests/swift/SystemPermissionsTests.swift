@@ -29,19 +29,29 @@ import Testing
 }
 
 private let copy = PermissionGuideText(instruction: "Drag {application} to allow access", backLabel: "Back",
-    finderLabel: "Show in Finder", unavailableMessage: "Application unavailable", settingsMessage: "Open System Settings manually")
+    finderLabel: "Show in Finder", unavailableMessage: "Application unavailable", settingsMessage: "Open System Settings manually",
+    copyPathLabel: "Copy path", copiedLabel: "Copied", copyFailureMessage: "Copy failed", dropFailureMessage: "Use Add")
 private let application = JSONValue.object(["name": .string("Helper.app"), "path": .string("/generation/Helper.app"), "bundleId": .string("test.helper")])
+
+private func unexpectedPrompt() { Issue.record("Unexpected native permission request") }
 
 @MainActor @Test(arguments: ["accessibility", "screenRecording"])
 func permissionRequestOpensTheNativeGuideAndMatchingSettings(permission: String) throws {
     var opened: [URL] = []
+    var prompts: [String] = []
     var allowed = false
     let guide = GuideFixture()
     let owner = UUID()
-    let actions = SystemPermissionActions(accessibility: { allowed }, screenRecording: { allowed }, open: { opened.append($0); return true })
+    let actions = SystemPermissionActions(
+        accessibility: { permission != "accessibility" || allowed }, screenRecording: { permission != "screenRecording" || allowed },
+        requestAccessibility: { prompts.append("accessibility") }, requestScreenRecording: { prompts.append("screenRecording") },
+        open: { opened.append($0); return true })
     let permissions = SystemPermissions(application: application, actions: actions, guide: guide)
     #expect(!guide.isOpen)
+    #expect(permissions.status()[permission] == .bool(false))
+    #expect(prompts.isEmpty)
     let state = try permissions.request(permission, owner: owner, text: copy, interval: 1)
+    #expect(prompts == [permission])
     #expect(state[permission] == .bool(false))
     #expect(state["launchApplication"]["name"] == .string("Helper.app"))
     #expect(state["launchApplication"]["bundleId"] == .null)
@@ -53,6 +63,7 @@ func permissionRequestOpensTheNativeGuideAndMatchingSettings(permission: String)
     allowed = true
     #expect(guide.granted?() == true)
     #expect(permissions.status()[permission] == .bool(true))
+    #expect(prompts == [permission])
     permissions.closeGuide(owner: UUID())
     #expect(guide.isOpen)
     permissions.closeGuide(owner: owner)
@@ -62,8 +73,10 @@ func permissionRequestOpensTheNativeGuideAndMatchingSettings(permission: String)
 @MainActor @Test
 func settingsFailureRetainsTheNativeGuideWithManualInstructions() throws {
     let guide = GuideFixture()
+    var prompted = false
     let permissions = SystemPermissions(application: application,
-        actions: SystemPermissionActions(accessibility: { false }, screenRecording: { false }, open: { _ in false }), guide: guide)
+        actions: SystemPermissionActions(accessibility: { false }, screenRecording: { false },
+            requestAccessibility: { prompted = true }, requestScreenRecording: unexpectedPrompt, open: { _ in false }), guide: guide)
     do {
         _ = try permissions.request("accessibility", owner: UUID(), text: copy, interval: 1)
         Issue.record("Settings-open failure was accepted")
@@ -71,17 +84,19 @@ func settingsFailureRetainsTheNativeGuideWithManualInstructions() throws {
         #expect(failure.code == "SETTINGS_UNAVAILABLE")
         #expect(failure.message == copy.settingsMessage)
     }
-    #expect(guide.isOpen && guide.settingsFailure)
+    #expect(prompted && guide.isOpen && guide.settingsFailure)
 }
 
-@MainActor @Test
-func grantedPermissionsOpenSettingsWithoutCreatingAGuide() throws {
+@MainActor @Test(arguments: ["accessibility", "screenRecording"])
+func grantedPermissionsOpenSettingsWithoutCreatingAGuide(permission: String) throws {
     let guide = GuideFixture()
     var opened = false
     guide.isOpen = true
     let permissions = SystemPermissions(application: application,
-        actions: SystemPermissionActions(accessibility: { true }, screenRecording: { true }, open: { _ in opened = true; return true }), guide: guide)
-    #expect(try permissions.request("screenRecording", owner: UUID(), text: copy, interval: 1)["screenRecording"] == .bool(true))
+        actions: SystemPermissionActions(accessibility: { true }, screenRecording: { true },
+            requestAccessibility: unexpectedPrompt, requestScreenRecording: unexpectedPrompt,
+            open: { _ in opened = true; return true }), guide: guide)
+    #expect(try permissions.request(permission, owner: UUID(), text: copy, interval: 1)[permission] == .bool(true))
     #expect(opened && !guide.isOpen)
 }
 
@@ -91,7 +106,9 @@ func unavailablePermissionApplicationsStillOpenSettings(identified: Bool) throws
     guide.showFailure = NativeFailure(code: "APPLICATION_UNAVAILABLE", message: "Native bundle validation failed")
     var opened: [URL] = []
     let permissions = SystemPermissions(application: identified ? application : nil,
-        actions: SystemPermissionActions(accessibility: { false }, screenRecording: { false }, open: { opened.append($0); return true }),
+        actions: SystemPermissionActions(accessibility: { false }, screenRecording: { false },
+            requestAccessibility: unexpectedPrompt, requestScreenRecording: unexpectedPrompt,
+            open: { opened.append($0); return true }),
         guide: guide)
     do {
         _ = try permissions.request("accessibility", owner: UUID(), text: copy, interval: 1)
@@ -108,7 +125,9 @@ func unavailablePermissionApplicationsStillOpenSettings(identified: Bool) throws
     let guide = GuideFixture()
     var openCalls = 0
     let permissions = SystemPermissions(application: nil,
-        actions: SystemPermissionActions(accessibility: { false }, screenRecording: { false }, open: { _ in openCalls += 1; return false }),
+        actions: SystemPermissionActions(accessibility: { false }, screenRecording: { false },
+            requestAccessibility: unexpectedPrompt, requestScreenRecording: unexpectedPrompt,
+            open: { _ in openCalls += 1; return false }),
         guide: guide)
     do {
         _ = try permissions.request("screenRecording", owner: UUID(), text: copy, interval: 1)
@@ -120,12 +139,14 @@ func unavailablePermissionApplicationsStillOpenSettings(identified: Bool) throws
     #expect(openCalls == 1 && !guide.isOpen)
 }
 
-@MainActor @Test func explicitSettingsNavigationDismissesThePreviousPermissionGuide() throws {
+@MainActor @Test(arguments: ["accessibility", "screenRecording"])
+func explicitSettingsNavigationDismissesThePreviousPermissionGuide(permission: String) throws {
     let guide = GuideFixture()
     guide.isOpen = true
     let permissions = SystemPermissions(application: application,
-        actions: SystemPermissionActions(accessibility: { false }, screenRecording: { true }, open: { _ in true }), guide: guide)
-    #expect(try permissions.openSettings("screenRecording", failureMessage: copy.settingsMessage)["opened"] == .bool(true))
+        actions: SystemPermissionActions(accessibility: { false }, screenRecording: { false },
+            requestAccessibility: unexpectedPrompt, requestScreenRecording: unexpectedPrompt, open: { _ in true }), guide: guide)
+    #expect(try permissions.openSettings(permission, failureMessage: copy.settingsMessage)["opened"] == .bool(true))
     #expect(!guide.isOpen)
 }
 
@@ -213,7 +234,7 @@ func unavailablePermissionApplicationsStillOpenSettings(identified: Bool) throws
     #expect(row.trackingAreas.contains { $0.owner === row && $0.options.isSuperset(of: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect]) })
 }
 
-@Test func theDragSourceRejectsReplacedAndMissingApplications() throws {
+@MainActor @Test func thePermissionGuideCopiesAndDragsOnlyTheVerifiedApplication() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("dsh-guide-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let app = root.appendingPathComponent("Helper.app")
@@ -226,6 +247,17 @@ func unavailablePermissionApplicationsStillOpenSettings(identified: Bool) throws
     try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: contents.appendingPathComponent("Info.plist"))
     let target = PermissionGuideApplication(url: app, identifier: "test.helper")
     #expect(try target.validatedURL().path == app.path)
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    #expect(try target.copyPath(to: board))
+    #expect(board.string(forType: .string) == app.path)
+    let item = try target.dragItem()
+    #expect(item.string(forType: .fileURL) == app.absoluteString)
+    #expect(item.string(forType: .URL) == app.absoluteString)
+    board.clearContents()
+    #expect(board.writeObjects([item]))
+    let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+    #expect(urls?.map(\.path) == [app.path])
     #expect(target.name == "Helper.app")
     #expect(throws: (any Error).self) { try PermissionGuideApplication(url: app, identifier: "test.other").validatedURL() }
     let cached = try #require(Bundle(url: app))
@@ -237,6 +269,10 @@ func unavailablePermissionApplicationsStillOpenSettings(identified: Bool) throws
             .write(to: contents.appendingPathComponent("Info.plist"), options: .atomic)
         #expect(InstalledApplication.read(app)?.bundleID == "test.replacement")
         #expect(throws: NativeFailure.self) { try target.validatedURL() }
+        let before = board.changeCount
+        #expect(throws: NativeFailure.self) { try target.copyPath(to: board) }
+        #expect(board.changeCount == before)
+        #expect(throws: NativeFailure.self) { try target.dragItem() }
         #expect(try PermissionGuideApplication(url: app, identifier: "test.replacement").validatedURL().path == app.path)
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             .write(to: contents.appendingPathComponent("Info.plist"), options: .atomic)
@@ -315,7 +351,8 @@ func permissionGuideMaterialKeepsTransparentCornersWhenResized(size: NSSize) thr
 @MainActor @Test(arguments: ["accessibility", "invalid"])
 func explicitSettingsFailuresPreserveValidationAndLocalizeNavigation(permission: String) throws {
     let permissions = SystemPermissions(application: application,
-        actions: SystemPermissionActions(accessibility: { false }, screenRecording: { false }, open: { _ in false }),
+        actions: SystemPermissionActions(accessibility: { false }, screenRecording: { false },
+            requestAccessibility: unexpectedPrompt, requestScreenRecording: unexpectedPrompt, open: { _ in false }),
         guide: GuideFixture())
     do {
         _ = try permissions.openSettings(permission, failureMessage: "请手动打开系统设置中的辅助功能")

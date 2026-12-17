@@ -18,6 +18,8 @@ it.each(['en', 'zh', 'ja', 'es', 'fr', 'de', 'ru', 'pt'])('prepares both permiss
     expect(PermissionGuideParameters.parse(guide)).toMatchObject({ pollIntervalMs: 250 })
     expect(guide.instruction).toContain('{application}')
     expect(guide.instruction).not.toContain('{permission}')
+    expect(guide.instruction).toContain('⇧⌘G')
+    expect(guide.instruction).not.toContain('拖入')
     const settings = parameters('openPermissionSettings', permission, locale)
     expect(settings).toEqual({ permission, settingsMessage: guide.settingsMessage })
     expect(PermissionSettingsParameters.parse(settings)).toEqual({ settingsMessage: guide.settingsMessage })
@@ -28,10 +30,16 @@ it('matches language variants and falls back to English for unsupported language
   const parameters = createPermissionParameters(2000)
   expect(parameters('requestPermission', 'accessibility', 'ZH-CN')).toEqual({
     permission: 'accessibility', pollIntervalMs: 2000,
-    instruction: '将 {application} 拖入系统设置中的列表以允许辅助功能', backLabel: '返回', finderLabel: '在 Finder 中显示',
+    instruction: '在“系统与App保护覆盖”（macOS 27.3 起）点“＋”，从“最近请求”选 {application}。未列出时，复制路径，点“＋”选取 App，按 ⇧⌘G 粘贴。',
+    copyPathLabel: '复制路径',
+    copiedLabel: '已复制',
+    copyFailureMessage: '复制失败，请在 Finder 中显示此应用。',
+    dropFailureMessage: '系统未接收拖放，请点“＋”添加应用。',
+    backLabel: '返回', finderLabel: '在 Finder 中显示',
     unavailableMessage: '找不到此应用。请重新启用“自动电脑操作”插件后重试',
-    settingsMessage: '请手动打开系统设置 > 隐私与安全性 > 辅助功能',
+    settingsMessage: '请手动打开系统设置 > 隐私与安全 > 系统与App保护覆盖（macOS 27.3 以前为“辅助功能”）',
   })
+  expect(parameters('requestPermission', 'screenRecording', 'zh').instruction).toContain('“录屏与系统录音”上方列表')
   expect(parameters('requestPermission', 'screenRecording', 'it')).toEqual(parameters('requestPermission', 'screenRecording', 'en'))
   expect(() => PermissionGuideParameters.parse({ ...parameters('requestPermission', 'accessibility', 'en'), pollIntervalMs: 0 })).toThrow()
   expect(() => PermissionSettingsParameters.parse({ settingsMessage: '' })).toThrow()

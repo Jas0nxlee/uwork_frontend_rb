@@ -313,7 +313,9 @@ struct AXReadDelivery {
         } else if request.method == "requestPermission" {
             let text = try PermissionGuideText(instruction: params.string("instruction"), backLabel: params.string("backLabel"),
                 finderLabel: params.string("finderLabel"), unavailableMessage: params.string("unavailableMessage"),
-                settingsMessage: params.string("settingsMessage"))
+                settingsMessage: params.string("settingsMessage"), copyPathLabel: params.string("copyPathLabel"),
+                copiedLabel: params.string("copiedLabel"), copyFailureMessage: params.string("copyFailureMessage"),
+                dropFailureMessage: params.string("dropFailureMessage"))
             result = try permissions.request(params.string("permission"), owner: connectionID, text: text,
                 interval: Double(params.integer("pollIntervalMs", in: 100...Int(Int32.max))) / 1000)
         } else if request.method == "openPermissionSettings" {

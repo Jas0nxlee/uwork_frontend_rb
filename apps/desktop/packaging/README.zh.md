@@ -230,7 +230,9 @@ pnpm run package:desktop:mac:x64:unsigned
 
 添加 `--check` 仅验证本地配置和工具而不构建，或添加 `--dir` 只生成解包应用。DMG 路径为 `apps/desktop/.desktop-build/targets/<target>/unsigned-artifacts/<artifact-stem>-<version>-mac-<arch>-unsigned.dmg`。应用清单的 `dshDesktopProduct.artifactStem` 选择前缀（本仓库为 `uwork-next`）；未定制的清单使用 `deepseek-harness`。所有检查通过后，命令打印 `DMG:` 及其绝对路径。打开后将应用复制到本地测试目录。
 
-这些命令忽略 `.env.macos` 和继承的发布配置，从 `dshDesktopProduct.appId` 读取应用 ID（本仓库为 `io.github.jas0nxlee.uwork.next`，未定制时为 `com.deepseek.harness`），并省略自动更新和强制更新配置。构建工具、标准网络代理与 `DSH_DESKTOP_NPM_REGISTRY` 仍可从 shell 提供。它们跳过 Developer ID 签名、Apple 公证、临时签名钥匙串和公证代理修改。Electron 使用无需证书的本地 ad-hoc 签名，以便修改后的可执行文件能够运行；DMG 不签名。准备阶段将应用清单放在 `dsh` 旁，供捆绑 CLI 读取发行身份，与最终 `app.asar` 布局一致。若 codesign 在同步目录中报告 Finder 信息或 resource fork 元数据，请改用 File Provider 目录之外的本地检出构建；同步系统可能在清理后重新附加这些元数据。准备阶段和组装后的应用仍执行运行时完整性与冒烟检查。本地构建不生成更新源、ZIP 或发布完成记录，上传命令无法发布这些产物。macOS 可能要求在“系统设置 → 隐私与安全性”中批准打开未经公证的应用。这类构建不放入 Computer Use helper，Computer Use 准备时会报告 helper 缺失。
+这些命令忽略 `.env.macos` 和继承的发布配置，从 `dshDesktopProduct.appId` 读取应用 ID（本仓库为 `io.github.jas0nxlee.uwork.next`，未定制时为 `com.deepseek.harness`），并省略自动更新和强制更新配置。构建工具、标准网络代理与 `DSH_DESKTOP_NPM_REGISTRY` 仍可从 shell 提供。它们跳过 Developer ID 签名、Apple 公证、临时签名钥匙串和公证代理修改。Electron 使用无需证书的本地 ad-hoc 签名，以便修改后的可执行文件能够运行；DMG 不签名。准备阶段将应用清单放在 `dsh` 旁，供捆绑 CLI 读取发行身份，与最终 `app.asar` 布局一致。若 codesign 在同步目录中报告 Finder 信息或 resource fork 元数据，请改用 File Provider 目录之外的本地检出构建；同步系统可能在清理后重新附加这些元数据。准备阶段和组装后的应用仍执行运行时完整性与冒烟检查。本地构建不生成更新源、ZIP 或发布完成记录，上传命令无法发布这些产物。macOS 可能要求在“系统设置 → 隐私与安全性”中批准打开未经公证的应用。
+
+构建过程会为目标 Mac 编译“自动电脑操作”辅助程序和窗口采集程序，并为两者添加临时签名。打包时会在准备好的运行时和最终的 `app.asar.unpacked` 目录中分别校验应用摘要、可执行权限和处理器架构。
 
 <a id="macos-release-signing"></a>
 
