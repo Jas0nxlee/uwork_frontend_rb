@@ -1,0 +1,84 @@
+name: Mirror verified UWork Next 20261217.1 installers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uwork-preview-release
+  cancel-in-progress: false
+
+env:
+  BUILD_VERSION: 0.3.0-rc.2.20261217.1
+  RELEASE_COMMIT: 6b01af94071128229e977f7f685a361c63b24c46
+  UWORK_NEXT_UPDATE_PUBLIC_KEY: ${{ vars.UWORK_NEXT_UPDATE_PUBLIC_KEY }}
+  UWORK_NEXT_OSS_ENABLED: ${{ vars.UWORK_NEXT_OSS_ENABLED }}
+  DSH_TELEMETRY_DISABLED: '1'
+
+jobs:
+  mirror-next:
+    if: ${{ vars.UWORK_NEXT_OSS_ENABLED == 'true' && github.ref == 'refs/heads/master' && github.repository == 'Jas0nxlee/uwork_frontend_rb' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 6b01af94071128229e977f7f685a361c63b24c46
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5.0.0
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+      - name: Verify the published tag and all ten pinned release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
+          tag="uwork-v$BUILD_VERSION"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$RELEASE_COMMIT"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" | jq -e --arg sha "$RELEASE_COMMIT" \
+            '.draft == false and .prerelease and .published_at and .target_commitish == $sha and (.assets | length == 10)' >/dev/null
+          mkdir -p .artifacts/uwork-preview
+          cd .artifacts/uwork-preview
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY"
+          sha256sum --strict -c - <<'PINNED'
+          4dd2bfae94a9b71ac9c779ebda48d3fa587919682f23028e29901fced1839881  SHA256SUMS
+          6c05c071e78da8859c7297e7785e43423213c2399d77f69716def6f952900907  linux-x64.json
+          4b9adbca138bbee8b6a609ad539d89c2828e18adf93e05295a5660a8e4501382  mac-arm64.json
+          2507f63437d47aaf9c4a6afb4549e687d0e6ee6b2b0894e52fef25c1d1289121  uwork-next-0.3.0-rc.2.20261217.1-linux-x64-unsigned.AppImage
+          fa8ea81513b62b7c466eb6a29e1985eb51e3646578a12ebe870bb2d05c16398d  uwork-next-0.3.0-rc.2.20261217.1-linux-x64-unsigned.AppImage.sha256
+          1b1def518aac54bdac6f856614fcd0f45aea0c8a33591e7af47d45ff56e3cc39  uwork-next-0.3.0-rc.2.20261217.1-mac-arm64-unsigned.dmg
+          807af9e9ac5c3478968ed0cca63b3b3ecaf6e1ee961f84098b38b9da86926efc  uwork-next-0.3.0-rc.2.20261217.1-mac-arm64-unsigned.dmg.sha256
+          1a03b4f8994bbe63ef639090d2acfe3f6b42c45a864b092cbcb70be1eb2f1b64  uwork-next-0.3.0-rc.2.20261217.1-win-x64-unsigned.exe
+          d8df4e4953bfe7e238f4788e76d3b334b0739a2922c28bdbe31d4725036641e7  uwork-next-0.3.0-rc.2.20261217.1-win-x64-unsigned.exe.sha256
+          ac0d24ed0e0771418dadf4fdb899e3c4b5001f87292a3bfb44200bc7d569bf74  win-x64.json
+          PINNED
+      - name: Verify all installers against the checked-out release commit before OSS authorization
+        run: |
+          GITHUB_SHA="$(git rev-parse HEAD)" node .github/scripts/uwork-preview-release.mjs verify
+          pnpm install --frozen-lockfile --ignore-scripts
+          npm ci --prefix .github/scripts/uwork-oss --ignore-scripts --no-audit --no-fund
+      - name: Authorize only the Next release prefix through OIDC
+        uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
+        id: sts
+        with:
+          oidc-provider-arn: ${{ vars.UWORK_NEXT_ALIYUN_OIDC_PROVIDER_ARN }}
+          role-to-assume: ${{ vars.UWORK_NEXT_ALIYUN_RELEASE_ROLE_ARN }}
+          role-session-name: next-${{ github.run_id }}
+          role-session-expiration: 3600
+          audience: sts.aliyuncs.com
+      - name: Verify public downloads before switching the Next pointer
+        env:
+          ALIYUN_ACCESS_KEY_ID: ${{ steps.sts.outputs.aliyun-access-key-id }}
+          ALIYUN_ACCESS_KEY_SECRET: ${{ steps.sts.outputs.aliyun-access-key-secret }}
+          ALIYUN_SECURITY_TOKEN: ${{ steps.sts.outputs.aliyun-security-token }}
+          UWORK_NEXT_UPDATE_PRIVATE_KEY: ${{ secrets.UWORK_NEXT_UPDATE_PRIVATE_KEY }}
+        run: |
+          GITHUB_SHA="$(git rev-parse HEAD)" node --import tsx/esm .github/scripts/uwork-oss/publisher.mjs
