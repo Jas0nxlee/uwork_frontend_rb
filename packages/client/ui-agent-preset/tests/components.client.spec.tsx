@@ -43,6 +43,13 @@ const SEAT_READY: AgentPresetSeatState = {
   introduce: false,
 }
 
+const EXPERT = { id: 'uwork-expert-owner-review', name: 'Review specialist', description: 'Review a project', expert: true as const }
+const SECOND_EXPERT = { id: 'uwork-expert-owner-plan', name: 'Planner', expert: true as const }
+const EXPERT_SEAT = {
+  current: EXPERT.id,
+  options: [{ id: 'standard' }, { id: 'chat' }, { id: 'ptc' }, EXPERT, SECOND_EXPERT],
+}
+
 const useSessionRetainInfo = <Selected,>(selector: (value: undefined) => Selected): Selected => selector(undefined)
 
 /** The runtime's own `{name}` substitution, so a test reads the shown text. */
@@ -175,6 +182,32 @@ function renderLabel(
 }
 
 describe('the new-session chip', () => {
+  it('groups summoned experts below available modes and shows the selected expert by name', () => {
+    const actions = renderSeat(EXPERT_SEAT, undefined, undefined, false)
+    fireEvent.click(screen.getByRole('button', { name: EXPERT.name }))
+    const menu = screen.getByRole('menu')
+    expect(menu.textContent).toContain(en.generalModes)
+    expect(menu.textContent).toContain(en.myExperts)
+    expect(menu.textContent).not.toContain(en.switchStartsConversation)
+    expect(screen.getAllByRole('menuitem').map(row => row.textContent)).toEqual([
+      en.presetStandardName + en.presetStandardDescription, en.presetChatName + en.presetChatDescription,
+      EXPERT.name + EXPERT.description, SECOND_EXPERT.name + en.noDescription,
+    ])
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Planner/ }))
+    expect(actions.select).toHaveBeenCalledWith(SECOND_EXPERT.id)
+  })
+
+  it('keeps unrelated managed presets read-only and omits empty expert groups', () => {
+    renderSeat({ managed: { id: 'locked', name: 'Managed by another feature' } })
+    expect(screen.getByText('Managed by another feature')).toBeTruthy()
+    expect(screen.queryByRole('button')).toBeNull()
+    cleanup()
+    renderSeat()
+    fireEvent.click(screen.getByRole('button'))
+    expect(screen.queryByText(en.myExperts)).toBeNull()
+    expect(screen.queryByText(en.generalModes)).toBeNull()
+  })
+
   it.each([false, true])('offers Standard, Chat, Creator and custom presets with Developer tools %s', (enabled) => {
     const actions = renderSeat({ options: [
       { id: 'standard' }, { id: 'chat' }, { id: 'ptc' }, { id: 'minimal' }, { id: 'cordis' }, { id: 'mine' },
@@ -453,6 +486,27 @@ describe('the chip introduce cue', () => {
 })
 
 describe('the composer chip', () => {
+  it('offers a separate conversation for a recorded expert and leaves the imported-chat notice alone', () => {
+    const actions = renderComposerSeat({
+      blank: false, projectionValues: { agentPreset: EXPERT.id, agentPresetSelectable: false, sessionListMetadata: STARTED },
+    }, EXPERT_SEAT)
+    const trigger = screen.getByRole('button', { name: /Start a new conversation.*Review specialist/ })
+    expect(trigger.textContent).toBe(EXPERT.name)
+    expect(screen.queryByText(en.composerNoticeTitle)).toBeNull()
+    fireEvent.click(trigger)
+    expect(screen.getByText(en.switchStartsConversation)).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Standard mode/ }))
+    expect(actions.select).toHaveBeenCalledWith('standard')
+    expect(actions.dismissComposerNotice).not.toHaveBeenCalled()
+  })
+
+  it('offers no switch for a historical role missing from the current library', () => {
+    renderComposerSeat({
+      blank: false, projectionValues: { agentPreset: EXPERT.id, agentPresetSelectable: false, sessionListMetadata: STARTED },
+    }, { current: EXPERT.id })
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
   it('names the preset a started Session continues under and selects the picked one', async () => {
     const actions = renderComposerSeat(IMPORTED)
 

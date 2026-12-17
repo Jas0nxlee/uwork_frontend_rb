@@ -490,7 +490,7 @@ export function SearchResultItem({
 }
 
 /**
- * One top-level 32px session row: leading 16px cell (status dot, or the
+ * One top-level session row: leading 16px cell (status dot, or the
  * leading seat while the row's primary state is idle), title, relative time or
  * compact pending label, and the row actions menu. A row that owns a state dot
  * keeps that cell and renders no seat, so an ambient automation mark never

@@ -186,7 +186,8 @@ body {
   background: var(--dsw-alias-button-primary-hover);
 }
 
-.actions .secondary {
+.actions .secondary,
+.native-authorization-actions .secondary {
   border-color: var(--dsw-alias-border-l2);
   background: var(--dsw-alias-button-elevated-fill);
   color: var(--dsw-alias-label-primary);
@@ -361,5 +362,7 @@ body {
 }
 .native-authorization p { margin: 0; font-size: 14px; }
 .native-authorization-browser { flex: 1; min-height: 240px; }
-.native-authorization-actions { display: flex; justify-content: center; }
+.native-authorization[data-scanning="false"] { justify-content: center; }
+.native-authorization[data-scanning="false"] .native-authorization-browser { display: none; }
+.native-authorization-actions { display: flex; justify-content: center; gap: 12px; }
 .native-authorization-actions button { width: 100%; min-height: 44px; }

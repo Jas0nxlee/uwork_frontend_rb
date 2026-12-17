@@ -11,6 +11,8 @@ English | [中文](README.zh.md)
 
 Compose UWork presentation, native enterprise sign-in, managed model routes, enterprise account and usage, and verified PUBLIC company skills over the native dsh surface; withdraw the default whale layer. Apply after the base and Web bundles; this fork's Desktop product configuration includes the layer in initialization, packaging and recovery.
 
+The desktop bundle defaults conversation text and drafts to 16px with a 26px line height. An explicit text size in Settings takes precedence. Code and terminal sizes remain independent.
+
 ## Table of Contents
 
 - [Use this package](#use-this-package)
@@ -22,6 +24,8 @@ Compose UWork presentation, native enterprise sign-in, managed model routes, ent
 
 <a id="use-this-package"></a>
 ## Use this package
+
+Select an organization and scan the WeCom code, or continue without signing in. UWork allows ten seconds from the start of sign-in for verification. On timeout, choose whether to retry or continue without an enterprise account.
 
 [Mobile control](../../client/ui-uwork-mobile/README.md) in Settings enables WeCom access for the active employee. Phones can create main-assistant tasks and continue existing expert conversations. Approvals stay on the desktop.
 
@@ -48,7 +52,7 @@ The local profile must resolve this bundle and its dependencies. Configure its p
 <details>
 <summary>Implementation internals</summary>
 
-The patch disables ui-brand-official and inserts UWork branding, the anonymous company catalog and its Plugins tab. Catalog browsing and installation require no enterprise identity; enabled installations contribute through the native skill provider. Native authorization and enterprise identity own sign-in and Host-only credentials. The gateway service uses the Host protocol client for safe account and usage projections. Managed provisioning installs explicit enterprise routes through native llm-pi-ai while preserving personal providers and defaults. The release declares each UCAS model’s context window, text/image inputs and reasoning levels from the UWork catalog; request output is capped at 32,768 tokens independently of the model’s published output ceiling. GPT and GLM use 1,000,000-token context windows; DeepSeek and Kimi use 1,048,576. GLM accepts text only; the other five configured models also accept images. GPT offers low, medium, high, xhigh and max; the others offer low, high and max. GLM and DeepSeek send both `thinking.type: enabled` and `reasoning_effort`; GPT and Kimi send `reasoning_effort`. The first preferred authorized model is selected when no default is set. The enterprise account and usage UI render those safe projections; earlier layers retain Sessions, permissions and the workbench. Conversation, interaction and workbench presentation use native owner extension points without duplicating Session, composer decision or pane state. Later profile patches can override these rows. The UWork composition disables the bundled DeepSeek API-key and account providers, their account settings UI and the dependent account notifications. Its managed provider is read-only in Models settings; enterprise synchronization owns all updates.
+The patch disables ui-brand-official and inserts UWork branding, the anonymous company catalog and its Plugins tab. Catalog browsing and installation require no enterprise identity; enabled installations contribute through the native skill provider. Native authorization and enterprise identity own sign-in and Host-only credentials. The gateway service uses the Host protocol client for safe account and usage projections. Managed provisioning installs explicit enterprise routes through native llm-pi-ai while preserving personal providers and defaults. The release declares each UCAS model’s context window, text/image inputs and reasoning levels from the UWork catalog. Each of the six models defaults to 65,536 output tokens per request unless the endpoint declares its own limit. GPT and GLM use 1,000,000-token context windows; DeepSeek and Kimi use 1,048,576. GLM accepts text only; the other five configured models also accept images. GPT offers low, medium, high, xhigh and max; the others offer low, high and max. GLM and DeepSeek send both `thinking.type: enabled` and `reasoning_effort`; GPT and Kimi send `reasoning_effort`. The first preferred authorized model is selected when no default is set. The enterprise account and usage UI render those safe projections; earlier layers retain Sessions, permissions and the workbench. Conversation, interaction and workbench presentation use native owner extension points without duplicating Session, composer decision or pane state. Later profile patches can override these rows. The UWork composition disables the bundled DeepSeek API-key and account providers, their account settings UI and the dependent account notifications. Its managed provider is read-only in Models settings; enterprise synchronization owns all updates.
 
 Enterprise organization and callback allowlists come from the public UWork release configuration. They contain no session tokens or model keys. Real authenticated capability verification and formal desktop acceptance remain separate from this composition.
 

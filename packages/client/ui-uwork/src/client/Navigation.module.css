@@ -5,6 +5,8 @@
 }
 
 .frame[data-uwork-navigation='compact'] > * {
+  --dsh-sidebar-label-size: 15px;
+  --dsh-sidebar-row-height: 34px;
   --dsh-sidebar-inline-padding: 6px;
   --dsh-sidebar-row-padding: 10px;
   --dsh-sidebar-label-gap: 8px;

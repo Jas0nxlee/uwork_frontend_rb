@@ -242,7 +242,7 @@ export default class EnterpriseIdentity extends TypertRemoteService {
    * Host/Main only. Durably revokes the previous generation before contacting the issuer.
    * @param orgId - exact allowlisted organization ID.
    * @param signal - optional caller cancellation; without it plugin lifetime still applies.
-   * @returns private native navigation without handoff secret or token.
+   * @returns private native navigation without handoff secret or token. The attempt deadline includes handoff startup.
    * @throws IdentityError for an unknown organization, stale attempt or issuer failure.
    */
   async startSignIn(orgId: string, signal?: AbortSignal): Promise<NativeSignInAttempt> {
@@ -253,6 +253,8 @@ export default class EnterpriseIdentity extends TypertRemoteService {
     signal?.throwIfAborted()
     const org = this.options.organizations.find(value => value.orgId === orgId)
     if (org === undefined) throw new IdentityError('CONFIG', 'Organization is not allowed')
+    const expiresAt = Date.now() + this.options.attemptTimeoutMs
+    const deadline = AbortSignal.timeout(this.options.attemptTimeoutMs)
     this.nativeFailure = undefined
     this.invalidate()
     const id = generation()
@@ -262,8 +264,7 @@ export default class EnterpriseIdentity extends TypertRemoteService {
     signal?.throwIfAborted()
     if (this.intent !== id) throw new IdentityError('STALE', 'Enterprise sign-in is no longer current')
     const controller = new AbortController()
-    const combined = AbortSignal.any([controller.signal, this.lifetime.signal, ...(signal === undefined ? [] : [signal])])
-    const expiresAt = Date.now() + this.options.attemptTimeoutMs
+    const combined = AbortSignal.any([controller.signal, this.lifetime.signal, deadline, ...(signal === undefined ? [] : [signal])])
     const value: Attempt = { org, generation: id, controller, submitted: false, busy: false, view: { id: brandString<SignInAttemptId>(randomUUID()), authorizationUrl: '', callbackUrl: '', allowedNavigationOrigins: [], expiresAt } }
     this.attempt = value
     this.publish()
@@ -288,6 +289,7 @@ export default class EnterpriseIdentity extends TypertRemoteService {
       return { ...value.view, allowedNavigationOrigins: [...value.view.allowedNavigationOrigins] }
     } catch (error) {
       if (this.attempt === value) { this.retireAttempt(); this.publish() }
+      if (deadline.aborted && error === deadline.reason) throw new IdentityError('EXPIRED', 'Enterprise sign-in has expired')
       throw error
     }
   }
@@ -487,6 +489,7 @@ export default class EnterpriseIdentity extends TypertRemoteService {
   private async activate(expected: string, identity: VerifiedIdentity, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted()
     const latest = grant(await this.ctx.credentials.readRecord(key))
+    signal.throwIfAborted()
     if (latest?.state !== 'session' || latest.generation !== expected || latest.token !== identity.token) throw new IdentityError('STALE', 'Enterprise identity changed during sign-in')
     if (identity.expiresAt <= Date.now()) throw new IdentityError('EXPIRED', 'Enterprise session has expired')
     this.active?.controller.abort(new IdentityError('STALE', 'Enterprise identity changed'))

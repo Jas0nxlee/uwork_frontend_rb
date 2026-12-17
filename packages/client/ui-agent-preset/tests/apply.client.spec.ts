@@ -80,6 +80,7 @@ async function bench(options: {
   settingsRosterGate?: Promise<undefined>
   describeGate?: Promise<undefined>
   presets?: AgentPresetRow[]
+  managed?: AgentPresetRow[]
   developerToolsEnabled?: boolean
 } = {}) {
   const ctx = new Context()
@@ -159,7 +160,9 @@ async function bench(options: {
         settingsRosterStarted.resolve(undefined)
         if (options.settingsRosterGate !== undefined) return options.settingsRosterGate.then(() => ROSTER)
       }
-      return Promise.resolve(ROSTER)
+      return Promise.resolve(options.managed === undefined ? ROSTER : {
+        ok: true as const, value: { ...ROSTER.value, managed: options.managed },
+      })
     },
     read: (id: string) => Promise.resolve({
       ok: true as const,
@@ -247,6 +250,7 @@ function uiWorkspaceDouble() {
   const starts: { workspaceId: unknown; options: unknown }[] = []
   return {
     starts,
+    switchPreset: vi.fn(async (_sessionId: SessionId | undefined, _preset: string) => {}),
     startSession: (workspaceId?: unknown, options?: unknown) => { starts.push({ workspaceId, options }) },
   }
 }
@@ -1315,7 +1319,8 @@ async function analyticsBench(
     } },
   })
   b.ctx.provide('sessions', sessions as never)
-  b.ctx.provide('uiWorkspace', uiWorkspaceDouble() as never)
+  const navigation = uiWorkspaceDouble()
+  b.ctx.provide('uiWorkspace', navigation as never)
   const track = vi.fn()
   b.ctx.provide('productAnalytics', { enabled: true, track } as never)
   await b.ctx.plugin({ inject: [...inject], apply }).await()
@@ -1323,8 +1328,46 @@ async function analyticsBench(
     (sessionId?: SessionId) => AgentPresetSeatInjected & Record<string, unknown>)(
     bound === undefined ? undefined : brandString<SessionId>('blank'))
   await seat.load()
-  return { ...b, seat, sessions, track }
+  return { ...b, seat, sessions, track, navigation }
 }
+
+describe('expert navigation', () => {
+  const expert = { id: 'uwork-expert-account-tools', name: 'Tools expert', isDefault: false }
+  const planner = { id: 'uwork-expert-account-planner', name: 'Planner', isDefault: false }
+  const managed = [expert, planner, { ...expert, id: 'uwork-expert-broken', broken: 'Unavailable' }, { ...expert, id: 'private' }]
+  it.each([
+    [undefined, expert.id],
+    [{ preset: 'standard', blank: true }, expert.id],
+    [{ preset: expert.id, blank: true }, planner.id],
+    [{ preset: expert.id, blank: false }, 'standard'],
+  ] as const)('opens a conversation for %o selecting %s without changing the old preset', async (source, id) => {
+    const b = await analyticsBench({ managed }, source)
+    try {
+      const snapshot = b.seat.hooks.agentPresetSeat.getSnapshot()
+      expect(snapshot.options.filter(row => row.expert).map(row => row.id)).toEqual([expert.id, planner.id])
+      await b.seat.select(id)
+      expect(b.navigation.switchPreset).toHaveBeenCalledExactlyOnceWith(source ? 'blank' : undefined, id)
+      expect(b.calls.filter(call => call.startsWith('select:'))).toEqual([])
+      expect(b.track).not.toHaveBeenCalled()
+    } finally { await b.ctx.fiber.dispose() }
+  })
+
+  it('ignores repeat and pending selections and retains the named expert if switching fails', async () => {
+    const b = await analyticsBench({ managed }, { preset: expert.id, blank: true })
+    try {
+      await b.seat.select(expert.id)
+      expect(b.navigation.switchPreset).not.toHaveBeenCalled()
+      b.navigation.switchPreset.mockRejectedValueOnce(new Error('Workspace unavailable'))
+      const selection = b.seat.select('standard')
+      await b.seat.select(planner.id)
+      await expect(selection).resolves.toBe('Workspace unavailable')
+      expect(b.navigation.switchPreset).toHaveBeenCalledOnce()
+      expect(b.seat.hooks.agentPresetSeat.getSnapshot()).toMatchObject({
+        current: expert.id, busy: false, error: { reason: 'Workspace unavailable', preset: { id: 'standard' } },
+      })
+    } finally { await b.ctx.fiber.dispose() }
+  })
+})
 
 describe('agent preset switch analytics', () => {
   it('reports unbound picks staged for the next Session, except equal modes and custom targets', async () => {

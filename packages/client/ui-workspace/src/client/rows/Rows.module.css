@@ -70,7 +70,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: var(--dsh-sidebar-label-size, 14px);
   line-height: 20px;
 }
 
@@ -110,7 +110,7 @@
 
 /* Compact one-line Workspace row after removing the session-count subtitle. */
 .projectRow {
-  height: 32px;
+  height: var(--dsh-sidebar-row-height, 32px);
   align-items: center;
   box-sizing: border-box;
 }
@@ -121,7 +121,7 @@
 
 /* Session titles share the workspace icon slot and compact label gap. */
 .sessionRow {
-  height: 32px;
+  height: var(--dsh-sidebar-row-height, 32px);
   gap: 0;
 }
 
@@ -183,13 +183,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: var(--dsh-sidebar-label-size, 14px);
   line-height: 20px;
 }
 
 .renameInput {
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--dsh-sidebar-label-size, 14px);
   line-height: 20px;
   padding: 0 2px;
   border: 0.5px solid var(--dsw-alias-border-l4);

@@ -609,8 +609,11 @@ async function main(): Promise<void> {
         if (mainWindow !== undefined && !mainWindow.isDestroyed()) nativeAuthorization.attach(mainWindow)
         if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) nativeAuthorization.attach(welcomeWindow)
         stopNativeAuthorizationState?.()
+        let authenticated = nativeState?.status === 'signed-in'
         stopNativeAuthorizationState = host.onNativeAuthorizationState((state) => {
-          if (quitting || nativeState === null || state.status !== 'signed-out' || !enteredWorkspace) return
+          const signedOut = authenticated && state.status === 'signed-out'
+          authenticated = state.status === 'signed-in'
+          if (quitting || nativeState === null || !signedOut || !enteredWorkspace) return
           enteredWorkspace = false
           void nativeAuthorization.withdraw().then(showWelcome).catch((error: unknown) => { console.error('Native authorization entry unavailable', error) })
         })

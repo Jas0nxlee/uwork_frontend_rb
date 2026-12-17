@@ -126,16 +126,14 @@ export class ExpertRuntime {
   }
 
   /**
-   * Activate an update only while its users are idle. Restore the previous revision on failure.
-   * @param owner - Employee or personal library.
-   * @param pack - Verified new role and skill set.
-   * @param persist - Atomic last step, after successful activation and rebind.
-   * @returns Active role.
+   * Change the installed revision or recall an idle role. Hold its agents until commit or rollback.
+   * @param owner - Current employee or personal library.
+   * @param id - Role validated against the active catalog.
+   * @param pack - Replacement role, absent for recall.
+   * @param persist - Atomic publication after the roster and delegation tool agree.
    */
-  async install(owner: string, pack: ExpertPack, persist: () => Promise<void>): Promise<ActiveRole> {
-    const id = pack.expert.id
+  async change(owner: string, id: ExpertId, pack: ExpertPack | undefined, persist: () => Promise<void>): Promise<void> {
     const previous = this.active.get(id)
-    if (previous && previous.pack.expert.revision >= pack.expert.revision) return previous
     const preset = presetName(owner, id)
     this.checkIdle(preset)
     const release = Promise.withResolvers<void>()
@@ -152,7 +150,7 @@ export class ExpertRuntime {
           }))
         }
       } catch (cause) { throw new ExpertFailure('busy', cause) }
-      return await this.replace(owner, pack, preset, previous, async () => {
+      await this.replace(owner, id, pack, preset, previous, async () => {
         if (signals.some(signal => signal.aborted)) throw new ExpertFailure('busy')
         await persist()
       })
@@ -163,20 +161,20 @@ export class ExpertRuntime {
     }
   }
 
-  private async replace(owner: string, pack: ExpertPack, preset: string, previous: ActiveRole | undefined,
-    persist: () => Promise<void>): Promise<ActiveRole> {
-    const id = pack.expert.id
+  private async replace(owner: string, id: ExpertId, pack: ExpertPack | undefined, preset: string,
+    previous: ActiveRole | undefined, persist: () => Promise<void>): Promise<void> {
     let next: ActiveRole | undefined
     try {
       await previous?.retire()
-      next = await this.mount(owner, pack)
-      this.checkIdle(preset)
-      for (const agent of this.users(preset)) await this.ctx.agentPresets.recompose(agent.ctx, preset)
-      this.checkIdle(preset)
-      this.active.set(id, next)
+      if (pack) {
+        next = await this.mount(owner, pack)
+        this.checkIdle(preset)
+        for (const agent of this.users(preset)) await this.ctx.agentPresets.recompose(agent.ctx, preset)
+        this.active.set(id, next)
+      } else this.active.delete(id)
       await this.refreshTool(owner)
+      this.checkIdle(preset)
       await persist()
-      return next
     } catch (error) {
       await next?.retire()
       this.active.delete(id)
@@ -191,6 +189,7 @@ export class ExpertRuntime {
 
   private async refreshTool(owner: string): Promise<void> {
     await this.removeTool?.()
+    this.removeTool = undefined
     if (this.active.size === 0) return
     const catalog = [...this.active.values()].map(({ pack: { expert } }) => expert)
     const delegate = async (id: string, prompt: string, exec: ToolRunContext) => {

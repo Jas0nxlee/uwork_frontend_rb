@@ -76,6 +76,12 @@ export default class ExpertPlaza extends TypertRemoteService {
       const preset = ctx.agentPresets.composedPreset(agent.ctx)
       if (preset?.startsWith('uwork-expert-')) this.runtime.assertAvailable(preset)
     }, { global: true })
+    // An idle agent may outlive its retired preset while the transcript remains open.
+    ctx.on('agent/pre-step', ({ agent }, next) => {
+      const preset = ctx.agentPresets.composedPreset(agent.ctx)
+      if (preset?.startsWith('uwork-expert-')) this.runtime.assertAvailable(preset)
+      return next()
+    }, { global: true })
     ctx.on('api-session/creating', async (sessionId, next) => {
       const before = await ctx.uworkIdentity.getState().catch(() => undefined)
       const agent = await next()
@@ -127,6 +133,12 @@ export default class ExpertPlaza extends TypertRemoteService {
     this.currentOwner = owner
   }
 
+  private offlineCards(): ExpertCard[] {
+    const all = new Map(this.local)
+    for (const [id, entry] of this.runtime.active) all.set(id, entry.pack)
+    return [...all.values()].map(displayCard)
+  }
+
   private offer(card: ExpertCard): ExpertOffer {
     const active = this.runtime.active.get(card.id)
     return !active ? card : { ...card, installedRevision: active.pack.expert.revision, preset: active.preset }
@@ -159,9 +171,7 @@ export default class ExpertPlaza extends TypertRemoteService {
   @Remote
   list(online: boolean, signal: AbortSignal): Promise<ExpertCatalog> {
     return this.request(signal, async (_owner, active) => {
-      const all = new Map(this.local)
-      for (const [id, entry] of this.runtime.active) all.set(id, entry.pack)
-      const cards = online ? await this.online.list(active) : [...all.values()].map(displayCard)
+      const cards = online ? await this.online.list(active) : this.offlineCards()
       return { experts: cards.map(card => this.offer(card)) }
     })
   }
@@ -182,7 +192,7 @@ export default class ExpertPlaza extends TypertRemoteService {
         : { pack: this.local.get(id), receipt: undefined }
       if (pack?.expert.revision !== revision) throw new ExpertFailure('changed')
       active.throwIfAborted()
-      await this.runtime.install(owner, pack, async () => {
+      await this.runtime.change(owner, id, pack, async () => {
         if (owner !== await this.owner()) throw new ExpertFailure('changed')
         try {
           await this.store.save(owner, id, this.storedRevisions.get(id), { revision, ...(receipt ? { receipt } : {}) }, active)
@@ -191,6 +201,32 @@ export default class ExpertPlaza extends TypertRemoteService {
         catch (cause) { throw cause instanceof ExpertFailure ? cause : new ExpertFailure('storage', cause) }
       })
       return this.offer(displayCard(pack))
+    })
+  }
+
+  /**
+   * Withdraw an installed expert from the current library without changing its Sessions.
+   * @param preset - Account-scoped preset from the confirmed offer.
+   * @param revision - Installed revision shown at confirmation.
+   * @param signal - Caller lifetime up to the atomic index write.
+   * @returns The remaining offline catalog, including bundled roles available to summon again.
+   */
+  @Remote
+  recall(preset: string, revision: number, signal: AbortSignal): Promise<ExpertCatalog> {
+    return this.request(signal, async (owner, active) => {
+      const role = [...this.runtime.active.values()].find(entry => entry.preset === preset)
+      if (!role || role.pack.expert.revision !== revision) throw new ExpertFailure('changed')
+      const id = role.pack.expert.id
+      const previous = this.storedRevisions.get(id)
+      if (previous === undefined) throw new ExpertFailure('changed')
+      await this.runtime.change(owner, id, undefined, async () => {
+        if (owner !== await this.owner()) throw new ExpertFailure('changed')
+        try {
+          await this.store.save(owner, id, previous, undefined, active)
+          this.storedRevisions.delete(id)
+        } catch (cause) { throw cause instanceof ExpertFailure ? cause : new ExpertFailure('storage', cause) }
+      })
+      return { experts: this.offlineCards().map(card => this.offer(card)) }
     })
   }
 

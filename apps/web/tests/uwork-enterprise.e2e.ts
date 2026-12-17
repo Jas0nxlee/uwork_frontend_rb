@@ -6,6 +6,53 @@ import { watchConsole } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, revealNavigationDrawer, saveFailureShot, writeComposerDraft } from './support.ts'
 import { employeeFixture, orgName } from './uwork-employee-fixture.ts'
 
+it('restores the authorized default for the main composer and Application Builder after a key read failure', async () => {
+  const { scaffold, captures, options, creates, requestedModels, resources } = await employeeFixture()
+  const ctx = scaffold.ctx
+  await ctx.agentDefaultModel.saveSelection({ provider: 'uwork-' + 'a'.repeat(32), model: 'synthetic-model' })
+  options.existingKey = true
+  options.unreadableKey = true
+  const signal = AbortSignal.timeout(45_000)
+  expect(await ctx.uworkModelProvisioning.refresh(signal)).toEqual({ status: 'key-unavailable' })
+  const browser = await chromium.launch(); resources.browser = browser
+  const page = await newEnglishPage(browser, 1150)
+  page.setDefaultTimeout(10000)
+  onTestFailed(() => saveFailureShot(page, 'uwork-enterprise-recovery'))
+  await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+  await connectFreshWorkspace(page, scaffold.workspaceCwd)
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+  await settings.getByRole('button', { name: 'Enterprise account', exact: true }).click()
+  await settings.getByText('The gateway could not read your existing model key.', { exact: false }).waitFor()
+  expect(await settings.getByRole('button', { name: 'Create managed key' }).count()).toBe(0)
+  await page.screenshot({ path: join(captures, 'unreadable-key.png'), animations: 'disabled' })
+  options.unreadableKey = false
+  await settings.getByRole('button', { name: 'Refresh models', exact: true }).click()
+  await settings.getByText('synthetic-model', { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await settings.waitFor({ state: 'hidden' })
+  const selector = page.getByRole('button', { name: /^Select model/ }).last()
+  await expect.poll(() => selector.getAttribute('aria-label')).toContain('synthetic-model')
+  await revealNavigationDrawer(page, 'en')
+  await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Experts', exact: true }).click()
+  const card = page.getByRole('article').filter({ hasText: 'Application Builder' })
+  await card.getByRole('button', { name: 'Summon', exact: true }).click()
+  await card.getByRole('button', { name: 'Start chat' }).click()
+  await page.getByText('应用开发专家', { exact: true }).first().waitFor()
+  await expect.poll(() => selector.getAttribute('aria-label')).toContain('synthetic-model')
+  await page.screenshot({ path: join(captures, 'expert-default.png'), animations: 'disabled' })
+  await selector.click()
+  await page.getByRole('menuitem', { name: /^Effort/ }).click()
+  await page.getByRole('menuitemradio', { name: 'High', exact: true }).click()
+  const composer = page.locator('[data-composer-input][contenteditable="true"]').last()
+  await writeComposerDraft(page, composer, 'Check the recovered enterprise model.')
+  const settled = scaffold.whenTurnSettled()
+  await Promise.all([settled, composer.press('Enter')])
+  await page.getByText('Enterprise fixture replied using synthetic-model.', { exact: true }).waitFor()
+  expect(requestedModels).toContain('synthetic-model')
+  expect(creates()).toBe(0)
+}, 90_000)
+
 it('verifies an account, confirms server key creation, and withdraws identity across browser windows', async () => {
   const { scaffold, captures, options, token, requestedModels, creates, resources } = await employeeFixture()
   const browser = await chromium.launch(); resources.browser = browser

@@ -289,7 +289,8 @@ function bench(options: BenchOptions = {}) {
   ctx.effect(() => locale.register('workspace', { en, zh }))
   ctx.provide('locale', locale)
   const requestDraftInitialization = vi.fn<SessionInputResolver['requestDraftInitialization']>(() => 'applied')
-  if (options.conversation !== false) ctx.provide('conversation', { input: { requestDraftInitialization } })
+  const moveDraft = vi.fn<SessionInputResolver['moveDraft']>()
+  if (options.conversation !== false) ctx.provide('conversation', { input: { requestDraftInitialization, moveDraft } })
   const layout = new LayoutController({
     selectPanel: vi.fn(), retainMainPanels: vi.fn(),
     setSidebar: vi.fn(), toggleSidebar: vi.fn(), setViewportWidth: vi.fn(),
@@ -316,7 +317,10 @@ function bench(options: BenchOptions = {}) {
     notify,
     createSnapshotStore<number | undefined>(10),
   )
-  return { ctx, directoryPicker, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify, requestDraftInitialization, status }
+  return {
+    ctx, directoryPicker, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify, status,
+    requestDraftInitialization, moveDraft,
+  }
 }
 
 function lastOpening(open: MockInstance<UiWorkspaceService['openWorkspace']>): Promise<void> {
@@ -1034,6 +1038,71 @@ describe('UiWorkspaceService', () => {
     b.uiWorkspace.startSession()
 
     expect(b.selectPanel).toHaveBeenCalledWith(null)
+  })
+
+  describe('expert conversation navigation', () => {
+    const agentPreset = 'uwork-expert-one'
+    const initialModel = { provider: 'route', model: 'model' }
+    function expertBench(blank: boolean) {
+      const b = bench({
+        sessions: sessionState([
+          summary('expert', {
+            cwd: '/w/a', blank, projectionValues: { agentPreset, modelSelection: { next: initialModel, lastUsed: null } },
+          }),
+          summary('other', { cwd: '/w/b', blank: true, projectionValues: { agentPreset: 'standard' } }),
+        ], 'pending'),
+        workspaces: workspaceState([workspace('a', [sid('expert')]), workspace('b', [sid('other')])]),
+      })
+      b.uiWorkspace.openSession(sid('expert'))
+      return b
+    }
+
+    it.each([true, false])('preserves an expert on project selection, moving only a first draft (blank=%s)', async (blank) => {
+      const b = expertBench(blank)
+      const opening = vi.spyOn(b.uiWorkspace, 'openWorkspace')
+      b.uiWorkspace.startSession(wid('b'))
+      await lastOpening(opening)
+      expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('b'), agentPreset, initialModel })
+      if (blank) expect(b.moveDraft).toHaveBeenCalledExactlyOnceWith(sid('expert'), sid('created-b'))
+      else expect(b.moveDraft).not.toHaveBeenCalled()
+    })
+
+    it('leaves an expert blank alone when starting a global ordinary chat', async () => {
+      const b = expertBench(true)
+      const opening = vi.spyOn(b.uiWorkspace, 'openWorkspace')
+      b.uiWorkspace.startSession()
+      await lastOpening(opening)
+      expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('a') })
+      expect(b.moveDraft).not.toHaveBeenCalled()
+    })
+
+    it.each(['uwork-expert-two', 'standard'])('changes to %s within the same project', async (preset) => {
+      const b = expertBench(true)
+      await b.uiWorkspace.switchPreset(sid('expert'), preset)
+      expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('a'), agentPreset: preset, initialModel })
+      expect(b.moveDraft).toHaveBeenCalledExactlyOnceWith(sid('expert'), sid('created-a'))
+    })
+
+    it('keeps a draft when a later history selection supersedes the requested expert', async () => {
+      const b = expertBench(true)
+      const change = b.uiWorkspace.switchPreset(sid('expert'), 'uwork-expert-two')
+      b.uiWorkspace.openSession(sid('history'))
+      await change
+      await b.uiWorkspace.switchPreset(sid('expert'), 'standard')
+      expect(b.sessions.create).toHaveBeenCalledOnce()
+      expect(b.moveDraft).not.toHaveBeenCalled()
+      expect(b.sessions.retained.at(-1)?.reference.sessionId).toBe(sid('history'))
+    })
+
+    it('keeps the original Session and draft if a model cannot be carried over', async () => {
+      const b = expertBench(true)
+      b.sessions.create.mockRejectedValueOnce(new Error('model unavailable'))
+      const adopt = vi.fn()
+      await expect(b.uiWorkspace.openWorkspace(wid('b'), adopt, { preserveSelection: true })).rejects.toThrow('model unavailable')
+      expect(adopt).not.toHaveBeenCalled()
+      expect(b.sessions.retained[0]!.release).not.toHaveBeenCalled()
+      expect(b.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'createFailed', message: 'model unavailable' })
+    })
   })
 
   describe('startSession draft initialization', () => {

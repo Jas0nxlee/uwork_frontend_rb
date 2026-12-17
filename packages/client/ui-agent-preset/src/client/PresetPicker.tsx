@@ -8,7 +8,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
-  IconAgentPresetOutlineRegular, IconChevronDownOutlineRegular, IconWarningOutlineRegular, Menu, Toast,
+  IconAgentPresetOutlineRegular, IconChevronDownOutlineRegular, IconWarningOutlineRegular, IconCheckOutlineRegular,
+  Menu, MenuItemButton, Toast, type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ComposerPresetNotice, type ComposerPresetNoticeProps } from './ComposerPresetNotice.tsx'
 import type { AgentPresetSeatState } from './seat-store.ts'
@@ -41,12 +42,16 @@ export interface PresetPickerProps extends PropsLocale<'settings.agentPreset'> {
   readonly developerTools: boolean
   /** Select one preset; resolves to a refusal, or undefined. */
   readonly select: (id: string) => Promise<string | undefined>
+  /** Request confirmation from the expert library. */
+  readonly recall?: ((preset: string) => void) | undefined
   /** Acknowledge the refusal whose Toast finished. */
   readonly dismissRefusal: (error: AgentPresetSeatState['error']) => void
   /** Trigger title while no refusal is pending. */
   readonly hint: string
   /** Accessible name of the trigger; omit when its visible label always names it. */
   readonly triggerLabel?: string
+  /** A recorded expert stays fixed. Choosing another preset opens a separate conversation. */
+  readonly newConversation?: boolean
   /** Side of the trigger the menu opens on. */
   readonly side?: 'top' | 'bottom'
   /** Trigger classes. */
@@ -66,7 +71,7 @@ export interface PresetPickerProps extends PropsLocale<'settings.agentPreset'> {
  * @returns the trigger with its menu once the roster and the shown preset are known, and any pending refusal Toast.
  */
 export function PresetPicker({
-  state, developerTools, select, dismissRefusal, hint, triggerLabel, side, classes, label, notice, t,
+  state, developerTools, select, recall, dismissRefusal, hint, triggerLabel, newConversation, side, classes, label, notice, t,
 }: PresetPickerProps) {
   const [open, setOpen] = useState(false)
   // The seq keys the banner, so picking the same broken preset twice replays
@@ -98,26 +103,36 @@ export function PresetPicker({
 
   const ready = state.options.length > 0 && state.current !== ''
   const menuOpen = open && options.length > 0
+  const entries: MenuEntry[] = []
+  const expertRows: ReactNode[] = []
+  if (newConversation) entries.push({ type: 'label', id: 'hint:switch', text: t('switchStartsConversation') })
+  const firstExpert = options.findIndex(option => option.expert)
+  if (firstExpert > 0) entries.push({ type: 'label', id: 'group:modes', text: t('generalModes') })
+  for (const [index, option] of options.entries()) {
+    if (index === firstExpert) {
+      if (index > 0) entries.push({ type: 'separator', id: 'divider:experts' })
+      entries.push({ type: 'label', id: 'group:experts', text: t('myExperts') })
+    }
+    const text = presetDisplayText(option, t)
+    const content = (
+      <span className={css.item}>
+        <span className={css.itemName}>{text.name}</span>
+        <span className={css.itemDesc}>{text.description ?? t('noDescription')}</span>
+      </span>
+    )
+    if (!option.expert || !recall) entries.push({ id: option.id, label: content })
+    else expertRows.push(
+      <ExpertRow key={option.id} id={option.id} name={text.name} selected={state.current === option.id}
+        content={content} choose={selectPreset} close={closeMenu} recall={recall} recallLabel={t('recallExpert')} />,
+    )
+  }
 
   return (
     <>
       {ready && <Menu
         open={menuOpen}
         onClose={closeMenu}
-        items={options.map((option) => {
-          const text = presetDisplayText(option, t)
-          return {
-            id: option.id,
-            // Name and description together: the id alone never says what a
-            // preset does, which is why the roster carries display copy.
-            label: (
-              <span className={css.item}>
-                <span className={css.itemName}>{text.name}</span>
-                <span className={css.itemDesc}>{text.description ?? t('noDescription')}</span>
-              </span>
-            ),
-          }
-        })}
+        items={entries}
         selectedId={state.current}
         onSelect={selectPreset}
         align="start"
@@ -143,12 +158,35 @@ export function PresetPicker({
             {!menuOpen && notice !== undefined && <ComposerPresetNotice {...notice} />}
           </>
         )}
-      />}
+      >{expertRows}</Menu>}
       {toast !== null && (
         <RefusalToast key={toast.seq} error={toast.error} t={t} dismiss={dismissRefusal} />
       )}
     </>
   )
+}
+
+/** Sibling actions keep recall in the menu's keyboard order without selecting the expert. */
+function ExpertRow({ id, name, selected, content, choose, close, recall, recallLabel }: {
+  id: string
+  name: string
+  selected: boolean
+  content: ReactNode
+  choose: (id: string) => void
+  close: () => void
+  recall: (id: string) => void
+  recallLabel: string
+}) {
+  const pick = useCallback(() => { choose(id) }, [choose, id])
+  const ask = useCallback(() => { close(); recall(id) }, [close, id, recall])
+  return <div className={css.expertRow} role="group" aria-label={name}>
+    <MenuItemButton current={selected} onSelect={pick}>
+      <span className={css.expertChoice}>{content}{selected && <IconCheckOutlineRegular size={14} />}</span>
+    </MenuItemButton>
+    <MenuItemButton onSelect={ask}>
+      <span className={css.recall}>{recallLabel}</span>
+    </MenuItemButton>
+  </div>
 }
 
 /** The toast of one refused selection, acknowledging it once it has been shown. */

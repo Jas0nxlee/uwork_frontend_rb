@@ -9,6 +9,9 @@
   ],
   "references": [
     {
+      "path": "../ui-agent-preset"
+    },
+    {
       "path": "../../api/remotes/tsconfig.client.json"
     },
     {

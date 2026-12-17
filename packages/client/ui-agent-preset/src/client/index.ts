@@ -54,6 +54,22 @@ import { en, ja, es, fr, de, ru, pt, zh, type AgentPresetSettingsKey } from './l
 import { AGENT_PRESET_SETTINGS_NS, AgentPresetSettingsController } from './settings-store.ts'
 import { analyticsMode } from './analytics.ts'
 
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * Ask the client role manager to confirm removal from the managed roster.
+     * @mode emit
+     * @param preset - Account-specific identifier from the current menu.
+     */
+    'agent-preset/recall-requested'(preset: string): void
+    /**
+     * Refresh preset choices after a managed roster change has committed.
+     * @mode emit
+     */
+    'agent-preset/roster-changed'(): void
+  }
+}
+
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Agent-preset surface copy. */
@@ -177,6 +193,7 @@ export function apply(ctx: ClientContext): void {
         refresh()
       }),
       ctx.on('connection/reset', refresh),
+      ctx.on('agent-preset/roster-changed', refresh),
     ]
     reconcile()
     return async () => {
@@ -199,8 +216,12 @@ export function apply(ctx: ClientContext): void {
       return {
         hooks: { agentPresetSeat: seat.store, developerTools: ctx.configForms.developerTools.enabled },
         load: () => seat.load(),
+        recall: (preset) => { scope.emit('agent-preset/recall-requested', preset) },
         select: async (id: string) => {
           const state = seat.store.getSnapshot()
+          if (state.options.some(option => option.expert && (option.id === state.current || option.id === id))) {
+            return seat.switchConversation(scope.uiWorkspace, sessionId, id)
+          }
           const from = analyticsMode(state.current)
           const to = analyticsMode(id)
           const enabled = toolsSettings.getSnapshot().value?.enabled

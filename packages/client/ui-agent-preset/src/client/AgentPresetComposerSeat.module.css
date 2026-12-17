@@ -13,7 +13,7 @@
   outline: none;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: var(--dsh-composer-control-size, 13px);
   line-height: 20px;
   font-weight: 500;
   white-space: nowrap;

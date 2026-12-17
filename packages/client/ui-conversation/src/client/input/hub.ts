@@ -52,6 +52,7 @@ interface ConversationAttachmentFace {
   ): Promise<SubmitOutcome>
   serializeDraftAttachments(attachmentIds: readonly DraftAttachmentId[]): Promise<DraftAttachmentSerializationResult>
   releaseDraftAttachment(id: DraftAttachmentId): void
+  rebindDraftFiles(sessionId: SessionId, ids: readonly DraftAttachmentId[], uploadImages: boolean): void
 }
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
@@ -133,6 +134,26 @@ export class InputHub implements SessionInputResolver {
       throw new Error('conversation.input.for requires a retained Session scope')
     }
     return this.shellFor(binding)
+  }
+
+  moveDraft(source: SessionId, target: SessionId): void {
+    if (source === target) return
+    const from = this.shell(source)
+    if (from.snapshot.phase !== 'plain' && from.snapshot.phase !== 'claimed') return
+    const binding = this.sessions().binding(target)
+    if (binding === undefined) throw new Error(`ui-conversation: session "${target}" resolved no binding`)
+    const next = this.shellFor(binding)
+    const draft = from.draftSnapshot
+    const attachmentIds = from.snapshot.attachmentIds
+    if (attachmentIds.length > 0) {
+      if (!next.addAttachments(attachmentIds)) return
+      this.conversation().rebindDraftFiles(target, attachmentIds, binding.session.getSnapshot().subagent === null)
+    }
+    if (draft.text !== '') {
+      next.setDraft(draft)
+      from.setDraft('')
+    }
+    for (const id of attachmentIds) from.removeAttachment(id)
   }
 
   requestDraftInitialization(binding: SessionBinding, options: DraftInitializationOptions): DraftInitializationResult {

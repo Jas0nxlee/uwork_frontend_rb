@@ -25,13 +25,15 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-受管对话以只读方式显示角色名称，由所属功能启动。通用角色选择器和默认设置都不列出受管角色。
+新任务页的选择器显示当前模式或专家的名称。账户已召唤专家时，菜单分为「通用模式」和「我的专家」。切换到专家或从专家切换到其他角色时，在当前工作区打开所选角色的对话。没有工作区时使用默认工作区。首轮开始后，标题栏保留专家名称，输入框菜单提示切换会新建对话。其他受管角色仍为只读。所有受管角色均不能设为新任务的默认值。
+
+在 UWork 下拉菜单中，每位已召唤专家右侧都有独立的「取消召唤」按钮。确认后，该专家从「已召唤」列表和下拉菜单中移除。取消召唤当前专家时，在同一工作区打开标准模式会话，并带入空白会话的草稿。已有对话仍关联原专家。
 
 分区标题与说明在预设列表上方组成一组；内置与自定义列表之间的距离大于各列表内部的卡片间距。
 
 设置页显示内置与自定义卡片分组、默认项高亮和点击卡片选择；没有 preset 的分组不显示，但自定义分组会保留其创造入口。粗指针设备完整显示卡片描述；其他设备最多显示四行描述，悬停可查看全文。每张卡片都提供「查看配置」，以只读 YAML 打开该 preset 声明的插件列表，使用 Loader 自己的方言（含 `!!js` 条件）；加载失败的 preset 同样可读，因为其诊断信息正指向这份 YAML。Escape 只关闭查看器并将焦点还给卡片；离开设置页会清空查看器，迟到的读取结果不会重新打开它。本页不编辑任何内容：创造入口启动一个创造模式任务，以 bundle 形式创建或覆盖 preset；当 `cordis` preset 在列表中且存在会话流程时提供。
 
-关闭通用设置中的代码工作工具后，新会话选择器和设置页列表提供标准、聊天、创造和自定义预设；开启后还提供 PTC 和极简模式。两种状态下均保留默认值选择和创造入口。选择健康定义作为默认值也会同步当前新任务页面的空白会话。Creator 入口开启一个使用 `cordis` preset 的新任务。
+关闭通用设置中的代码工作工具后，新会话选择器和设置页列表提供标准、聊天、创造和自定义预设；开启后还提供 PTC 和极简模式。两种状态下均保留默认值选择和创造入口。选择可用的默认值时，当前新任务页面的空白会话也会同步，使用受管角色时除外。Creator 入口开启一个使用 `cordis` preset 的新任务。
 
 已有轮次但没有 preset 记录的会话（例如导入的 DeepSeek 会话）在输入框工具行的访问模式旁边显示同一个选择器。它显示 Host 为该会话的 Agent 装配的 preset，选择立即生效。选择器保留到有轮次在已记录的 preset 之下开始为止；之后由会话标题栏显示该 preset。选择器显示期间，标题栏不带 preset 标签。输入框工具行不超过 620px 时，选择器只显示图标、不显示 preset 名称，使工具行保持一行；名称仍是它的无障碍名称。
 
@@ -55,7 +57,9 @@ kind: "package-reference"
 <details>
 <summary>实现细节 — 点击展开</summary>
 
-`agentPresets/list` 提供列表并标记当前默认值，`agentPresets/read` 为查看器提供一条声明的 YAML；默认值的修改写入 `agent-preset-registry` settings 命名空间。选择器、空白会话同步和只读会话标签使用记录的 preset 标识；会话没有记录时，输入框的选择器用 `agentPresets/composed` 读取它的 Agent 当前装配的 preset，`agentPresetSelectable` 投影为 true 且 `sessionListMetadata` 记录了已开始的轮次时，显示输入框的选择器而不显示标签。这两个值在会话第一个 `turn/start` 的同一帧里变化，所以新会话从新会话选择器直接到标签，不显示输入框的选择器。连接重置和设置更新会刷新列表。
+`agentPresets/list` 提供列表并标记当前默认值，`agentPresets/read` 为查看器提供一条声明的 YAML；默认值的修改写入 `agent-preset-registry` settings 命名空间。选择器、空白会话同步和只读会话标签使用记录的 preset 标识；会话没有记录时，输入框的选择器用 `agentPresets/composed` 读取它的 Agent 当前装配的 preset，`agentPresetSelectable` 投影为 true 且 `sessionListMetadata` 记录了已开始的轮次时，显示输入框的选择器而不显示标签。首个 `turn/start` 会固定已记录的预设。使用已召唤的专家时，输入框通过 `uiWorkspace.switchPreset` 为所选角色单独打开对话，失败时保留原会话。连接重置和设置更新会刷新列表。
+
+选择器通过 `agent-preset/recall-requested` 发送当前账户的预设标识。专家广场负责确认，并在召唤或取消召唤后发送 `agent-preset/roster-changed`，让已挂载的选择器刷新名单。
 
 `CreatePluginMenuItem` 使用共享的预设列表 store，向 `plugins.add.actions` 贡献菜单项。选择时先调用页面传入的 `onDismiss()`，再调用与设置页 `creatorDraft` 相同的 `startCreatorDraft` 回调。该回调通过 `AgentPresetSeatController` 暂存 `cordis`（主区空白 Session 列出其他 preset 时不暂存，因为导航会打开另一个空白 Session，原空白 Session 保持不变），再通过显式保留草稿并传入 `agentPreset: 'cordis'` 的 `uiWorkspace.startSession` 调用打开任务，由 Host 以创造模式组合被复用的空白 Session 或新 Session；没有目标工作区时，暂存选择在 Session 绑定可用时应用。暂存选择应用后即清除。代码工作工具开启或关闭时均使用同一个选择器和选择 store，`AgentPresetSeat` 通过共享的 `Toast` 组件显示拒绝原因。
 

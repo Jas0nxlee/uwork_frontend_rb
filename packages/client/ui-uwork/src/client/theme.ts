@@ -1,8 +1,14 @@
-/** Source UWork Zai palettes mapped onto the native application's semantic roles.
- * Keep status colors, focus indicators, and typography with their existing owners.
+/** UWork neutral palettes and control sizes for the desktop bundle.
+ * The theme preference still controls conversation text and input.
  * Source: UWork_frontend/packages/ui/src/styles.css (.theme-zai-light/dark).
  */
 export const uworkTokens = {
+  '--dsh-conversation-title-size': { light: '15px', dark: '15px' },
+  '--dsh-composer-control-size': { light: '14px', dark: '14px' },
+  '--dsh-preset-description-size': { light: '14px', dark: '14px' },
+  '--dsh-preset-description-height': { light: '20px', dark: '20px' },
+  '--dsh-preset-description-color': { light: '#656d78', dark: '#adadad' },
+  '--dsh-preset-text-width': { light: '316px', dark: '316px' },
   '--dsw-alias-bg-base': { light: '#f5f5f5', dark: '#0f0f0f' },
   '--dsw-alias-bg-layer-1': { light: '#ffffff', dark: '#202020' },
   '--dsw-alias-bg-layer-2': { light: '#ffffff', dark: '#2b2b2b' },

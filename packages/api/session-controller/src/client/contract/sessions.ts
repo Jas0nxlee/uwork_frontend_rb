@@ -7,9 +7,9 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { AgentContext } from '../scope.ts'
+import type { SessionCreateRequest } from '../../types.ts'
 import type { SessionSearchResultItem } from '../sessions/manager.ts'
 import type { SessionBinding, SessionListState } from '../sessions/service.ts'
 import type { SessionFace } from './session.ts'
@@ -100,15 +100,10 @@ export interface ISessions {
    * Create a Session for a new conversation on the Host. The Host reuses the
    * named blank Session while it is reusable and otherwise creates another; the
    * Session runs the named preset, or the Host default when none is named.
-   * @param opts - target workspace or directory, an optional blank Session to reuse, and an optional Agent preset.
+   * @param opts - location, optional preset, and either a blank Session to reuse or an initial model for a fresh Session.
    * @returns the catalogued identity the Host created or reused; retain it before borrowing its binding.
    */
-  create(opts?: {
-    workspaceId?: WorkspaceId
-    cwd?: string
-    sessionId?: SessionId
-    agentPreset?: string
-  }): Promise<SessionId>
+  create(opts?: SessionCreateRequest): Promise<SessionId>
   /**
    * Resolve an already discovered direct-parent address without opening it.
    * @param id - possible addressed child id.

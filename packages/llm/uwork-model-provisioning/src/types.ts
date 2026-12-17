@@ -11,7 +11,7 @@ export interface ModelIdentityBinding {
 }
 /** Completed provisioning or a safe user-action requirement. */
 export type SyncResult = { status: 'ready'; provider: string; modelIds: string[]; needsModelSelection: boolean }
-  | { status: 'key-required' | 'capabilities-required' | 'key-outcome-unknown' }
+  | { status: 'key-required' | 'key-unavailable' | 'capabilities-required' | 'key-outcome-unknown' }
 /** Safe current Host provisioning observation with classified failure only. */
 export type ModelProvisioningState = SyncResult | { status: 'idle' | 'signed-out' | 'syncing' }
   | { status: 'error'; reason: 'identity' | 'gateway' | 'storage' | 'unavailable' }

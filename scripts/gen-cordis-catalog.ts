@@ -339,6 +339,8 @@ export const EVENT_SCOPE_PAGE: Record<string, string> = {
  * exemption cannot mask another declaration in that scope.
  */
 export const EVENT_WALK_EXEMPTIONS: Record<string, string> = {
+  'agent-preset/recall-requested': 'client expert confirmation request — packages/client/ui-agent-preset/README.md owns the API',
+  'agent-preset/roster-changed': 'client roster invalidation — packages/client/ui-agent-preset/README.md owns the API',
   'account-ui/change': 'client-side account lifecycle signal — packages/client/ui-settings-account/README.md owns the API',
   'account-ui/refresh': 'client-side account refresh signal — packages/client/ui-settings-account/README.md owns the API',
   'workspace/archive-notice': 'client-face archive follow-up copy — packages/client/ui-workspace/README.md owns the API',

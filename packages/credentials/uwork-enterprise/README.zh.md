@@ -35,7 +35,7 @@ Desktop 通过私有 native-authorization 提供者发起登录、完成回调�
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-登录先撤销旧代际，再请求 handoff。HTTP 201 表示有效 handoff，HTTP 202 表示等待完成；仅 handoff start 的 404/405/501 允许使用不支持 handoff 的原生回调路径。网络故障、畸形响应、限流和 5xx 不会触发此回退。
+登录时限包含发起 handoff 的时间。即使单次请求的超时时间更长，登录到期也会中止该网络请求。登录先撤销旧代际，再请求 handoff。HTTP 201 表示有效 handoff，HTTP 202 表示等待完成；仅 handoff start 的 404/405/501 允许使用不支持 handoff 的原生回调路径。网络故障、畸形响应、限流和 5xx 不会触发此回退。
 
 发行方的 `state` 固定为配置中的组织 ID。随机尝试绑定通过准确配置的回调地址中的 `uwork_nonce` 传递。Main 回调接收器在单次提交 code 前验证 origin、路径、nonce、state、有效期、参数唯一性和 code 长度。登录和成功 claim 都必须经发行方 refresh 验证同一组织及用户。JWT 到期时间仅用于本地过期调度，不构成认证证据。
 

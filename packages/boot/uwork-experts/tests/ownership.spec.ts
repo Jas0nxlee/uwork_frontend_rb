@@ -63,3 +63,24 @@ it('keeps the original file on a corrupt library or an aborted save', async () =
   await expect(store.save(other, expert, undefined, { revision: 1 }, AbortSignal.abort())).rejects.toThrow()
   expect((await store.read(other)).items).toEqual({})
 })
+
+it.each([true, false])('recalls only the confirmed revision and keeps enrollments, persisted=%s', async (persist) => {
+  const root = persist ? await folder() : undefined
+  const store = new ExpertStore(root)
+  const signal = new AbortController().signal
+  const sibling = brandString<ExpertId>('app-builder')
+  await store.enroll(sessionId, owner)
+  await store.save(owner, expert, undefined, { revision: 3 }, signal)
+  await store.save(owner, sibling, undefined, { revision: 2 }, signal)
+  await store.save(other, expert, undefined, { revision: 3 }, signal)
+  await expect(store.save(owner, expert, 2, undefined, signal)).rejects.toMatchObject({ reason: 'changed' })
+  await expect(store.save(owner, expert, 3, undefined, AbortSignal.abort())).rejects.toThrow()
+  expect((await store.read(owner)).items[expert]?.revision).toBe(3)
+  await store.save(owner, expert, 3, undefined, signal)
+  const restored = persist ? new ExpertStore(root) : store
+  expect((await restored.read(owner)).items).toEqual({ [sibling]: { revision: 2 } })
+  expect((await restored.read(other)).items[expert]?.revision).toBe(3)
+  expect(await restored.belongsTo(sessionId, owner)).toBe(true)
+  await restored.save(owner, expert, undefined, { revision: 3 }, signal)
+  expect((await restored.read(owner)).items[expert]?.revision).toBe(3)
+})

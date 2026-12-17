@@ -3,7 +3,8 @@
   - paragraph: Summon an expert to chat directly or delegate a task from your main conversation.
   - text: Workspace
   - combobox "Workspace":
-    - option "workspace" [selected]
+    - option "Choose a workspace" [disabled] [selected]
+    - option "workspace"
   - button "On this device" [pressed]
   - button "Get online"
   - textbox "Search experts, skills or tags"

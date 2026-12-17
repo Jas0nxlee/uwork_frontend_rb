@@ -35,6 +35,7 @@ import {
   type ApiSessionCreated,
 } from './agent.ts'
 import type {
+  ModelSelection,
   SessionAttachmentRequest,
   SessionAttachmentValue,
   SessionCancelRequest,
@@ -123,7 +124,7 @@ export class SessionCommandController {
   /**
    * Create one ordinary Session for a new conversation, reusing the named
    * blank Session while it is an unarchived member of the requested Workspace.
-   * @param request - optional blank Session to reuse, location, and Agent preset.
+   * @param request - location, optional preset, and either a blank Session to reuse or an initial model for a fresh Session.
    * @returns the created or reused Session identity and its preset when configured.
    */
   async create(request: SessionCreateRequest): Promise<SessionCreateValue> {
@@ -139,6 +140,10 @@ export class SessionCommandController {
         })
       }
     }
+    if (request.initialModel !== undefined && request.sessionId !== undefined) {
+      throw new RemoteError('gateway/bad-request', 'An initial model requires a fresh session', {})
+    }
+    const initialModel = request.initialModel && await this.resolveSelection(request.initialModel)
     const cwd = workspace?.path ?? request.cwd ?? this.defaultCwd
     let created: ApiSessionCreated
     try {
@@ -152,6 +157,7 @@ export class SessionCommandController {
     } catch (error) {
       this.rejectCreation(error)
     }
+    if (initialModel !== undefined) created.agent.model.select(initialModel)
     const sessionId = created.agent.id
     if (workspace !== undefined) {
       try {
@@ -175,32 +181,37 @@ export class SessionCommandController {
   async selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue> {
     const agent = await this.resolveAgent(request.sessionId)
     return this.agents.serializeImageAdmission(agent, async () => {
-      try {
-        await this.requireModel(request)
-        const selected: AgentModelSelection = {
-          provider: request.provider,
-          model: request.model,
-          ...(request.reasoningEffort === undefined
-            ? {}
-            : { reasoningEffort: brandString<ReasoningEffortId>(request.reasoningEffort) }),
-        }
-        await this.ctx.llm.resolveCallConfig(selected)
-        agent.model.select(selected)
-        void this.ctx.agentDefaultModel.saveSelection(selected).catch((error: unknown) => {
-          this.ctx.logger.warn(
-            `session-controller: model selection changed for the Session but the default was not saved: ${String(error)}`,
-          )
-        })
-        return { selected: { ...selected } }
-      } catch (error) {
-        if (remoteErrorOf(error) !== undefined) throw error
-        throw new RemoteError(
-          'session/model-unavailable',
-          error instanceof Error ? error.message : String(error),
-          { provider: request.provider, model: request.model },
+      const selected = await this.resolveSelection(request)
+      agent.model.select(selected)
+      void this.ctx.agentDefaultModel.saveSelection(selected).catch((error: unknown) => {
+        this.ctx.logger.warn(
+          `session-controller: model selection changed for the Session but the default was not saved: ${String(error)}`,
         )
-      }
+      })
+      return { selected: { ...selected } }
     })
+  }
+
+  private async resolveSelection(request: ModelSelection): Promise<AgentModelSelection> {
+    try {
+      await this.requireModel(request)
+      const selected: AgentModelSelection = {
+        provider: request.provider,
+        model: request.model,
+        ...(request.reasoningEffort === undefined
+          ? {}
+          : { reasoningEffort: brandString<ReasoningEffortId>(request.reasoningEffort) }),
+      }
+      await this.ctx.llm.resolveCallConfig(selected)
+      return selected
+    } catch (error) {
+      if (remoteErrorOf(error) !== undefined) throw error
+      throw new RemoteError(
+        'session/model-unavailable',
+        error instanceof Error ? error.message : String(error),
+        { provider: request.provider, model: request.model },
+      )
+    }
   }
 
   /**

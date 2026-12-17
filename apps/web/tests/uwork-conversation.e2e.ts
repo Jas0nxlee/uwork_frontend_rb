@@ -74,6 +74,14 @@ it('renders compact source surfaces while retaining native messages, tool disclo
       await page.setViewportSize({ width, height: 900 })
       expect(await composer.innerText()).toBe(draft)
       expect(await composer.evaluate(element => element.isConnected)).toBe(true)
+      expect(await composer.evaluate((element) => {
+        const style = getComputedStyle(element)
+        return [style.fontSize, style.lineHeight]
+      })).toEqual(['16px', '26px'])
+      expect(await model.evaluate(element => getComputedStyle(element).fontSize)).toBe('14px')
+      if (width === 1280) {
+        expect(await session.evaluate(element => getComputedStyle(element).fontSize)).toBe('15px')
+      }
       expect(await card.evaluate(element => getComputedStyle(element).borderRadius)).toBe('16px')
       expect(await card.evaluate(element => getComputedStyle(element).paddingTop)).toBe('12px')
       await expect.poll(() => submit.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(colorScheme === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)')

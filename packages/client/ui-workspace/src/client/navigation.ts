@@ -6,6 +6,7 @@ import type { ClientRemote, DirectoryListing, RemoteFailure } from '@deepseek-ai
 import type {
   ISessions,
   SessionCreateError,
+  SessionSummary,
   SessionBinding,
   SessionReference,
   SessionTarget,
@@ -38,6 +39,12 @@ export interface StartSessionOptions extends DraftInitializationOptions {
   readonly agentPreset?: string
 }
 
+interface WorkspaceOpenOptions {
+  readonly agentPreset?: string
+  /** Carry a main expert conversation into the selected Workspace. */
+  readonly preserveSelection?: boolean
+}
+
 /** Workspace archive and directory operations consumed by Client UI domains. */
 export interface UiWorkspace {
   /**
@@ -58,8 +65,15 @@ export interface UiWorkspace {
   openWorkspace(
     workspaceId: WorkspaceId,
     beforeOpen?: (sessionId: SessionId) => void,
-    options?: Pick<StartSessionOptions, 'agentPreset'>,
+    options?: WorkspaceOpenOptions,
   ): Promise<void>
+  /**
+   * Switch an expert or mode by opening a fresh conversation in the same Workspace.
+   * @param sessionId - main Session to replace, or undefined for the unbound composer.
+   * @param agentPreset - target preset from the current roster.
+   * @returns After selection or supersession. A rejected creation keeps the original conversation.
+   */
+  switchPreset(sessionId: SessionId | undefined, agentPreset: string): Promise<void>
   /**
    * Fork a Session without changing the current selection.
    * @param sessionId - source Session.
@@ -83,9 +97,8 @@ export interface UiWorkspace {
    */
   connectWorkspace(workspaceId: WorkspaceId, options?: Pick<StartSessionOptions, 'agentPreset'>): Promise<SessionId>
   /**
-   * Open the Workspace blank `connectWorkspace` resolves, so New Session returns to that blank's
-   * unsent draft. A creation the Host refuses is shown through the Workspace notice and leaves the
-   * selection as it was.
+   * Open an ordinary blank with its draft for global New Session. An explicit Workspace choice
+   * preserves the current expert. A Host refusal shows a notice and keeps the current selection.
    * @param workspaceId - explicit target; absent inherits the current or most recent Workspace.
    * @param options - initial content, the blank's preset, and `whenDraftExists`, which decides
    * whether existing text or attachments are kept, replaced, or followed by the prompt.
@@ -256,7 +269,9 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       const listed = summary?.projectionValues?.agentPreset
       return summary !== undefined && summary.blank && summary.cwd === workspace.path
         && workspace.sessionIds.includes(id) && !archived.includes(id)
-        && (options.agentPreset === undefined || typeof listed !== 'string' || listed === options.agentPreset)
+        && (options.agentPreset === undefined
+          ? !listed?.startsWith('uwork-expert-')
+          : typeof listed !== 'string' || listed === options.agentPreset)
     })
     return this.createNamed({
       workspaceId: workspace.workspaceId,
@@ -310,31 +325,77 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     this.replaceMain(target, this.lifetime.signal, 'reveal')
   }
 
-  openWorkspace(
-    workspaceId: WorkspaceId,
-    beforeOpen?: (sessionId: SessionId) => void,
-    options: Pick<StartSessionOptions, 'agentPreset'> = {},
-  ): Promise<void> {
-    return this.openWorkspaceSession(workspaceId, beforeOpen, options)
+  private currentSession(): SessionSummary | undefined {
+    const id = this.mainReference?.sessionId
+    return id === undefined ? undefined : this.sessions.list.getSnapshot().byId[id]
   }
 
-  private async openWorkspaceSession(
+  private async openFresh(
+    navigation: AbortSignal, workspaceId: WorkspaceId, source: SessionSummary | undefined,
+    agentPreset: string | undefined, beforeOpen?: (sessionId: SessionId) => void,
+  ): Promise<void> {
+    const initialModel = source?.projectionValues?.modelSelection?.next
+    const sessionId = await this.sessions.create({
+      workspaceId,
+      ...(agentPreset === undefined ? {} : { agentPreset }),
+      ...(initialModel ? { initialModel } : {}),
+    })
+    if (navigation.aborted) return
+    this.replaceMain(sessionId, navigation, 'reveal', beforeOpen)
+  }
+
+  private moveBlankDraft(source: SessionSummary, target: SessionId, adopt?: (id: SessionId) => void): void {
+    if (!source.blank || !this.sessions.list.getSnapshot().byId[source.id]?.blank) return
+    if (adopt) {
+      adopt(target)
+      return
+    }
+    const conversation = this.ctx.get('conversation')
+    if (conversation === undefined) this.draftPreparationFailed()
+    conversation.input.moveDraft(source.id, target)
+  }
+
+  async switchPreset(sessionId: SessionId | undefined, agentPreset: string): Promise<void> {
+    if (this.mainReference?.sessionId !== sessionId) return
+    const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
+    const source = this.currentSession()
+    const workspace = sessionId === undefined
+      ? await this.workspaces.initializeDefault(navigation)
+      : this.workspaces.list.getSnapshot().items.find(item => item.sessionIds.includes(sessionId))
+    if (navigation.aborted) return
+    if (workspace === undefined) throw new Error(this.ctx.locale.bind('workspace')('draft.workspaceRequired'))
+    await this.openFresh(navigation, workspace.workspaceId, source, agentPreset,
+      source && ((id) => { this.moveBlankDraft(source, id) }))
+  }
+
+  async openWorkspace(
     workspaceId: WorkspaceId,
-    beforeOpen: ((sessionId: SessionId) => void) | undefined,
-    reuse: Pick<StartSessionOptions, 'agentPreset'>,
+    beforeOpen?: (sessionId: SessionId) => void,
+    options: WorkspaceOpenOptions = {},
   ): Promise<void> {
     const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
-    let sessionId: SessionId
+    const source = this.currentSession()
+    const preset = options.agentPreset
+    const currentPreset = source?.projectionValues?.agentPreset
     try {
-      sessionId = await this.connectBlank(workspaceId, reuse)
+      if (options.preserveSelection && source && currentPreset?.startsWith('uwork-expert-')) {
+        const target = this.workspaces.list.getSnapshot().items.find(item => item.workspaceId === workspaceId)
+        if (target?.sessionIds.includes(source.id) && (source.blank || beforeOpen)) return
+        await this.openFresh(navigation, workspaceId, source, currentPreset, (id) => {
+          this.moveBlankDraft(source, id, beforeOpen)
+        })
+        return
+      }
+      if (preset?.startsWith('uwork-expert-')) {
+        await this.openFresh(navigation, workspaceId, source, preset, beforeOpen)
+        return
+      }
+      const sessionId = await this.connectBlank(workspaceId, options)
+      if (!navigation.aborted) this.replaceMain(sessionId, navigation, 'reveal', beforeOpen)
     } catch (error: unknown) {
-      // Reported here, not in connectWorkspace: startup restoration calls that
-      // directly and stays console-only.
       if (!navigation.aborted) this.notify({ kind: 'createFailed', message: creationFailureMessage(error) })
       throw error
     }
-    if (navigation.aborted) return
-    this.replaceMain(sessionId, navigation, 'reveal', beforeOpen)
   }
 
   async forkSession(
@@ -393,11 +454,12 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       this.clearMain()
       return
     }
+    const preserveSelection = workspaceId !== undefined && !initializeDraft
     const opening = this.openWorkspace(target, initializeDraft ? (id) => {
       const binding = this.sessions.binding(id)
       if (binding === undefined) this.draftPreparationFailed()
       this.prepareDraft(binding, draftOptions)
-    } : undefined, agentPreset === undefined ? {} : { agentPreset })
+    } : undefined, agentPreset === undefined ? { preserveSelection } : { agentPreset })
     void opening.catch(
       (reason: unknown) => { console.warn('new session failed:', reason) },
     )
@@ -410,9 +472,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   private draftPreparationFailed(): never {
-    const message = this.ctx.locale.bind('workspace')('draft.initializationFailed')
-    this.notify({ kind: 'createFailed', message })
-    throw new Error(message)
+    throw new Error(this.ctx.locale.bind('workspace')('draft.initializationFailed'))
   }
 
   async archiveSession(sessionId: SessionId, options: { readonly stopActivity?: boolean } = {}): Promise<void> {

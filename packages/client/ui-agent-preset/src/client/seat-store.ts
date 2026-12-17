@@ -20,11 +20,21 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Type-only: pulls the ctx.remote merge into this program.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type { UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
 import { presetOptions, readRoster } from './settings-store.ts'
 import type { AgentPresetOption } from './settings-store.ts'
+
+/**
+ * Recognize the identifier family reserved for account-scoped experts.
+ * @param id - Managed roster or recorded preset identifier, absent before composition.
+ * @returns Whether the identifier names an expert.
+ */
+export function isExpertPreset(id: string | null | undefined): boolean {
+  return id?.startsWith('uwork-expert-') === true
+}
 
 /** Hero-chip snapshot. */
 export interface AgentPresetSeatState {
@@ -134,11 +144,15 @@ export class AgentPresetSeatController {
     // Read after the waits above: a selection refused during either keeps its announcement for the chip.
     const error = this.store.getSnapshot().error
     const bound = session && this.presetOfSession(session)
-    const managed = roster.value.managed?.find(row => row.id === bound)
+    const roles = roster.value.managed ?? []
+    const experts = presetOptions(roles.filter(row => isExpertPreset(row.id))).map(row => ({ ...row, expert: true as const }))
+    const locked = roles.find(row => row.id === bound)
+    const managed = locked && !experts.some(row => row.id === bound) ? locked : undefined
+    if (locked) this.clearStage()
     const hadRole = this.store.getSnapshot().managed
     this.set({
       ...(managed || hadRole ? { managed: managed ?? null } : {}),
-      options: presetOptions(presets),
+      options: session?.blank === false && !locked ? presetOptions(presets) : [...presetOptions(presets), ...experts],
       // Staged pick first, then the composition the current session
       // already carries, then the Host-effective default. The middle term is
       // what keeps a late-landing load from regressing the display after
@@ -149,7 +163,7 @@ export class AgentPresetSeatController {
       error: typeof error === 'object' ? error : null,
       introduce: this.staged.introduce,
     })
-    if (!managed) await this.apply()
+    if (!locked) await this.apply()
   }
 
   /**
@@ -196,6 +210,31 @@ export class AgentPresetSeatController {
     }
     this.stage(id)
     return await this.apply()
+  }
+
+  /**
+   * Open an expert or leave one without modifying its managed composition.
+   * @param workspace - Navigation owner of the new conversation and any carried draft.
+   * @param sessionId - Source conversation, omitted on the unbound new-task screen.
+   * @param id - Target expert or general preset.
+   * @returns A refusal for the chip to announce, or undefined when no error occurred.
+   */
+  async switchConversation(
+    workspace: Pick<UiWorkspace, 'switchPreset'>,
+    sessionId: SessionSummary['id'] | undefined,
+    id: string,
+  ): Promise<string | undefined> {
+    const state = this.store.getSnapshot()
+    if (state.busy || state.current === id) return undefined
+    this.set({ busy: true, error: null })
+    try {
+      await workspace.switchPreset(sessionId, id)
+      return undefined
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      this.set({ error: { reason, preset: state.options.find(row => row.id === id) ?? { id } } })
+      return reason
+    } finally { this.set({ busy: false }) }
   }
 
   /**
@@ -246,7 +285,7 @@ export class AgentPresetSeatController {
   ): Promise<string | undefined> {
     while (this.pendingSelection !== undefined) await this.pendingSelection
     const session = this.currentSession()
-    if (session === undefined || !session.blank || session.id !== expectedSessionId) return undefined
+    if (session === undefined || !session.blank || session.id !== expectedSessionId || isExpertPreset(presetOf(session))) return undefined
     this.stage(id)
     const outcome = await this.apply()
     return outcome.kind === 'refused' ? outcome.reason : undefined
@@ -279,7 +318,7 @@ export class AgentPresetSeatController {
     }
     if (session === undefined) return { kind: 'staged' }
     // The stage names the next new session's preset, so a started session never takes it.
-    if (!session.blank || presetOf(session) === staged) {
+    if (!session.blank || presetOf(session) === staged || isExpertPreset(presetOf(session))) {
       this.clearStage()
       return UNCHANGED
     }

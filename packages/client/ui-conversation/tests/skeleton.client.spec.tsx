@@ -450,12 +450,10 @@ describe('Hero chrome', () => {
     expect(view.getByText('Into the Unknown')).toBeTruthy()
     expect(view.getByText('Preview')).toBeTruthy()
     expect(renderSlot).toHaveBeenCalledTimes(2)
-    expect(renderSlot.mock.calls[0]?.[0]).toBe('conversation.hero.brand.mark')
-    // The occupant receives only the requested edge; it styles its own mark.
-    expect(renderSlot.mock.calls[0]?.[1]).toEqual({ size: 34 })
-    expect(renderSlot.mock.calls[0]?.[2]?.fallback).toBeTruthy()
-    expect(renderSlot.mock.calls[1]?.[0]).toBe('conversation.hero.brand.title')
-    expect(renderSlot.mock.calls[1]?.[2]?.fallback).toBe('Into the Unknown')
+    const mark = renderSlot.mock.calls.find(([key]) => key === 'conversation.hero.brand.mark')
+    expect(mark?.[1]).toEqual({ size: 34 })
+    expect(mark?.[2]?.fallback).toBeTruthy()
+    expect(renderSlot).toHaveBeenCalledWith('conversation.hero.brand.title', {}, { fallback: 'Into the Unknown' })
   })
 
   it('replaces the home brand title while retaining the owner preview badge', () => {

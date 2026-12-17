@@ -162,7 +162,10 @@ export class ManagedRouteTransaction {
         // An existing personal default or a revoked Session selection is never rewritten.
         const ownedDefault = sameAccount && current.provider === route.provider
         const retainsChoice = ownedDefault && models.some(model => model.id === current.model)
-        if (preferred !== undefined && !retainsChoice && (ownedDefault || current.provider === route.provider || current.provider === ''
+        // A failed startup can remove the old route and its journal before a later process reconnects.
+        const orphaned = previous === undefined && /^uwork-[a-f0-9]{32}$/.test(current.provider)
+          && !Object.hasOwn(document.providers, current.provider)
+        if (preferred !== undefined && !retainsChoice && (orphaned || current.provider === route.provider || current.provider === ''
           || input.retiredDefaultProviders?.includes(current.provider))) {
           await this.ports.saveDefault({ provider: route.provider, model: preferred }, current)
         }

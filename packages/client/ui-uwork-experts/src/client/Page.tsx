@@ -6,6 +6,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ExpertOffer } from '@deepseek-ai/dsh-uwork-experts/types'
+import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
 import type {} from './locales.ts'
@@ -24,8 +25,8 @@ function Avatar({ id }: { id: string }): ReactNode {
   return <span className={css.avatar} data-kind={position} aria-hidden="true"><Icon size={22} /></span>
 }
 
-function Actions({ t, item, confirming, preview, busy, pending, workspace, select, confirm, cancel, start, install }:
-  Pick<Props, 't' | 'start' | 'install'> & {
+function Actions({ t, item, confirming, preview, busy, pending, workspace, select, confirm, cancel, start, install, recall }:
+  Pick<Props, 't' | 'start' | 'install' | 'recall'> & {
     item: ExpertOffer
     confirming: boolean
     preview: boolean
@@ -39,7 +40,8 @@ function Actions({ t, item, confirming, preview, busy, pending, workspace, selec
   const show = useCallback(() => { select(item.id) }, [item, select])
   const ask = useCallback(() => { confirm(item.id) }, [item, confirm])
   const approve = useCallback(() => { cancel(); install(item) }, [cancel, install, item])
-  const chat = useCallback(() => { start(item, workspace) }, [start, item, workspace])
+  const chat = useCallback(() => { if (workspace) start(item, workspace) }, [start, item, workspace])
+  const askRecall = useCallback(() => { recall(item) }, [item, recall])
   const summon = useCallback(() => { install(item) }, [install, item])
   const update = item.installedRevision !== undefined && item.revision > item.installedRevision
   if (confirming && update) return <div className={css.confirm} role="group">
@@ -50,8 +52,10 @@ function Actions({ t, item, confirming, preview, busy, pending, workspace, selec
   const summonLabel = t(pending ? 'waiting' : 'summon')
   return <div className={css.actions}>
     {preview && <Button size="sm" variant="ghost" onClick={show}>{t('details')}</Button>}
+    {item.preset && <Button size="sm" variant="outline" disabled={busy}
+      onClick={askRecall}>{t('recall')}</Button>}
     {update && <Button size="sm" variant="outline" disabled={busy} onClick={ask}>{t('update')}</Button>}
-    {item.preset ? <Button size="sm" variant="primary" disabled={busy}
+    {item.preset ? <Button size="sm" variant="primary" disabled={busy || !workspace}
       onClick={chat}>{t('chat')}</Button>
       : <Button size="sm" variant="outline" disabled={busy}
         onClick={summon}>{summonLabel}</Button>}
@@ -63,7 +67,7 @@ function Actions({ t, item, confirming, preview, busy, pending, workspace, selec
  * @param props - Host actions, state subscriptions and locale.
  * @returns Native main-panel content.
  */
-export function ExpertPage({ t, useExperts, useProjects, useHistory, load, install, start, resume, chinese }: Props): ReactNode {
+export function ExpertPage({ t, useExperts, useProjects, useHistory, load, install, recall, start, resume, chinese }: Props): ReactNode {
   const state = useExperts(s => s)
   const projects = useProjects(s => s)
   const history = useHistory(s => s)
@@ -76,7 +80,8 @@ export function ExpertPage({ t, useExperts, useProjects, useHistory, load, insta
   useEffect(() => { load(false) }, [load])
   const zh = chinese()
   const lang = zh ? 'zh' : 'en'
-  const current = projects.items.find(item => item.workspaceId === projectId) ?? projects.items[0]
+  const current = projects.items.find(item => item.workspaceId === (projectId ?? state.defaultWorkspaceId))
+  const defaultName = t('workspace.defaultName')
   const details = state.items.find(item => item.id === selection)
   const busy = state.pending !== undefined
   const title = (item: ExpertOffer) => zh ? item.name : item.nameEn
@@ -98,18 +103,22 @@ export function ExpertPage({ t, useExperts, useProjects, useHistory, load, insta
       && current.sessionIds.includes(item.id) && !projects.archivedSessionIds.includes(item.id)) : []
   const controls = (item: ExpertOffer) => <Actions t={t} item={item} preview={!details} busy={busy}
     pending={state.pending === item.id} confirming={confirming === item.id} workspace={current?.workspaceId}
-    select={select} confirm={confirm} cancel={cancel} start={start} install={install} />
+    select={select} confirm={confirm} cancel={cancel} start={start} install={install} recall={recall} />
 
   return <section className={css.page} aria-label={t('title')}>
     <header className={css.header}>
       <div><h1>{t('title')}</h1><p>{t('subtitle')}</p></div>
       <label>{t('project')}<select value={current?.workspaceId ?? ''}
         onChange={(event) => { setProject(projects.items.find(item => item.workspaceId === event.target.value)?.workspaceId) }}>
-        {!current && <option value="">{t('latest')}</option>}
-        {projects.items.map(item => <option key={item.workspaceId} value={item.workspaceId}>{item.title}</option>)}
+        {!current && <option value="" disabled>{t('chooseWorkspace')}</option>}
+        {projects.items.map(item => <option key={item.workspaceId} value={item.workspaceId}>
+          {workspaceDisplayTitle(item.title, defaultName)}
+        </option>)}
       </select></label>
     </header>
-    {state.failure && <div role="alert" className={css.warning}>
+    {!busy && !state.failure && projects.phase === 'ready' && !projects.items.length &&
+      <p role="status" className={css.warning}>{t('addWorkspace')}</p>}
+    {state.failure && !(state.failure === 'workspace' && current) && <div role="alert" className={css.warning}>
       <p>{t(state.failure)}</p>
       <Button variant="outline" size="sm" onClick={state.online ? online : local}>{t('retry')}</Button>
       {state.online && <Button variant="ghost" size="sm" onClick={local}>{t('useLocal')}</Button>}
@@ -122,7 +131,8 @@ export function ExpertPage({ t, useExperts, useProjects, useHistory, load, insta
       <h3>{t('skills')}</h3><div className={css.tags}>{details.skillIds.map(id => <span key={id}>{id}</span>)}</div>
       <h3>{t('examples')}</h3><p>{t('promptHint')}</p>
       {details.starterPrompts.map(prompt => <button key={prompt.en} type="button" className={css.example}
-        disabled={!details.preset || busy} onClick={() => { start(details, current?.workspaceId, prompt[lang]) }}>{prompt[lang]}</button>)}
+        disabled={!details.preset || busy || !current}
+        onClick={() => { if (current) start(details, current.workspaceId, prompt[lang]) }}>{prompt[lang]}</button>)}
       {conversations.length > 0 && <><h3>{t('tasks')}</h3>{conversations.map(item => item &&
         <button key={item.id} className={css.example} type="button"
           onClick={() => { resume(item.id) }}>{item.title || t('untitled')}</button>)}</>}

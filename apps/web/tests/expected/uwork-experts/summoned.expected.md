@@ -1,0 +1,48 @@
+- region "Experts":
+  - heading "Experts" [level=1]
+  - paragraph: Summon an expert to chat directly or delegate a task from your main conversation.
+  - text: Workspace
+  - combobox "Workspace":
+    - option "workspace"
+    - option "Default workspace" [selected]
+  - button "On this device" [pressed]
+  - button "Get online"
+  - textbox "Search experts, skills or tags"
+  - combobox "All tags":
+    - option "All tags" [selected]
+    - option "Troubleshooting"
+    - option "Software setup"
+    - option "Environment repair"
+    - option "Full stack"
+    - option "Debugging"
+    - option "Code quality"
+    - option "Office automation"
+    - option "Batch processing"
+    - option "Scripts"
+    - option "Mini apps"
+    - option "Prototyping"
+    - option "Architecture"
+    - option "Backend development"
+    - option "API design"
+    - option "Data models"
+    - option "Software testing"
+    - option "Acceptance tests"
+    - option "Quality checks"
+  - button "Summoned" [pressed]
+  - button "Refresh"
+  - article:
+    - heading "Application Builder" [level=2]
+    - text: Summoned
+    - paragraph: Understand a codebase, break down features and bugs, and deliver implementations with clear verification.
+    - text: Full stack Debugging Code quality
+    - button "Details"
+    - button "Unsummon"
+    - button "Start chat"
+  - article:
+    - heading "Software Acceptance Partner" [level=2]
+    - text: Summoned
+    - paragraph: Translate requirements into repeatable acceptance checks for critical paths, failure cases and regression risks.
+    - text: Software testing Acceptance tests Quality checks
+    - button "Details"
+    - button "Unsummon"
+    - button "Start chat"

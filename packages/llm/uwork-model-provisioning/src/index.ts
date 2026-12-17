@@ -214,7 +214,7 @@ export class UworkModelProvisioning extends TypertRemoteService {
           const value = record.payload
           if (value === null || typeof value !== 'object' || !('version' in value) || value.version !== 1
             || !('orgId' in value) || value.orgId !== binding.orgId || !('userId' in value) || value.userId !== binding.userId
-            || !('alias' in value) || typeof value.alias !== 'string' || !/^UWork-[a-f0-9-]{36}$/.test(value.alias)
+            || !('alias' in value) || typeof value.alias !== 'string' || !/^UWork-(?:[A-Za-z0-9_-]{7}|[a-f0-9-]{36})$/.test(value.alias)
             || !('outcome' in value) || (value.outcome !== 'pending' && value.outcome !== 'unknown')) {
             throw new ProvisioningError('RECOVERY_REQUIRED', 'Invalid enterprise key intent')
           }

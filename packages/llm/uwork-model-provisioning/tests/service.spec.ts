@@ -190,6 +190,15 @@ it('classifies identity absence and backend failures without serializing private
   const cancelled = new AbortController(); cancelled.abort()
   expect(await f.ctx.uworkModelProvisioning.refresh(cancelled.signal)).toEqual({ status: 'error', reason: 'unavailable' })
 })
+it('reconciles a pending UUID alias from a previous build without issuing another POST', async () => {
+  const f = await fixture({ gateway: true }); identity(f.ctx); const calls = gateway({ noKeys: true })
+  const digest = createHash('sha256').update(JSON.stringify(['org', 'user'])).digest('hex')
+  f.records.set(`uwork-model-provisioning/key-intent-${digest}`, { kind: 'grant', payload: {
+    version: 1, orgId: 'org', userId: 'user', alias: 'UWork-9dce63c6-fd26-49c3-835a-b3749cad4a98', outcome: 'pending',
+  } })
+  expect(await f.ctx.uworkModelProvisioning.refresh(new AbortController().signal)).toEqual({ status: 'key-outcome-unknown' })
+  expect(calls.mock.calls.some(([url]) => url.pathname === '/api/keys/generate')).toBe(false)
+})
 it('persists unknown key outcomes across refreshes without repeating the user POST', async () => {
   const f = await fixture({ gateway: true }); identity(f.ctx); const calls = gateway({ noKeys: true, unknown: true })
   const signal = new AbortController().signal

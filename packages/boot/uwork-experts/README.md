@@ -25,6 +25,8 @@ The UWork desktop bundle supplies six offline experts. Each employee or personal
 
 Browse with `list(false)`, explicitly fetch public offers with `list(true)` and confirm the source, expert id and revision with `summon`. The Host derives each preset from `template` (default `standard`). An absolute `directory` overrides the profile’s `experts` directory. Without either location, installations last for the Host lifetime. `timeoutMs` bounds catalog operations.
 
+Call `recall` with the account-specific preset and installed revision to withdraw an idle expert from direct selection and delegation. Busy roles and stale confirmations are rejected. A failed index write restores the previous roster. Session logs and workspace membership survive recall. Summon the same expert to resume its conversations. Online-only packs require a fresh download.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

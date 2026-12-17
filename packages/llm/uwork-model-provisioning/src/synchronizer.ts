@@ -1,5 +1,5 @@
 /** Login-to-native-route orchestration. Secrets stay inside the identity callback. */
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import type { IdentitySession } from '@deepseek-ai/dsh-uwork-enterprise/types'
 import { GatewayRequestError } from '@deepseek-ai/dsh-uwork-gateway'
 import type { GatewayClient } from '@deepseek-ai/dsh-uwork-gateway'
@@ -109,12 +109,19 @@ export class ModelSynchronizer {
       const selected = reconciled ?? keys.find(key => key.status === 'active')
       let apiKey: string
       if (selected !== undefined) {
-        apiKey = await client.revealKey(selected.id)
+        try {
+          apiKey = await client.revealKey(selected.id)
+        } catch (error) {
+          check()
+          if (error instanceof GatewayRequestError && error.kind === 'http') return { status: 'key-unavailable' }
+          throw error
+        }
         if (intent !== undefined) await this.ports.writeIntent(binding, undefined, intent)
       } else {
         if (!createKey) return { status: 'key-required' }
+        // The gateway caps userID_alias at 50 characters, leaving 13 after a UUID and separator.
         const pending: KeyIntent = { version: 1, orgId: binding.orgId, userId: binding.userId,
-          alias: `UWork-${randomUUID()}`, outcome: 'pending' }
+          alias: `UWork-${randomBytes(6).toString('base64url').slice(0, 7)}`, outcome: 'pending' }
         await this.ports.writeIntent(binding, pending)
         let dispatched = false
         try {

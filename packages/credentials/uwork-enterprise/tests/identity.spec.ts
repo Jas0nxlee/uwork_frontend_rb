@@ -41,7 +41,7 @@ class Memory extends CredentialProvider {
   }
 }
 const contexts: Context[] = []
-async function harness(overrides: { pollIntervalMs?: number } = {}) {
+async function harness(overrides: { pollIntervalMs?: number; attemptTimeoutMs?: number } = {}) {
   const ctx = new Context()
   contexts.push(ctx)
   await ctx.plugin(Memory).await()
@@ -648,4 +648,22 @@ it('settles concurrent signed-out observers after their shared restoration compl
   expect(await secondValue).toEqual({ done: false, value: { status: 'signed-out' } })
   controller.abort()
   await Promise.all([first.return?.(), second.return?.()])
+})
+
+it('aborts a stalled handoff start at the attempt deadline before the request timeout', async () => {
+  const ctx = await harness({ attemptTimeoutMs: 10_000 })
+  const deadline = new AbortController()
+  const timer = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal)
+  const started = Promise.withResolvers<undefined>()
+  issuer().mockImplementationOnce((_input, init) => new Promise<Response>((_resolve, reject) => {
+    const signal = init!.signal!
+    signal.addEventListener('abort', () => { reject(new Error('Handoff aborted')) }, { once: true })
+    started.resolve(undefined)
+  }))
+  const login = ctx.uworkIdentity.startSignIn('org')
+  await started.promise
+  expect(timer).toHaveBeenNthCalledWith(1, 10_000)
+  deadline.abort()
+  await expect(login).rejects.toMatchObject({ reason: 'EXPIRED' })
+  expect(await ctx.nativeAuthorization.getProvider()!.getState()).toMatchObject({ status: 'signed-out' })
 })

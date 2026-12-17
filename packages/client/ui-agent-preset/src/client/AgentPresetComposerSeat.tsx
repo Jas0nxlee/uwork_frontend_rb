@@ -6,7 +6,8 @@
  * written without a preset, such as an imported conversation, opens with
  * turns and no recorded preset. This chip offers the choice there until a
  * turn starts under the recorded preset; the session header names the preset
- * afterwards ({@link AgentPresetLabel}).
+ * afterwards ({@link AgentPresetLabel}). A recorded expert keeps its label
+ * and offers a new conversation when the user picks another role.
  *
  * Nothing else on the screen says that such a Session can change its preset,
  * so a notice above the chip says it (`ComposerPresetNotice`). The
@@ -25,6 +26,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
 import type { AgentPresetSeatInjected } from './AgentPresetSeat.tsx'
 import { presetDisplayText } from './locales.ts'
+import { isExpertPreset } from './seat-store.ts'
 import { PresetPicker } from './PresetPicker.tsx'
 import css from './AgentPresetComposerSeat.module.css'
 
@@ -52,10 +54,10 @@ export type AgentPresetComposerSeatProps =
  * Render the composer agent-preset chip.
  * @param props - composed slot props.
  * @returns the chip, its notice until dismissed, and any pending selection refusal, or null for a Session whose log
- * has no started turn, a Session whose preset is fixed, or a view other than the main one.
+ * has no started turn, a fixed non-expert Session, or a view other than the main one.
  */
 export function AgentPresetComposerSeat({
-  sessionId, useSessions, useSessionRetainInfo, load, select, dismissRefusal, dismissComposerNotice, yieldComposerNotice,
+  sessionId, useSessions, useSessionRetainInfo, load, select, recall, dismissRefusal, dismissComposerNotice, yieldComposerNotice,
   useAgentPresetSeat, useDeveloperTools, useComposerNoticeDismissed, useComposerNoticeYielded, t,
 }: AgentPresetComposerSeatProps) {
   const developerTools = useDeveloperTools(value => value)
@@ -64,13 +66,17 @@ export function AgentPresetComposerSeat({
   const state = useAgentPresetSeat(snapshot => snapshot)
   // The chip controller follows the main view's Session, as the new-session chip does.
   const main = useSessionRetainInfo(info => (info?.retainedBy.mainView ?? 0) > 0)
-  const offered = useSessions((sessions) => {
+  const kind = useSessions((sessions) => {
     const values = sessions.byId[sessionId]?.projectionValues
     // `sessionListMetadata.blank`, not the summary's `blank`: it changes with `agentPresetSelectable`, in the frame
     // of the Session's first `turn/start`. The summary's `blank` clears earlier, when this page's first prompt is
     // accepted, and a new Session would show the chip until that frame arrives.
-    return values?.sessionListMetadata?.blank === false && values.agentPresetSelectable === true
-  }) && main
+    if (values?.sessionListMetadata?.blank !== false) return undefined
+    if (isExpertPreset(values.agentPreset)) return 'expert'
+    return values.agentPresetSelectable === true ? 'imported' : undefined
+  })
+  const offered = kind !== undefined && main
+  const expert = kind === 'expert'
 
   useEffect(() => {
     if (offered) void load()
@@ -82,9 +88,8 @@ export function AgentPresetComposerSeat({
     return select(id)
   }, [dismissComposerNotice, select])
 
-  if (!offered) return null
-
   const chosen = state.options.find(option => option.id === state.current)
+  if (!offered || (expert && !chosen?.expert)) return null
   const name = chosen === undefined ? state.current : presetDisplayText(chosen, t).name
   // The notice names Standard mode and Chat mode, so it shows only where the menu offers both.
   const namesOfferedPresets = state.options.some(option => option.id === 'standard')
@@ -93,14 +98,16 @@ export function AgentPresetComposerSeat({
     <PresetPicker
       state={state}
       developerTools={developerTools}
-      select={pick}
+      select={expert ? select : pick}
+      recall={recall}
       dismissRefusal={dismissRefusal}
-      hint={t('composerSeatHint')}
-      triggerLabel={t('composerSeatLabel', { name })}
+      newConversation={expert}
+      hint={t(expert ? 'switchStartsConversation' : 'composerSeatHint')}
+      triggerLabel={t(expert ? 'expertSeatLabel' : 'composerSeatLabel', { name })}
       side="top"
       classes={{ trigger: css.seat, icon: css.seatIcon, label: css.seatLabel, chevron: css.chevron }}
       label={name}
-      notice={noticeDismissed || !namesOfferedPresets || noticeYielded
+      notice={expert || noticeDismissed || !namesOfferedPresets || noticeYielded
         ? undefined
         : {
           title: t('composerNoticeTitle'),

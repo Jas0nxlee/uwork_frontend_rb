@@ -217,6 +217,8 @@ export interface SessionCreateRequest {
   readonly sessionId?: SessionId
   /** Preset the Session runs, replacing a reused Session's recorded preset; the configured default when omitted. */
   readonly agentPreset?: string
+  /** Validated selection for a fresh Session only. Omission uses its normal model resolution. */
+  readonly initialModel?: ModelSelection
 }
 
 /** Session creation response value. */

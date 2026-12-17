@@ -4326,7 +4326,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote(\'create\') create(request: SessionCreateRequest): Promise<SessionCreateValue>',
         description: 'Create one ordinary Session for a new conversation, reusing the named blank Session while it is reusable.',
-        parameters: [{ name: 'request', description: 'optional blank Session to reuse, location, and Agent preset.' }],
+        parameters: [{ name: 'request', description: 'location, optional preset, and either a blank Session to reuse or an initial model for a fresh Session.' }],
         returns: 'the created or reused Session identity and its preset when configured.',
       },
       {
@@ -6163,6 +6163,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Installed expert and private composition id.',
       },
       {
+        signature: '@Remote recall(preset: string, revision: number, signal: AbortSignal): Promise<ExpertCatalog>',
+        description: 'Withdraw an installed expert from the current library without changing its Sessions.',
+        parameters: [{ name: 'preset', description: 'Account-scoped preset from the confirmed offer.' }, { name: 'revision', description: 'Installed revision shown at confirmation.' }, { name: 'signal', description: 'Caller lifetime up to the atomic index write.' }],
+        returns: 'The remaining offline catalog, including bundled roles available to summon again.',
+      },
+      {
         signature: 'async ownsSession(identity: { orgId: string; userId: string }, sessionId: SessionId): Promise<boolean>',
         description: 'Verify ownership before reading a cold task\'s exact projections.',
         parameters: [{ name: 'identity', description: 'Active employee without credentials.' }, { name: 'sessionId', description: 'Session referenced by the local workspace.' }],
@@ -6246,7 +6252,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'async startSignIn(orgId: string, signal?: AbortSignal): Promise<NativeSignInAttempt>',
         description: 'Host/Main only. Durably revokes the previous generation before contacting the issuer.',
         parameters: [{ name: 'orgId', description: 'exact allowlisted organization ID.' }, { name: 'signal', description: 'optional caller cancellation; without it plugin lifetime still applies.' }],
-        returns: 'private native navigation without handoff secret or token.',
+        returns: 'private native navigation without handoff secret or token. The attempt deadline includes handoff startup.',
         throws: ['IdentityError for an unknown organization, stale attempt or issuer failure.'],
       },
       {
@@ -12462,7 +12468,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SessionCreateRequest',
-    declaration: 'export interface SessionCreateRequest {\n    readonly workspaceId?: WorkspaceId;\n    readonly cwd?: string;\n    readonly sessionId?: SessionId;\n    readonly agentPreset?: string;\n}',
+    declaration: 'export interface SessionCreateRequest {\n    readonly workspaceId?: WorkspaceId;\n    readonly cwd?: string;\n    readonly sessionId?: SessionId;\n    readonly agentPreset?: string;\n    readonly initialModel?: ModelSelection;\n}',
   },
   {
     name: 'SessionCreateValue',
@@ -13678,7 +13684,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SyncResult',
-    declaration: 'export type SyncResult = {\n    status: \'ready\';\n    provider: string;\n    modelIds: string[];\n    needsModelSelection: boolean;\n} | {\n    status: \'key-required\' | \'capabilities-required\' | \'key-outcome-unknown\';\n};',
+    declaration: 'export type SyncResult = {\n    status: \'ready\';\n    provider: string;\n    modelIds: string[];\n    needsModelSelection: boolean;\n} | {\n    status: \'key-required\' | \'key-unavailable\' | \'capabilities-required\' | \'key-outcome-unknown\';\n};',
   },
   {
     name: 'SynthesisAudioFormat',

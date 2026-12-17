@@ -7,6 +7,11 @@ export type AgentPresetSettingsKey =
   | PresetGuideKey
   | 'builtInGroup'
   | 'customGroup'
+  | 'generalModes'
+  | 'myExperts'
+  | 'recallExpert'
+  | 'switchStartsConversation'
+  | 'expertSeatLabel'
   | 'seatHint'
   | 'composerSeatHint'
   | 'composerSeatLabel'
@@ -44,6 +49,10 @@ export type AgentPresetSettingsKey =
 export const en: Record<AgentPresetSettingsKey, string> = {
   ...guideEn,
   builtInGroup: 'Built-in', customGroup: 'Custom',
+  generalModes: 'General modes', myExperts: 'My experts',
+  recallExpert: 'Unsummon',
+  switchStartsConversation: 'Switching starts a new conversation',
+  expertSeatLabel: 'Start a new conversation with a different mode or expert (current: {name})',
   sectionIntro: 'Choose the agent’s tools and how it works. Use Standard mode for everyday tasks, or Creator mode to add capabilities to DSH.',
 
   seatHint: 'Choose the agent preset for your new task',
@@ -97,6 +106,10 @@ export const en: Record<AgentPresetSettingsKey, string> = {
 export const zh: Record<AgentPresetSettingsKey, string> = {
   ...guideZh,
   builtInGroup: '内置', customGroup: '自定义',
+  generalModes: '通用模式', myExperts: '我的专家',
+  recallExpert: '取消召唤',
+  switchStartsConversation: '切换后将在当前工作区新建对话',
+  expertSeatLabel: '切换模式或专家并新建对话，当前为{name}',
   sectionIntro: '选择 Agent 的工具和工作方式。日常任务用「标准模式」，扩展 DSH 的能力用「创造模式」。',
 
   seatHint: '选择新任务使用的 Agent 预设',
@@ -152,6 +165,10 @@ export const ja = {
   ...guideJa,
   'builtInGroup': '組み込み',
   'customGroup': 'カスタム',
+  generalModes: '通常モード', myExperts: 'マイエキスパート',
+  recallExpert: '呼び戻す',
+  switchStartsConversation: '切り替えると新しい会話が始まります',
+  expertSeatLabel: 'モードまたはエキスパートを変更し、新しい会話を開始（現在：{name}）',
   'sectionIntro': 'エージェントのツールと動作を選択します。日々のタスクには標準モードを、DSH に機能を追加するにはクリエイターモードを使用してください。',
   'seatHint': '新しいタスクで使用するエージェントプリセットを選択',
   'composerSeatHint': 'このタスクを続けるエージェントプリセットを選択',
@@ -192,6 +209,10 @@ export const ja = {
 export const es = {
   ...guideEs,
   builtInGroup: 'Incorporado', customGroup: 'personalizado',
+  generalModes: 'Modos generales', myExperts: 'Mis expertos',
+  recallExpert: 'Retirar',
+  switchStartsConversation: 'Al cambiar se inicia una nueva conversación',
+  expertSeatLabel: 'Iniciar una nueva conversación con otro modo o experto (actual: {name})',
   sectionIntro: 'Elija las herramientas del agente y cómo funciona. Utilice el modo Estándar para las tareas diarias o el modo Creador para agregar capacidades a DSH.',
 
   seatHint: 'Elija el agente preestablecido para su nueva tarea',
@@ -245,6 +266,10 @@ export const es = {
 export const fr = {
   ...guideFr,
   builtInGroup: 'Intégré', customGroup: 'Personnalisé',
+  generalModes: 'Modes généraux', myExperts: 'Mes experts',
+  recallExpert: 'Retirer',
+  switchStartsConversation: 'Changer ouvre une nouvelle conversation',
+  expertSeatLabel: 'Démarrer une nouvelle conversation avec un autre mode ou expert (actuel : {name})',
   sectionIntro: 'Choisissez les outils de l’agent et son fonctionnement. Utilisez le mode Standard pour les tâches quotidiennes ou le mode Créateur pour ajouter des fonctionnalités à DSH.',
 
   seatHint: "Choisissez le préréglage d'agent pour votre nouvelle tâche",
@@ -298,6 +323,10 @@ export const fr = {
 export const de = {
   ...guideDe,
   builtInGroup: 'Eingebaut', customGroup: 'Benutzerdefiniert',
+  generalModes: 'Allgemeine Modi', myExperts: 'Meine Experten',
+  recallExpert: 'Zurückrufen',
+  switchStartsConversation: 'Ein Wechsel startet eine neue Unterhaltung',
+  expertSeatLabel: 'Neue Unterhaltung mit einem anderen Modus oder Experten starten (aktuell: {name})',
   sectionIntro: 'Wählen Sie die Tools des Agenten und deren Funktionsweise aus. Verwenden Sie den Standardmodus für alltägliche Aufgaben oder den Creator-Modus, um DSH Funktionen hinzuzufügen.',
 
   seatHint: 'Wählen Sie die Agentenvoreinstellung für Ihre neue Aufgabe',
@@ -351,6 +380,10 @@ export const de = {
 export const ru = {
   ...guideRu,
   builtInGroup: 'Встроенный', customGroup: 'Пользовательский',
+  generalModes: 'Общие режимы', myExperts: 'Мои эксперты',
+  recallExpert: 'Отозвать',
+  switchStartsConversation: 'При смене начнётся новый диалог',
+  expertSeatLabel: 'Начать новый диалог с другим режимом или экспертом (сейчас: {name})',
   sectionIntro: 'Выбирайте инструменты агента и то, как они работают. Используйте стандартный режим для повседневных задач или режим Creator, чтобы расширить возможности DSH.',
 
   seatHint: 'Выберите предустановку агента для вашей новой задачи',
@@ -404,6 +437,10 @@ export const ru = {
 export const pt = {
   ...guidePt,
   builtInGroup: 'Integrado', customGroup: 'Personalizado',
+  generalModes: 'Modos gerais', myExperts: 'Meus especialistas',
+  recallExpert: 'Retirar',
+  switchStartsConversation: 'A troca inicia uma nova conversa',
+  expertSeatLabel: 'Iniciar uma nova conversa com outro modo ou especialista (atual: {name})',
   sectionIntro: 'Escolha as ferramentas do agente e como funciona. Use o modo Padrão para tarefas diárias ou o modo Criador para adicionar recursos ao DSH.',
 
   seatHint: 'Escolha a predefinição de agente para sua nova tarefa',

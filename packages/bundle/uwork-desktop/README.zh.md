@@ -11,6 +11,8 @@ kind: "package-bundle"
 
 在原生 dsh 界面上组合 UWork 展示、原生企业登录、托管模型路由、企业账号与用量及经过校验的 PUBLIC 公司技能，并关闭默认鲸鱼品牌层。此 bundle 必须排在基础与 Web bundle 之后；此 fork 的 Desktop 产品配置将该层纳入初始化、打包和恢复。
 
+桌面版的会话正文和输入文字默认使用 16px 字号、26px 行高。用户在设置中指定的正文字号优先。代码和终端字号各自独立。
+
 ## 目录
 
 - [使用此包](#use-this-package)
@@ -22,6 +24,8 @@ kind: "package-bundle"
 
 <a id="use-this-package"></a>
 ## 使用此包
+
+选择组织后，可使用企业微信扫码登录，也可直接进入工作区。自发起登录起，若 10 秒内未通过验证，UWork 会提示登录失败，并返回选择页。可重新扫码或不登录直接进入。
 
 在设置的[手机远程控制](../../client/ui-uwork-mobile/README.zh.md)中，为当前员工开启企业微信访问。手机可新建主助手任务，继续已有专家对话。审批在电脑上处理。
 
@@ -48,7 +52,7 @@ kind: "package-bundle"
 <details>
 <summary>实现内部说明</summary>
 
-补丁关闭 ui-brand-official，加入 UWork 品牌、匿名公司目录及其插件标签页。目录浏览与安装不需要企业身份；已启用安装通过原生技能 provider 提供。原生授权与企业身份负责登录及仅 Host 持有的凭据。网关服务通过 Host 协议客户端提供安全账号与用量投影。托管配置通过原生 llm-pi-ai 安装显式企业路由，保留个人 provider 与默认模型。发行配置按 UWork 目录逐模型声明上下文窗口、文本/图片输入和推理等级；单次请求输出预算为 32,768 个 token，与模型公布的最大输出容量分开。GPT 和 GLM 的上下文为 1,000,000 个 token，DeepSeek 和 Kimi 为 1,048,576 个。GLM 仅接收文本，另外五个已配置模型也接收图片。GPT 提供 low、medium、high、xhigh 和 max，其余提供 low、high 和 max。GLM 和 DeepSeek 同时发送 `thinking.type: enabled` 与 `reasoning_effort`，GPT 和 Kimi 发送 `reasoning_effort`。默认模型为空时选择首个有授权的偏好模型。企业账号及用量 UI 展示安全投影；会话、权限和工作台仍由前面各层负责。对话、交互及工作台展示通过原生 owner 扩展点接入，不复制会话、composer 决策或 pane 状态。后续 profile 补丁仍可覆盖这些行。 UWork 组合停用内置 DeepSeek API Key 和账号提供商、对应的账号设置界面及依赖它的账号通知。模型设置中的托管提供商为只读，企业同步负责更新。
+补丁关闭 ui-brand-official，加入 UWork 品牌、匿名公司目录及其插件标签页。目录浏览与安装不需要企业身份；已启用安装通过原生技能 provider 提供。原生授权与企业身份负责登录及仅 Host 持有的凭据。网关服务通过 Host 协议客户端提供安全账号与用量投影。托管配置通过原生 llm-pi-ai 安装显式企业路由，保留个人 provider 与默认模型。发行配置按 UWork 目录逐模型声明上下文窗口、文本/图片输入和推理等级。这六个模型的单次请求默认最多输出 65,536 个 token。端点明确声明输出上限时，以端点为准。GPT 和 GLM 的上下文为 1,000,000 个 token，DeepSeek 和 Kimi 为 1,048,576 个。GLM 仅接收文本，另外五个已配置模型也接收图片。GPT 提供 low、medium、high、xhigh 和 max，其余提供 low、high 和 max。GLM 和 DeepSeek 同时发送 `thinking.type: enabled` 与 `reasoning_effort`，GPT 和 Kimi 发送 `reasoning_effort`。默认模型为空时选择首个有授权的偏好模型。企业账号及用量 UI 展示安全投影；会话、权限和工作台仍由前面各层负责。对话、交互及工作台展示通过原生 owner 扩展点接入，不复制会话、composer 决策或 pane 状态。后续 profile 补丁仍可覆盖这些行。 UWork 组合停用内置 DeepSeek API Key 和账号提供商、对应的账号设置界面及依赖它的账号通知。模型设置中的托管提供商为只读，企业同步负责更新。
 
 企业组织与回调 allowlist 来自公开 UWork 发行配置，不含会话 token 或模型 key。真实认证后的能力验证与正式桌面验收仍独立于此组合。
 

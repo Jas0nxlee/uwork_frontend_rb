@@ -1,0 +1,12 @@
+- menu:
+  - text: General modes
+  - menuitem "Standard mode Work with code, files, and information. Suitable for most tasks, with search, editing, terminal commands, and other tools available as needed."
+  - menuitem "Chat mode A conversation close to DeepSeek Chat on the web. It searches the web and reads links as needed, and does not read or change files or run commands."
+  - menuitem "PTC mode Includes all Standard mode capabilities. Better suited to tasks that call tools in batches and then filter, organize, deduplicate, count, or summarize the results."
+  - menuitem "Minimal mode The agent uses a terminal and image reading, with context compaction. Useful for testing and comparing its basic performance."
+  - menuitem "Creator mode Customize DSH through conversation. Let the agent write plugins that add features or UI, or combine tools and prompts to create your own mode."
+  - separator
+  - text: My experts
+  - group "应用开发专家":
+    - menuitem "应用开发专家 读懂现有代码，拆解需求与故障，交付有验证依据的功能实现和修复方案。"
+    - menuitem "Unsummon"

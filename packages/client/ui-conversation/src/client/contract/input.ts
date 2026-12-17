@@ -7,6 +7,7 @@
  * here owns submission state (phase, claim, attempt).
  */
 import type { Context } from '@deepseek-ai/cordis'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -241,6 +242,12 @@ export interface SessionInput extends InputTarget {
 export interface SessionInputResolver {
   /** Resolve the facade for one session-scope ctx. */
   for(actx: Context): SessionInput
+  /**
+   * Transfer unsent content between retained Sessions and stage files at the destination.
+   * @param source - composer that still owns the draft. In-flight submissions stay there.
+   * @param target - replacement composer before it becomes visible.
+   */
+  moveDraft(source: SessionId, target: SessionId): void
   /**
    * Prepare the exact retained Session before navigation publishes it.
    * @param binding - target Session generation, already retained by the caller.

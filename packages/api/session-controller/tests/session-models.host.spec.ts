@@ -175,6 +175,23 @@ function currentSelection(ctx: Context, sessionId: SessionId) {
     ?? ctx.agentDefaultModel.currentSelection()
 }
 
+function installCreationFactory(ctx: Context, template: Agent): void {
+  ctx.agents.setFactory({
+    async createAgent(ownerCtx, options) {
+      const session = await createLiveSession(ctx, { id: options.sessionId })
+      const agentOptions = options.agentOptions ?? {}
+      const projection = await ownerCtx.sessionProjections.register(modelSelectionProjectionDefinition)
+      const model = new AgentModel(() => projection.stateOf(session), session, agentOptions)
+      const agent: Agent = { ...template, id: session.id, session, ctx: ownerCtx, options: agentOptions, model }
+      await options.setup?.(ownerCtx, agent)
+      await registerTestAgent(ctx, agent)
+      return { agent, dispose: () => Promise.resolve() }
+    },
+    resume: () => Promise.reject(new Error('unexpected resume')),
+    createFromData: () => Promise.reject(new Error('unexpected createFromData')),
+  })
+}
+
 describe('Web session model selection', () => {
   it('validates an ordered image batch before persisting any member', async () => {
     const { ctx, agent, sessionId } = await harness()
@@ -414,6 +431,43 @@ describe('Web session model selection', () => {
     await ctx.fiber.dispose()
   })
 
+  it('logs an inherited model and effort only in the newly created Session', async () => {
+    const { ctx, agent: template } = await harness()
+    onTestFinished(() => ctx.fiber.dispose())
+    const defaults = { provider: 'deepseek-official', model: 'deepseek-chat' }
+    const saveDefaultModelSelection = vi.fn()
+    const remote = await createSessionTestRemote(ctx, {
+      defaultModelSelection: () => defaults, saveDefaultModelSelection, cwd: '/tmp',
+    })
+    installCreationFactory(ctx, template)
+    const initialModel = { provider: 'deepseek-official', model: 'deepseek-reasoner', reasoningEffort: 'max' }
+    const { sessionId } = expectValue(await remote.create({ initialModel }))
+    const agent = ctx.agents.get(sessionId)!
+    expect(agent.model.current()).toEqual(initialModel)
+    expect(currentSelection(ctx, sessionId)).toEqual(initialModel)
+    expect(agent.session.snapshotEvents().filter(event => event.type === 'model/selection'))
+      .toMatchObject([{ data: initialModel }])
+    const next = expectValue(await remote.create({}))
+    expect(ctx.agents.get(next.sessionId)!.model.current()).toEqual(defaults)
+    expect(saveDefaultModelSelection).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { provider: 'missing', model: 'model' },
+    { provider: 'deepseek-official', model: 'deepseek-reasoner', reasoningEffort: 'medium' },
+  ])('rejects unavailable initial selections before creating a Session ($provider)', async (initialModel) => {
+    const { ctx, agent: template, sessionId } = await harness()
+    onTestFinished(() => ctx.fiber.dispose())
+    const remote = await createSessionTestRemote(ctx, {
+      defaultModelSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-chat' }), cwd: '/tmp',
+    })
+    installCreationFactory(ctx, template)
+    await expect(remote.create({ initialModel })).resolves.toMatchObject({
+      ok: false, error: { code: 'session/model-unavailable', details: { provider: initialModel.provider, model: initialModel.model } },
+    })
+    expect(ctx.sessions.list().map(session => session.id)).toEqual([sessionId])
+  })
+
   it('follows default changes until an explicit selection through the Web create entrypoint', async () => {
     const { ctx, agent: template } = await harness()
     onTestFinished(() => ctx.fiber.dispose())
@@ -423,20 +477,7 @@ describe('Web session model selection', () => {
       saveDefaultModelSelection: (selection) => { stored = selection },
       cwd: '/tmp',
     })
-    ctx.agents.setFactory({
-      async createAgent(ownerCtx, options) {
-        const session = await createLiveSession(ctx, { id: options.sessionId })
-        const agentOptions = options.agentOptions ?? {}
-        const projection = await ownerCtx.sessionProjections.register(modelSelectionProjectionDefinition)
-        const model = new AgentModel(() => projection.stateOf(session), session, agentOptions)
-        const agent: Agent = { ...template, id: session.id, session, ctx: ownerCtx, options: agentOptions, model }
-        await options.setup?.(ownerCtx, agent)
-        await registerTestAgent(ctx, agent)
-        return { agent, dispose: () => Promise.resolve() }
-      },
-      resume: () => Promise.reject(new Error('unexpected resume')),
-      createFromData: () => Promise.reject(new Error('unexpected createFromData')),
-    })
+    installCreationFactory(ctx, template)
     const first = expectValue(await remote.create({ cwd: '/tmp' }))
     const second = expectValue(await remote.create({ cwd: '/tmp' }))
     const agent = ctx.agents.get(first.sessionId)!

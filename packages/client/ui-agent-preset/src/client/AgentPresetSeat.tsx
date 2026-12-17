@@ -34,6 +34,8 @@ export interface AgentPresetSeatInjected {
   }
   /** Read the roster when the chip first renders. */
   load: () => Promise<void>
+  /** Open confirmation for a managed expert without selecting its conversation. */
+  recall?: (preset: string) => void
   /** Stage one preset for the next session, or select it for a started one; resolves to a refusal, or undefined. */
   select: (id: string) => Promise<string | undefined>
   /** Acknowledge the refusal whose Toast finished. */
@@ -75,7 +77,8 @@ export type AgentPresetSeatProps =
  * @returns The chip and any pending selection refusal, or null outside the main view.
  */
 export function AgentPresetSeat({
-  sessionId, useSessionRetainInfo, load, select, dismissRefusal, introduced, useAgentPresetSeat, useDeveloperTools, useMediaQuery, t,
+  sessionId, useSessionRetainInfo, load, select, recall, dismissRefusal, introduced, useAgentPresetSeat,
+  useDeveloperTools, useMediaQuery, t,
 }: AgentPresetSeatProps) {
   const developerTools = useDeveloperTools(value => value)
   const state = useAgentPresetSeat(snapshot => snapshot)
@@ -143,6 +146,7 @@ export function AgentPresetSeat({
       state={state}
       developerTools={developerTools}
       select={select}
+      recall={recall}
       dismissRefusal={dismissRefusal}
       hint={t('seatHint')}
       classes={{

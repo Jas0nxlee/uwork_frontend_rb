@@ -1235,6 +1235,18 @@ describe('remaining branches', () => {
     expect(manager.getListSnapshot().items.map(item => item.sessionId)).toEqual([S2])
   })
 
+  it('forwards the preset, initial model and reasoning effort together for a fresh Workspace Session', async ({ mock, remote }) => {
+    remote.session.create.mockResolvedValue(ok({ sessionId: S2, agentPreset: 'minimal' }))
+    const manager = makeManager(mock, remote)
+    onTestFinished(() => manager.dispose())
+    const initialModel = { provider: 'fixture', model: 'reasoner', reasoningEffort: 'max' }
+
+    await manager.create({ workspaceId: 'w1' as never, agentPreset: 'minimal', initialModel })
+
+    expect(remote.session.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'w1', agentPreset: 'minimal', initialModel })
+    expect(manager.getListSnapshot().items[0]).toMatchObject({ sessionId: S2, blank: true })
+  })
+
   it.for(['create', 'fork'] as const)('preserves pushed running state when a %s response arrives later', async (operation, { mock, remote }) => {
     const response = Promise.withResolvers<Awaited<ReturnType<typeof remote.session.create>>>()
     remote.session[operation].mockImplementation(() => response.promise)

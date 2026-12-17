@@ -60,9 +60,9 @@ describe('SidebarRoot.module.css', () => {
     expect(declarations('.collapsed .panelList')?.get('gap')).toBe('12px')
   })
 
-  it('fits expanded navigation into 32px rows while retaining 36px rail controls', () => {
+  it('defaults expanded navigation to 32px rows and retains 36px rail controls', () => {
     const row = declarations('.panelRow')
-    expect(row?.get('min-height')).toBe('32px')
+    expect(row?.get('min-height')).toBe('var(--dsh-sidebar-row-height, 32px)')
     expect(row?.get('padding')).toBe('5px calc(var(--dsh-sidebar-row-padding) - var(--dsh-sidebar-paint-inset))')
     expect(row?.get('line-height')).toBe('22px')
     expect(row?.get('box-sizing')).toBe('border-box')

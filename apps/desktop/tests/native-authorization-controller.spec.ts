@@ -241,3 +241,32 @@ it('keeps pending state visible and does not repeat workspace admission for an i
   expect(admitted).not.toHaveBeenCalled()
   await controller.dispose()
 })
+
+it('ignores a late verified poll after cancellation and a new scan', async () => {
+  const { controller, provider, invoke, admitted } = setup()
+  const poll = Promise.withResolvers<typeof safe | { status: 'signed-in'; choices: typeof safe.choices }>()
+  vi.mocked(provider.poll).mockReturnValueOnce(poll.promise)
+  await invoke(NATIVE_AUTHORIZATION_IPC.start, 'org', { width: 500 })
+  const old = invoke(NATIVE_AUTHORIZATION_IPC.poll, id)
+  await invoke(NATIVE_AUTHORIZATION_IPC.cancel, id)
+  const next = 'next' as NativeAuthorizationAttemptId
+  vi.mocked(provider.start).mockResolvedValueOnce({ ...attempt, id: next })
+  const current = { ...safe, attempt: { ...safe.attempt, id: next } }
+  vi.mocked(provider.getState).mockResolvedValue(current)
+  await invoke(NATIVE_AUTHORIZATION_IPC.start, 'org', { width: 500 })
+  poll.resolve({ status: 'signed-in', choices: safe.choices })
+  await expect(old).resolves.toEqual(current)
+  expect(admitted).not.toHaveBeenCalled()
+  await invoke(NATIVE_AUTHORIZATION_IPC.cancel, next)
+  await controller.dispose()
+})
+
+it('withdraws a failed private callback without rejecting browser cleanup', async () => {
+  const { controller, provider, invoke, admitted } = setup()
+  await invoke(NATIVE_AUTHORIZATION_IPC.start, 'org', { width: 500 })
+  vi.mocked(provider.complete).mockRejectedValueOnce(new Error('issuer unavailable'))
+  await state.open.mock.calls[0]![4]('https://callback.example', new AbortController().signal)
+  expect(provider.cancel).toHaveBeenCalledExactlyOnceWith(id)
+  expect(admitted).not.toHaveBeenCalled()
+  await controller.dispose()
+})

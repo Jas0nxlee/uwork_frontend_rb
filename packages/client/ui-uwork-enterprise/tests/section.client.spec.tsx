@@ -73,6 +73,13 @@ it.each(['idle', 'signed-out', 'syncing', 'capabilities-required', 'key-outcome-
   if (status === 'ready') { expect(view.getByText('model-a')).not.toBeNull(); expect(view.getByText(en.selectModel)).not.toBeNull() }
   if (status === 'key-outcome-unknown') expect(view.getByRole('alert').textContent).toContain(en.keyUnknown)
 })
+it('explains an unreadable key without offering another key', () => {
+  const p = props({ model: { status: 'live', value: { status: 'key-unavailable' }, failure: undefined } })
+  const view = render(<EnterpriseSection {...p} />)
+  expect(view.getByText(en.keyUnavailable)).not.toBeNull()
+  expect(view.queryByRole('button', { name: en.createKey })).toBeNull()
+  expect(view.getByRole('button', { name: en.refreshModels })).toBeTruthy()
+})
 it('preserves existing model selection and displays loading/read failure independently', () => {
   const view = render(<EnterpriseSection {...props({ model: { status: 'live', value: { status: 'ready', provider: 'managed', modelIds: [], needsModelSelection: false }, failure: undefined } })} />)
   expect(view.queryByText(en.selectModel)).toBeNull()

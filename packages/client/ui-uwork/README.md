@@ -13,7 +13,7 @@ Display UWork artwork in the sidebar and UCAS decoration on the blank home. Mark
 
 The source UWork neutral light/dark palettes apply through the native theme service to the application, sidebar, composer, and navigation states. Existing theme preferences, status colors, focus indicators, font settings, and native agent presets retain their owners.
 
-Expanded desktop navigation uses a compact presentation through `sidebar.frame`. The native sidebar still owns actions, collapse, focus, and workspace/session state; the mobile drawer and collapsed rail keep their original geometry.
+Expanded desktop navigation uses 15px labels through `sidebar.frame`. The native sidebar retains actions, focus, collapse and workspace state. Drawer and rail geometry stay unchanged.
 
 ## Table of Contents
 
@@ -38,6 +38,8 @@ Compose the [UWork bundle](../../bundle/uwork-desktop/README.md) to withdraw the
 Standard slots own each contribution and release it with the locale dictionary on unload. Asset masks inherit semantic theme ink. Source UWork artwork retains its Apache-2.0 license and source notice.
 
 One lifecycle-owned `theme.overrideTokens` layer maps the source Zai palettes to semantic roles. It follows light/dark/system changes without writing a preference; unloading restores the underlying palette.
+
+Conversation titles use 15px text. Composer controls and mode names use 14px text. Mode descriptions use 14px text with a 20px line height and separate light and dark colors.
 
 </details>
 

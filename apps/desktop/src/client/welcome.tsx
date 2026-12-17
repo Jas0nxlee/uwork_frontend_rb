@@ -19,6 +19,7 @@ declare global {
 const container = document.getElementById('root')
 if (container === null) throw new Error('desktop welcome: missing React root')
 const root = createRoot(container)
+function skipSignIn(): Promise<void> { return window.dshWelcome.skip() }
 async function mountWelcome(): Promise<void> {
   const nativeApi = window.dshNativeAuthorization
   let initial
@@ -31,7 +32,8 @@ async function mountWelcome(): Promise<void> {
   }
   flushSync(() => {
     root.render(initial === null || nativeApi === undefined ? <Welcome api={window.dshWelcome} />
-      : <NativeAuthorizationPage api={nativeApi} initial={initial} locale={window.dshWelcome.id} />)
+      : <NativeAuthorizationPage api={nativeApi} initial={initial} locale={window.dshWelcome.id}
+        skip={skipSignIn} skipError={window.dshWelcome.messages.welcomeContinueFailed} />)
   })
 }
 void mountWelcome()

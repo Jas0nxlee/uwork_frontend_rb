@@ -152,6 +152,18 @@ describe('Session creation failures', () => {
     await ctx.fiber.dispose()
   })
 
+  it('rejects an initial model before attempting to reuse a named blank Session', async () => {
+    const ctx = await baseContext()
+    const sessionId = brandString<SessionId>('existing-blank')
+    const createSession = vi.fn(publishedSession(ctx, sessionId))
+    const controller = new SessionCommandController(ctx, controllerAgents(ctx, { createSession }), '/default')
+    await expectFailure(controller.create({
+      sessionId, initialModel: { provider: 'fixture', model: 'fixture-model' },
+    }), 'gateway/bad-request')
+    expect(createSession).not.toHaveBeenCalled()
+    await ctx.fiber.dispose()
+  })
+
   it('rejects contradictory create targets', async () => {
     const ctx = await baseContext()
     const controller = new SessionCommandController(ctx, controllerAgents(ctx), '/default')

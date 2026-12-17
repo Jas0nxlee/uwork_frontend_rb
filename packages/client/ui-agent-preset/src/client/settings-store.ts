@@ -40,6 +40,8 @@ export async function writeDefaultPreset(
 export interface AgentPresetOption {
   /** Preset id, written to Settings and the label's fallback. */
   id: string
+  /** A summoned expert can only be chosen by opening its own composition. */
+  expert?: true
   /** Display name the preset published, absent when it published none. */
   name?: string
   /** One sentence on what the preset is for. */

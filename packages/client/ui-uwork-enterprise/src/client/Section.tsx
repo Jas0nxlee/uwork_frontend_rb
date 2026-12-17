@@ -34,8 +34,9 @@ export function EnterpriseSection({
   const busy = loading || mutations.signingOut || mutations.creating
   const failed = resource.status === 'failed' || resource.status === 'none'
   const signedOut = identity?.status === 'restoring' ? 'restoring' : 'signedOut'
-  let modelMessageKey: 'keyRequired' | 'capabilitiesRequired' | 'modelsFailed' | 'modelsLoading' = 'modelsLoading'
+  let modelMessageKey: 'keyRequired' | 'keyUnavailable' | 'capabilitiesRequired' | 'modelsFailed' | 'modelsLoading' = 'modelsLoading'
   if (model?.status === 'key-required') modelMessageKey = 'keyRequired'
+  else if (model?.status === 'key-unavailable') modelMessageKey = 'keyUnavailable'
   else if (model?.status === 'capabilities-required') modelMessageKey = 'capabilitiesRequired'
   else if (model?.status === 'error') modelMessageKey = 'modelsFailed'
   const canCreate = authenticated && modelResource.status === 'live' && model?.status === 'key-required' && !mutations.createUnknown

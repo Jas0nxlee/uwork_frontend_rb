@@ -1,4 +1,6 @@
 /** The declarative carrier must mount on the Host without importing browser presentation. */
+import { readFileSync } from 'node:fs'
+import { load } from 'js-yaml'
 import { Context } from '@deepseek-ai/cordis'
 import { expect, it, onTestFinished } from 'vitest'
 import * as bundle from '../src/index.ts'
@@ -8,4 +10,18 @@ it('mounts the profile carrier without a browser or Client services', async () =
   onTestFinished(async () => { await ctx.fiber.dispose() })
   expect('document' in globalThis).toBe(false)
   await ctx.plugin(bundle).await()
+})
+
+it('limits enterprise sign-in to ten seconds and defaults each UCAS route to 65536 output tokens', () => {
+  const patch = load(readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')) as {
+    insert?: { id: string; config?: { modelCatalog?: { id: string; maxOutputTokens: number }[] } }[]
+  }[]
+  const entries = patch.flatMap(row => row.insert ?? [])
+  expect(entries.find(row => row.id === 'uwork-enterprise')?.config).toMatchObject({ attemptTimeoutMs: 10_000 })
+  const catalog = entries.find(row => row.id === 'uwork-model-provisioning')?.config?.modelCatalog
+  expect(catalog).toHaveLength(6)
+  for (const model of catalog ?? []) {
+    expect(model.id).toMatch(/^ucas-/)
+    expect(model.maxOutputTokens).toBe(65_536)
+  }
 })

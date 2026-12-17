@@ -104,6 +104,22 @@ describe('managed route transaction', () => {
     const first = f.engine.provision(f.input); const second = f.engine.provision(f.input)
     await expect(first).rejects.toMatchObject({ code: 'REVOKED' }); await second
   })
+  it('uses a fresh authorized default after a failed startup removed the last managed route', async () => {
+    const f = fixture()
+    f.setDefault({ provider: 'uwork-' + 'a'.repeat(32), model: 'not-authorized' })
+    await f.engine.recover()
+    await f.engine.provision(f.input)
+    expect(f.selection).toEqual({ provider: 'uwork-gen', model: 'allowed' })
+  })
+  it('does not repoint the default of a still-configured provider without an ownership record', async () => {
+    const f = fixture()
+    const provider = 'uwork-' + 'b'.repeat(32)
+    const selected = { provider, model: 'existing' }
+    f.setDefault(selected)
+    await f.ports.writeRoutes({ ...f.doc.providers, [provider]: { displayName: 'Changed' } }, f.doc.revision)
+    await f.engine.provision(f.input)
+    expect(f.selection).toEqual(selected)
+  })
   it('retains the same-account route and chosen default after recovery without reusing a revoked credential', async () => {
     const f = fixture()
     const input = { ...f.input, authorizedModels: ['allowed', 'alternate'], capabilities: [...f.input.capabilities,

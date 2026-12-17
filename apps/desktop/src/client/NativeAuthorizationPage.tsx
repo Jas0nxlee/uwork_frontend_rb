@@ -1,23 +1,31 @@
 /** Organization selection and safe status surrounding the Main-owned QR browser surface. */
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { NativeAuthorizationState } from '@deepseek-ai/dsh-native-authorization/types'
 import type { NativeAuthorizationApi } from '../native-authorization-api.ts'
 import { nativeAuthorizationMessages } from '../native-authorization-locale.ts'
 
+function signInResult(state: NativeAuthorizationState): NativeAuthorizationState {
+  return state.status === 'signed-out' && !state.error ? { ...state, error: 'failed' } : state
+}
+
 /**
- * @param props - safe native API, initial Host projection and desktop language.
+ * @param props - safe native API, initial Host projection, desktop language and this-launch workspace entry.
  * @returns native entry controls; no authorization URL is rendered.
  */
-export function NativeAuthorizationPage({ api, initial, locale }: {
+export function NativeAuthorizationPage({ api, initial, locale, skip, skipError }: {
   api: NativeAuthorizationApi
   initial: NativeAuthorizationState
   locale: string
+  skip: () => Promise<void>
+  skipError: string
 }) {
   const m = nativeAuthorizationMessages(locale)
   const [state, setState] = useState(initial)
   const [choice, setChoice] = useState(initial.selectedChoiceId ?? initial.choices[0]?.id ?? '')
-  const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [operation, setOperation] = useState<'start' | 'cancel' | 'skip' | null>(null)
+  const busy = operation !== null
+  const [skipFailed, setSkipFailed] = useState(false)
   const placeholder = useRef<HTMLDivElement>(null)
   const mounted = useRef(true)
   const attempt = state.attempt
@@ -29,52 +37,81 @@ export function NativeAuthorizationPage({ api, initial, locale }: {
     return () => { mounted.current = false }
   }, [locale, m.title])
   useEffect(() => {
-    if (attempt === undefined || !waiting) return
+    if (attempt === undefined || !waiting || busy) return
     let disposed = false
     let timer: ReturnType<typeof setTimeout> | undefined
+    const stop = () => {
+      disposed = true
+      clearTimeout(timer)
+      clearTimeout(deadline)
+    }
+    const fail = (error: 'expired' | 'failed') => {
+      stop()
+      setState({ status: 'signed-out', choices: state.choices, error })
+      void api.cancel(attempt.id).catch(() => {
+        // Main removes the guest before waiting for Host cleanup. The failure remains visible.
+        return undefined
+      })
+    }
+    const deadline = setTimeout(() => { fail('expired') }, Math.max(0, attempt.expiresAt - Date.now()))
     const poll = async () => {
-      try {
-        const next = await api.poll(attempt.id)
-        if (!disposed) setState(next)
-      } catch (_error: unknown) {
-        let next: NativeAuthorizationState | null = null
-        try {
-          next = await api.state()
-        } catch (_unavailable: unknown) { /* Keep the current attempt cancellable while Host recovers. */ }
-        if (!disposed) {
-          if (next !== null) setState(next)
-          setFailed(true)
-        }
+      const next = await api.poll(attempt.id).catch(async () => {
+        if (disposed) return null
+        const current = await api.state().catch(() => null)
+        return current?.status === 'pending' ? null : current
+      })
+      if (disposed) return
+      if (next === null) {
+        fail('failed')
+        return
       }
-      if (!disposed) timer = setTimeout(() => { void poll() }, 2000)
+      if (next.status !== 'pending') {
+        stop()
+        setState(signInResult(next))
+        return
+      }
+      timer = setTimeout(() => { void poll() }, 2000)
     }
     timer = setTimeout(() => { void poll() }, 2000)
-    return () => { disposed = true; clearTimeout(timer) }
-  }, [api, attempt?.id, waiting])
+    return stop
+  }, [api, attempt, busy, state.choices, waiting])
   async function start() {
     const element = placeholder.current
     if (busy || element === null || choice === '') return
-    setBusy(true); setFailed(false)
+    // Expand the guest area before measuring the rectangle sent to Main.
+    flushSync(() => { setOperation('start'); setSkipFailed(false) })
     const rectangle = element.getBoundingClientRect()
     try {
       const next = await api.start(choice, { x: rectangle.x, y: rectangle.y, width: rectangle.width, height: rectangle.height })
-      if (mounted.current) setState(next)
-    } catch (_error: unknown) { if (mounted.current) setFailed(true) }
-    finally { if (mounted.current) setBusy(false) }
+      if (mounted.current) setState(signInResult(next))
+    } catch (_error: unknown) {
+      if (mounted.current) setState({ status: 'signed-out', choices: state.choices, error: 'failed' })
+    }
+    finally { if (mounted.current) setOperation(null) }
   }
   async function cancel() {
     if (busy || attempt === undefined) return
-    setBusy(true)
-    try { const next = await api.cancel(attempt.id); if (mounted.current) { setState(next); setFailed(false) } }
-    catch (_error: unknown) { if (mounted.current) setFailed(true) }
-    finally { if (mounted.current) setBusy(false) }
+    setOperation('cancel')
+    try { const next = await api.cancel(attempt.id); if (mounted.current) setState(next) }
+    catch (_error: unknown) {
+      if (mounted.current) setState({ status: 'signed-out', choices: state.choices, error: 'failed' })
+    }
+    finally { if (mounted.current) setOperation(null) }
+  }
+  async function enter() {
+    if (busy || waiting) return
+    setOperation('skip')
+    try { await skip() }
+    catch (_error: unknown) { if (mounted.current) setSkipFailed(true) }
+    finally { if (mounted.current) setOperation(null) }
   }
   const progress = busy ? m.loading : '\u00a0'
-  const failure = failed || state.error === 'failed' ? m.failed : '\u00a0'
-  const action = failed || state.error ? m.retry : m.start
+  const failure = state.error === undefined ? '\u00a0' : m[state.error]
+  const message = skipFailed ? skipError : failure
+  const scanning = waiting || operation === 'start'
   return <>
     <div className="titlebar" aria-hidden="true" />
-    <main className="native-authorization" aria-labelledby="native-authorization-title" aria-busy={busy}>
+    <main className="native-authorization" aria-labelledby="native-authorization-title" aria-busy={busy} data-scanning={scanning}>
       <h1 id="native-authorization-title">{m.title}</h1>
       <label htmlFor="native-authorization-choice">{m.organization}</label>
       <select id="native-authorization-choice" value={choice} disabled={waiting || busy} onChange={(event) => { setChoice(event.target.value) }}>
@@ -82,10 +119,13 @@ export function NativeAuthorizationPage({ api, initial, locale }: {
       </select>
       <p role="status">{waiting ? m.waiting : progress}</p>
       <div ref={placeholder} className="native-authorization-browser" aria-hidden="true" />
-      <p role="alert" className="key-error">{state.error === 'expired' ? m.expired : failure}</p>
+      <p role="alert">{busy ? '\u00a0' : message}</p>
       <div className="native-authorization-actions">
         {waiting ? <button className="secondary" type="button" disabled={busy} onClick={() => { void cancel() }}>{m.cancel}</button>
-          : <button className="primary" type="button" disabled={busy || choice === ''} onClick={() => { void start() }}>{action}</button>}
+          : <>
+            <button className="primary" type="button" disabled={busy || choice === ''} onClick={() => { void start() }}>{m.start}</button>
+            <button className="secondary" type="button" disabled={busy} onClick={() => { void enter() }}>{m.skip}</button>
+          </>}
       </div>
     </main>
   </>

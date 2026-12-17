@@ -29,8 +29,14 @@ export class NativeAuthorizationController {
       throw new HarnessError('Rejected native authorization sender', 'DESKTOP_AUTH_SENDER')
     }
     const state = async (value: Promise<NativeAuthorizationState>): Promise<NativeAuthorizationState> => {
-      const result = await value
       const id = this.attempt
+      let result: NativeAuthorizationState
+      try { result = await value }
+      catch (error) {
+        if (this.attempt !== id && provider !== undefined) return provider.getState()
+        throw error
+      }
+      if (this.attempt !== id && provider !== undefined) return provider.getState()
       if (result.status !== 'pending') { this.attempt = undefined; await this.surface.closeAndWait() }
       if (result.status === 'signed-in' && id !== undefined) await this.signedIn()
       return result
@@ -75,19 +81,32 @@ export class NativeAuthorizationController {
           throw new HarnessError('Native authorization withdrawn', 'DESKTOP_AUTH_WITHDRAWN')
         }
         this.attempt = attempt.id
+        const cancelGuest = () => {
+          if (this.attempt !== attempt.id) return
+          this.attempt = undefined
+          this.track(provider.cancel(attempt.id))
+        }
         this.track(this.surface.open(owner, event, attempt, rectangle,
           async (url, signal) => {
-            const result = await provider.complete(attempt.id, url, signal)
+            let result: NativeAuthorizationState
+            try { result = await provider.complete(attempt.id, url, signal) }
+            catch (_error: unknown) {
+              // A rejected callback must not become a browser cleanup failure on the next sign-in.
+              cancelGuest()
+              return
+            }
             // Completion runs inside the surface task; closing and awaiting itself would deadlock.
             if (result.status === 'signed-in' && this.attempt === attempt.id) {
               this.attempt = undefined; this.surface.close(); await this.signedIn()
             }
-          }, () => {
-            if (this.attempt === attempt.id) { this.attempt = undefined; this.track(provider.cancel(attempt.id)) }
-          }).catch(async (_error: unknown) => {
+          }, cancelGuest).catch(async (_error: unknown) => {
           if (this.attempt === attempt.id) await this.withdraw()
         }))
-        return provider.getState()
+        try { return await provider.getState() }
+        catch (error) {
+          if (this.attempt === attempt.id) await this.withdraw()
+          throw error
+        }
       })()
       this.track(task)
       return task

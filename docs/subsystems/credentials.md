@@ -354,7 +354,7 @@ issuerOrigin(): string
  * Host/Main only. Durably revokes the previous generation before contacting the issuer.
  * @param orgId - exact allowlisted organization ID.
  * @param signal - optional caller cancellation; without it plugin lifetime still applies.
- * @returns private native navigation without handoff secret or token.
+ * @returns private native navigation without handoff secret or token. The attempt deadline includes handoff startup.
  * @throws IdentityError for an unknown organization, stale attempt or issuer failure.
  */
 async startSignIn(orgId: string, signal?: AbortSignal): Promise<NativeSignInAttempt>

@@ -771,6 +771,15 @@ Public cards and employee-specific activation.
 @Remote summon(request: ExpertRequest, signal: AbortSignal): Promise<ExpertOffer>
 
 /**
+ * Withdraw an installed expert from the current library without changing its Sessions.
+ * @param preset - Account-scoped preset from the confirmed offer.
+ * @param revision - Installed revision shown at confirmation.
+ * @param signal - Caller lifetime up to the atomic index write.
+ * @returns The remaining offline catalog, including bundled roles available to summon again.
+ */
+@Remote recall(preset: string, revision: number, signal: AbortSignal): Promise<ExpertCatalog>
+
+/**
  * Verify ownership before reading a cold task's exact projections.
  * @param identity - Active employee without credentials.
  * @param sessionId - Session referenced by the local workspace.

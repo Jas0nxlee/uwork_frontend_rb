@@ -111,16 +111,18 @@ export class ExpertStore {
    * @param owner - Account scope.
    * @param id - Selected role.
    * @param previous - Expected installed revision.
-   * @param next - Confirmed revision and optional signed offline files.
+   * @param next - Confirmed revision and optional signed offline files, or undefined to recall the role.
    * @param signal - Cancels work up to the atomic write.
    */
   async save(owner: string, id: ExpertId, previous: number | undefined,
-    next: { revision: number; receipt?: Receipt }, signal: AbortSignal): Promise<void> {
+    next: { revision: number; receipt?: Receipt } | undefined, signal: AbortSignal): Promise<void> {
     const update = async () => {
       const state = await this.read(owner)
       if (state.items[id]?.revision !== previous) throw new ExpertFailure('changed')
       signal.throwIfAborted()
-      const value = indexSchema.parse({ version: 1, items: { ...state.items, [id]: next } })
+      const { [id]: _previous, ...items } = state.items
+      if (next) items[id] = next
+      const value = indexSchema.parse({ version: 1, items })
       if (!this.root) this.memory.set(owner, value)
       else await writeFileAtomic(join(this.root, owner + '.json'), JSON.stringify(value) + '\n', { mode: 0o600, dirMode: 0o700 })
     }

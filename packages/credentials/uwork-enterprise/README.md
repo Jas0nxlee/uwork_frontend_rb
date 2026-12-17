@@ -33,7 +33,7 @@ Desktop uses the private native-authorization provider for start, callback compl
 
 ## Understand the Implementation
 
-Sign-in revokes the prior generation before requesting a handoff. HTTP 201 admits a validated handoff, HTTP 202 means pending, and only 404/405/501 at handoff start allow the native callback path without handoff support. Network errors, malformed responses, rate limits and 5xx failures do not trigger that fallback.
+The attempt deadline includes handoff startup and limits its network wait even when the per-request timeout is longer. Sign-in revokes the prior generation before requesting a handoff. HTTP 201 admits a validated handoff, HTTP 202 means pending, and only 404/405/501 at handoff start allow the native callback path without handoff support. Network errors, malformed responses, rate limits and 5xx failures do not trigger that fallback.
 
 The issuer's `state` is the configured organization ID. The random attempt binding travels as `uwork_nonce` in the exact configured callback URL. Main callback ingestion checks origin, path, nonce, state, expiry, single-valued parameters and code bounds before submitting a code once. Login and successful claims require issuer refresh verification of the same organization and user. JWT expiry schedules local expiry; it is not proof of authentication.
 

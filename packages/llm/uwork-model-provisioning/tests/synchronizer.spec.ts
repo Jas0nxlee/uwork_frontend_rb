@@ -38,6 +38,23 @@ it('reuses an existing enterprise key and provisions a fresh generation-owned na
   expect(provisioned.binding).toEqual({ orgId: 'org', userId: 'user', generation: 'generation' })
   expect(JSON.stringify(result)).not.toContain('private')
 })
+it('keeps an unreadable active key and retries it after gateway recovery without creating a new key', async () => {
+  const f = fixture()
+  f.client.revealKey.mockRejectedValueOnce(new GatewayRequestError('http', 500))
+  expect(await f.sync.sync(false, f.abort.signal)).toEqual({ status: 'key-unavailable' })
+  expect(f.provision).not.toHaveBeenCalled()
+  expect(f.client.listEndpointModels).not.toHaveBeenCalled()
+  expect((await f.sync.sync(false, f.abort.signal)).status).toBe('ready')
+  expect(f.client.generateKey).not.toHaveBeenCalled()
+})
+
+it('propagates cancellation during a managed key read', async () => {
+  const f = fixture()
+  const error = new GatewayRequestError('cancelled')
+  f.client.revealKey.mockRejectedValueOnce(error)
+  await expect(f.sync.sync(false, f.abort.signal)).rejects.toBe(error)
+})
+
 it('requires explicit key creation when there is no active enterprise key', async () => {
   const f = fixture(); f.setKeys([{ ...key, status: 'disabled' }])
   expect(await f.sync.sync(false, new AbortController().signal)).toEqual({ status: 'key-required' })
@@ -46,6 +63,7 @@ it('requires explicit key creation when there is no active enterprise key', asyn
 it('persists an intent before the single explicit POST and clears it after a known success', async () => {
   const f = fixture(); f.setKeys([])
   f.client.generateKey.mockImplementation(async (alias) => {
+    expect(alias).toMatch(/^UWork-[A-Za-z0-9_-]{7}$/)
     expect(f.intent).toMatchObject({ orgId: 'org', userId: 'user', alias, outcome: 'pending' })
     return { key: { ...key, alias }, apiKey: 'generated-key' }
   })

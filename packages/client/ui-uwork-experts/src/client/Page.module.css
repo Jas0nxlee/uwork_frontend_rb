@@ -6,6 +6,8 @@
   margin: 0 auto;
   padding: max(32px, var(--dsh-frame-top-clearance, 0px)) clamp(18px, 4%, 48px) 48px;
   overflow: auto;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   color: var(--dsw-alias-label-primary);
   font-size: 14px;
   line-height: 1.5;
@@ -66,7 +68,9 @@
 .detail > button:first-child { align-self: flex-start; }
 .example { text-align: left; padding: 14px; border: 1px solid var(--dsw-alias-settings-card-stroke); color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
 .example:disabled { cursor: default; color: var(--dsw-alias-label-secondary); }
-.example:enabled:hover, .mine:hover, .switcher button:hover { background: var(--dsw-alias-settings-card-fill); }
+@media (hover: hover) {
+  .example:enabled:hover, .mine:hover, .switcher button:hover { background: var(--dsw-alias-settings-card-fill); }
+}
 .warning { padding: 14px 0; }
 .warning p { flex: 1; }
 .warning[role='alert'] p { color: var(--dsw-alias-state-error-primary); }

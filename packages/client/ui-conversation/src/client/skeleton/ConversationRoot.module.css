@@ -134,9 +134,8 @@
 }
 
 .crumbSep {
-  /* figma: "/" separators are 14px caption gray (75:7903), one tint lighter than crumb text. */
   color: var(--dsw-alias-label-caption);
-  font-size: 14px;
+  font-size: var(--dsh-conversation-title-size, 14px);
   line-height: 20px;
 }
 
@@ -148,7 +147,7 @@
   border: none;
   border-radius: var(--dsw-radius-md);
   background: transparent;
-  font-size: 14px;
+  font-size: var(--dsh-conversation-title-size, 14px);
   line-height: 20px;
   color: var(--dsw-alias-label-tertiary);
   text-overflow: ellipsis;
@@ -255,7 +254,7 @@
   padding: 10px var(--dsh-tab-hit-inline) 9px;
   border: none;
   background: transparent;
-  font-size: 13px;
+  font-size: var(--dsh-composer-control-size, 13px);
   line-height: 16px;
   font-weight: 500;
   color: var(--dsw-alias-label-tertiary);
@@ -749,6 +748,12 @@
      width as the docked composer at every viewport. */
   width: min(calc(var(--dsh-composer-card-max-width) + 2 * var(--dsh-composer-side-clearance)), 100%);
   z-index: 1;
+}
+
+.root[data-phase='active'] .heroWorkspaceRow {
+  align-self: center;
+  box-sizing: border-box;
+  width: min(calc(var(--dsh-composer-card-max-width) + 2 * var(--dsh-composer-side-clearance)), 100%);
 }
 
 .heroWorkspaceRow {
