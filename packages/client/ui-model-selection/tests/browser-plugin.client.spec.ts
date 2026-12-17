@@ -18,6 +18,8 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { RemoteError, TestRemote } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ModelSelection } from '@deepseek-ai/dsh-agent/types'
 import type { SessionSelectModelRequest } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller/types'
+import type { ComposerBlock } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ModelSelectionProjection } from '@deepseek-ai/dsh-agent/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ReasoningEffortId } from '@deepseek-ai/dsh-llm/types'
@@ -25,7 +27,7 @@ import type { CommandContribution, PopupSelectSpec, SelectOption } from '@deepse
 import type { SubagentAddress, SubagentSelectModelRequest } from '@deepseek-ai/dsh-subagent/client'
 import type { ModelSelectInjected } from '../src/client/slots.ts'
 import { apply, inject } from '../src/client/index.ts'
-import { zh } from '../src/client/locales.ts'
+import { en, zh } from '../src/client/locales.ts'
 
 const sid = (k: string): SessionId => k as SessionId
 
@@ -83,6 +85,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
   let routable = true
   let catalogFailure = false
   let groups = GROUPS
+  let preview: ModelCatalog['preview']
   let selectionFailure: RemoteError<'session/writer-held'> | undefined
   const acceptSelection = async (payload: Pick<SessionSelectModelRequest, 'provider' | 'model' | 'reasoningEffort'>) => {
     if (selectionFailure !== undefined) return Promise.resolve({ ok: false as const, error: selectionFailure })
@@ -104,6 +107,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
         ok: true as const,
         value: {
           default: defaultSelection,
+          preview,
           routableProviders: routable ? ['deepseek-official'] : [],
           groups: routable ? groups : [],
           failures: [],
@@ -134,10 +138,10 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
   ctx.reflect.provide('remote.models', modelsRemote)
   ctx.reflect.provide('remote.session', sessionRemote)
   ctx.reflect.provide('remote.subagents', subagentRemote)
-  const blocks = new Map<SessionId, { reason: string } | undefined>()
+  const blocks = new Map<SessionId, ComposerBlock | undefined>()
   ctx.provide('conversation', {
     blocks: {
-      set: (id: SessionId, block: { reason: string } | undefined) => { blocks.set(id, block) },
+      set: (id: SessionId, block: ComposerBlock | undefined) => { blocks.set(id, block) },
     },
   })
   let contribution: CommandContribution | undefined
@@ -229,6 +233,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
     },
     lastSelection: () => lastSelection,
     setGroups: (next: typeof GROUPS) => { groups = next },
+    setPreview: (next: ModelCatalog['preview']) => { preview = next },
     setCatalogFailure: (next: boolean) => { catalogFailure = next },
     setRoutable: (next: boolean) => { routable = next },
     blockOf: (key: string) => blocks.get(sid(key)),
@@ -238,6 +243,109 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
 const projection = (id: string) => ({ sessionId: sid(id) })
 
 describe('ui-model-selection dual entry', () => {
+  it('shows the cached default before the Session projection arrives and keeps personal choices usable', async () => {
+    const b = await bench()
+    try {
+      const group = { ...GROUPS[0]!, id: 'managed' }
+      const cached = { provider: group.id, model: group.models[0]!.id }
+      b.setHostCurrent(cached)
+      b.setPreview({ group, status: 'verifying' })
+      b.remote.emit('llm/models-updated', [group.id])
+      const scope = b.mint('initial')
+      scope.projection.clear()
+      const face = b.seat().inject!(sid('initial'))
+      const input = projection('initial')
+      const options = await b.popup().options(input, new AbortController().signal)
+      expect(face.directory.getSnapshot()).toMatchObject({
+        current: cached, preview: { group, status: 'verifying' }, status: 'loading', routable: null,
+      })
+      expect(b.blockOf('initial')).toEqual({ reason: zh['block.verifying'], allowDraft: true })
+      expect(options.map(option => option.group?.name)).not.toContain('managed')
+      expect(await face.select(cached)).toMatchObject({ ok: false, error: { code: 'session/model-unavailable' } })
+      expect(b.calls.select).toBe(0)
+
+      const saved = { provider: group.id, model: group.models[1]!.id }
+      b.setProjected(sid('initial'), { next: saved, lastUsed: null })
+      await vi.waitFor(() => {
+        expect(face.directory.getSnapshot()).toMatchObject({ current: saved, status: 'ready', routable: false })
+      })
+      b.setPreview({ group, status: 'offline' })
+      b.remote.emit('llm/models-updated', [group.id])
+      expect(b.blockOf('initial')?.allowDraft).toBe(true)
+      await vi.waitFor(() => { expect(b.blockOf('initial')?.reason).toBe(zh['block.offline']) })
+      b.ctx.locale.setLocale('en')
+      expect(b.blockOf('initial')?.reason).toBe(en['block.offline'])
+      await b.popup().onSelect(options[0]!, input)
+      expect(b.blockOf('initial')).toBeUndefined()
+      expect(face.directory.getSnapshot()).toMatchObject({ current: { provider: GROUPS[0]!.id }, routable: true })
+      expect(b.calls.select).toBe(1)
+    } finally { await b.ctx.fiber.dispose() }
+  })
+
+  it('replaces the preview on connection, removes it on revocation and releases its block on disposal', async () => {
+    const b = await bench('en')
+    try {
+      const group = GROUPS[0]!
+      const scope = b.mint('switch')
+      const face = b.seat().inject!(sid('switch'))
+      const directory = b.ctx.modelDirectories.directoryFor(sid('switch'))
+      const refresh = async (preview: ModelCatalog['preview'], groups: typeof GROUPS) => {
+        b.setPreview(preview)
+        b.setGroups(groups)
+        b.remote.emit('llm/models-updated', [group.id])
+        return directory.load()
+      }
+      const preview = { group, status: 'verifying' as const }
+      expect(await refresh(preview, [])).toMatchObject({ routable: false, preview })
+      expect(b.blockOf('switch')?.reason).toBe(en['block.verifying'])
+      expect(await refresh(undefined, GROUPS)).toMatchObject({ routable: true, groups: GROUPS })
+      expect(face.directory.getSnapshot().preview).toBeUndefined()
+      expect(b.blockOf('switch')).toBeUndefined()
+      await refresh(preview, [])
+      expect(await refresh(undefined, [])).toMatchObject({ routable: false, groups: [] })
+      expect(face.directory.getSnapshot().preview).toBeUndefined()
+      expect(b.blockOf('switch')).toBeUndefined()
+      await refresh(preview, [])
+      expect(b.blockOf('switch')).toBeDefined()
+      await scope.fiber.dispose()
+      expect(b.blockOf('switch')).toBeUndefined()
+      b.mint('switch')
+      b.seat().inject!(sid('switch'))
+      expect(b.blockOf('switch')).toBeDefined()
+      await b.fiber.dispose()
+      expect(b.blockOf('switch')).toBeUndefined()
+    } finally { await b.ctx.fiber.dispose() }
+  })
+
+  it('does not restore cached names when a settings reload finishes after authorization was denied', async () => {
+    const b = await bench()
+    try {
+      const group = GROUPS[0]!
+      b.mint('revoked')
+      const directory = b.ctx.modelDirectories.directoryFor(sid('revoked'))
+      b.setGroups([])
+      b.setPreview({ group, status: 'verifying' })
+      b.remote.emit('llm/models-updated', [group.id])
+      expect((await directory.load()).preview?.group).toEqual(group)
+
+      const previous = await b.remote.models.catalog()
+      const late = Promise.withResolvers<typeof previous>()
+      vi.spyOn(b.remote.models, 'catalog').mockReturnValueOnce(late.promise)
+      b.remote.emit('settings/document-updated', ['llm-pi-ai', 1])
+      const pending = directory.load()
+      expect(b.blockOf('revoked')).toBeDefined()
+      b.setPreview(undefined)
+      b.remote.emit('llm/models-updated', [group.id])
+      expect((await directory.load()).preview).toBeUndefined()
+      late.resolve(previous)
+      expect((await pending).preview).toBeUndefined()
+      b.remote.emit('settings/document-updated', ['llm-pi-ai', 2])
+      expect(directory.store.getSnapshot().preview).toBeUndefined()
+      expect((await directory.load()).preview).toBeUndefined()
+      expect(b.blockOf('revoked')).toBeUndefined()
+    } finally { await b.ctx.fiber.dispose() }
+  })
+
   it('carries writer contention to the model seat and localizes the command failure', async () => {
     const b = await bench()
     b.mint('owned')

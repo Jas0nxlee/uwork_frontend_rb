@@ -113,13 +113,20 @@ export function ModelSelect(
   }
 
   const accountProviderName = t('provider.account')
-  const groups = useMemo(() => orderModelProviders(state.groups).map(group => ({
-    ...group,
-    provider: {
-      id: group.id,
-      name: group.id === 'deepseek-account' ? accountProviderName : group.name,
-    },
-  })), [state.groups, accountProviderName])
+  const preview = state.routable === null && state.status === 'error' ? undefined : state.preview
+  const previewLabel = preview && t(`preview.${preview.status}`)
+  const groups = useMemo(() => {
+    const ordered = orderModelProviders(state.groups)
+    if (preview !== undefined) ordered.push(preview.group)
+    return ordered.map(group => ({
+      ...group,
+      preview: group === preview?.group,
+      provider: {
+        id: group.id,
+        name: group.id === 'deepseek-account' ? accountProviderName : group.name,
+      },
+    }))
+  }, [state.groups, preview, accountProviderName])
   const choices = useMemo(() => groups.flatMap(group =>
     group.models.map(model => ({
       group,
@@ -139,7 +146,7 @@ export function ModelSelect(
   const filteredGroups = useMemo(() => groupIndexes.map(({ group, index }) => ({
     ...group, models: index.search(showSearch ? query : ''),
   })).filter(group => group.models.length > 0), [groupIndexes, query, showSearch])
-  const visibleModels = useMemo(() => filteredGroups.flatMap(group => group.models.map(model => ({
+  const visibleModels = useMemo(() => filteredGroups.filter(group => !group.preview).flatMap(group => group.models.map(model => ({
     provider: group.id, model: model.id,
   }))), [filteredGroups])
   const currentVisibleIndex = visibleModels.findIndex(model =>
@@ -148,16 +155,18 @@ export function ModelSelect(
   const selectedIndex = state.current === null
     ? -1
     : choices.findIndex(c => c.selection.provider === state.current?.provider && c.selection.model === state.current.model)
-  const currentChoice = choices[selectedIndex]
+  const displayed = choices[selectedIndex]
+  const currentChoice = displayed?.group.preview ? undefined : displayed
+  const statusLabel = displayed?.group.preview ? previewLabel : undefined
   const reasoning = currentChoice?.model.reasoning
-  const effectiveEffort = state.current?.reasoningEffort ?? reasoning?.defaultEffort
-  const effortLabel = currentChoice === undefined
-    ? undefined
-    : reasoning === undefined
-      ? state.retainedEffort
-      : effectiveEffort === undefined
-        ? t('effort.providerDefault')
-        : reasoning.efforts.find(level => level.id === effectiveEffort)?.name ?? effectiveEffort
+  const shownReasoning = displayed?.model.reasoning
+  const effectiveEffort = state.current?.reasoningEffort ?? shownReasoning?.defaultEffort
+  let effortLabel: string | undefined
+  if (displayed !== undefined) {
+    if (shownReasoning === undefined) effortLabel = state.retainedEffort
+    else if (effectiveEffort === undefined) effortLabel = t('effort.providerDefault')
+    else effortLabel = shownReasoning.efforts.find(level => level.id === effectiveEffort)?.name ?? effectiveEffort
+  }
   const hidesOff = currentChoice !== undefined && OFF_HIDDEN_PROVIDERS.has(currentChoice.selection.provider)
   const effortChoices = useMemo<readonly EffortChoice[]>(() => {
     if (reasoning === undefined) return []
@@ -454,19 +463,13 @@ export function ModelSelect(
     submit(selection)
   }
 
-  const waiting = currentChoice === undefined && state.status === 'loading'
-  const modelLabel = waiting
-    ? t('trigger.loading')
-    : currentChoice?.model.name
-      ?? t('trigger.fallback')
-  const triggerLabel = effortLabel === undefined ? modelLabel : `${modelLabel} · ${effortLabel}`
-  const triggerAria = waiting
-    ? t('trigger.loading')
-    : currentChoice === undefined
-      ? t('trigger.selectAria')
-      : effortLabel === undefined
-        ? t('trigger.aria', { model: modelLabel })
-        : t('trigger.ariaEffort', { model: modelLabel, effort: effortLabel })
+  const loading = state.status === 'loading'
+  const modelLabel = displayed?.model.name ?? t(loading ? 'trigger.loading' : 'trigger.fallback')
+  const triggerLabel = [modelLabel, effortLabel, statusLabel].filter(Boolean).join(' · ')
+  let selectionAria: string
+  if (!displayed) selectionAria = t(loading ? 'trigger.loading' : 'trigger.selectAria')
+  else if (effortLabel === undefined) selectionAria = t('trigger.aria', { model: modelLabel })
+  else selectionAria = t('trigger.ariaEffort', { model: modelLabel, effort: effortLabel })
   const renderModelLabel = (
     provider: ModelLabelOwner['provider'], model: ModelLabelOwner['model'],
     placement: ModelLabelOwner['placement'], selected: boolean,
@@ -518,7 +521,7 @@ export function ModelSelect(
         type="button"
         className={css.trigger}
         style={anchorStyle}
-        aria-label={triggerAria}
+        aria-label={[selectionAria, statusLabel].filter(Boolean).join(' · ')}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? `${id}-menu` : undefined}
@@ -537,9 +540,10 @@ export function ModelSelect(
       >
         <IconDataOutlineRegular className={css.triggerIcon} size={16} />
         <span className={css.triggerLabel}>
-          {currentChoice === undefined ? modelLabel : renderModelLabel(currentChoice.group.provider, currentChoice.model, 'trigger', true)}
+          {displayed === undefined ? modelLabel : renderModelLabel(displayed.group.provider, displayed.model, 'trigger', true)}
         </span>
         {effortLabel !== undefined && <span className={css.triggerEffort}>{effortLabel}</span>}
+        {statusLabel && <span className={css.triggerStatus}>{statusLabel}</span>}
         {busy
           ? <StateDot state="ongoing" />
           : <IconChevronDownOutlineRegular className={clsx(css.chevron, open && css.chevronOpen)} />}
@@ -612,7 +616,7 @@ export function ModelSelect(
                   </button>
                 )}
               </div>}
-              {state.status === 'loading' && (
+              {state.status === 'loading' && preview === undefined && (
                 <div className={css.status}>{t('status.loading')}</div>
               )}
               {state.error !== null && lastActionRef.current === 'load' && (
@@ -637,7 +641,7 @@ export function ModelSelect(
               >
                 {filteredGroups.map((group) => {
                   return (
-                    <MenuGroup key={group.id} label={group.provider.name}>
+                    <MenuGroup key={group.id} label={group.preview ? `${group.provider.name} · ${previewLabel}` : group.provider.name}>
                       {group.models.map((model) => {
                         const index = modelIndex++
                         const selected = state.current?.provider === group.id && state.current.model === model.id
@@ -652,15 +656,16 @@ export function ModelSelect(
                             onFocus={() => { setHighlightedIndex(index) }}
                             data-highlighted={index === activeModelIndex ? '' : undefined}
                             className={clsx(
-                              css.option, css.modelOption, selected && css.selected, index === activeModelIndex && css.optionActive,
+                              css.option, css.modelOption, group.preview && css.previewOption,
+                              selected && css.selected, index === activeModelIndex && css.optionActive,
                             )}
-                            onMouseMove={busy || index === activeModelIndex ? undefined : () => {
+                            onMouseMove={busy || group.preview || index === activeModelIndex ? undefined : () => {
                               if (showSearch) setHighlightedIndex(index)
                               else itemRefs.current[index]?.focus()
                             }}
                             key={model.id}
                             title={model.name}
-                            disabled={busy}
+                            disabled={busy || group.preview}
                             onClick={() => { choose({ provider: group.id, model: model.id }) }}
                           >
                             <span className={css.optionCopy}>

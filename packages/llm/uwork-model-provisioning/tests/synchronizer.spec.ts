@@ -38,6 +38,20 @@ it('reuses an existing enterprise key and provisions a fresh generation-owned na
   expect(provisioned.binding).toEqual({ orgId: 'org', userId: 'user', generation: 'generation' })
   expect(JSON.stringify(result)).not.toContain('private')
 })
+it.each([
+  ['readPlanModels', 'unauthorized', 401],
+  ['listKeys', 'forbidden', 403],
+] as const)('prioritizes a denial from %s over a concurrent endpoint timeout', async (read, kind, status) => {
+  const f = fixture()
+  const denial = new GatewayRequestError(kind, status)
+  f.client.readPublicEndpoint.mockRejectedValueOnce(new GatewayRequestError('timeout'))
+  f.client[read].mockRejectedValueOnce(denial)
+  await expect(f.sync.sync(false, f.abort.signal)).rejects.toBe(denial)
+  expect(f.client.generateKey).not.toHaveBeenCalled()
+  expect(f.client.revealKey).not.toHaveBeenCalled()
+  expect(f.provision).not.toHaveBeenCalled()
+})
+
 it('keeps an unreadable active key and retries it after gateway recovery without creating a new key', async () => {
   const f = fixture()
   f.client.revealKey.mockRejectedValueOnce(new GatewayRequestError('http', 500))

@@ -85,6 +85,27 @@ async function bootConfigured(credentials: object) {
   return { ctx, models: ctx.modelController }
 }
 
+it('exposes preview names separately from live routes and skips inactive provider lookups', async () => {
+  const { ctx, models } = await boot()
+  const cached = { id: 'cached', name: 'Example', models: [{ id: 'saved', name: 'Saved' }] }
+  const inactive = new CatalogAdapter('Inactive', new Error('must not resolve'))
+  const lookup = vi.spyOn(inactive, 'listModels')
+  ctx.llm.registerAdapter(['cached', 'withdrawn'], inactive)
+  ctx.llm.registerAdapter(['personal'], new CatalogAdapter('Personal', [{ provider: 'personal', id: 'p', name: 'P' }]))
+  ctx.on('llm/catalog-visibility', (view) => {
+    view.preview = { status: 'verifying', group: cached }
+    view.hidden.add('withdrawn')
+  })
+  try {
+    const result = await models.catalog()
+    expect(result.preview).toEqual({ status: 'verifying', group: cached })
+    expect(result.routableProviders).toEqual(['personal'])
+    expect(result.groups.map(group => group.id)).toEqual(['personal'])
+    expect(lookup).not.toHaveBeenCalled()
+    expect(result.failures).toEqual([])
+  } finally { await ctx.fiber.dispose() }
+})
+
 describe('models catalog', () => {
   it('groups successful providers and isolates provider failures', async () => {
     const { ctx, models } = await boot()

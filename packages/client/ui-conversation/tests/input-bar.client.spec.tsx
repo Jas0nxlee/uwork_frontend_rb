@@ -87,7 +87,7 @@ interface BenchOptions {
   subagent?: Exclude<SessionSnapshot['subagent'], null>
   disabled?: boolean
   inert?: boolean
-  blocked?: { readonly reason: string }
+  blocked?: InputBarProps['blocked']
   workspacePickerOpen?: boolean
   onRequestWorkspace?: () => void
   promptError?: SessionSnapshot['promptError']
@@ -304,6 +304,7 @@ it('offers the play action only for an empty, idle composer with an eligible fai
 it.each([
   { running: true }, { attachments: [{ kind: 'image' as const, id: 'image' as DraftAttachmentId, file: new File([], 'x.png'), previewUrl: 'blob:test' }] },
   { blocked: { reason: 'Select a model' } }, { subagent: CONTINUABLE_CHILD }, { deniedEndpoints: ['session/prompt'] },
+  { blocked: { reason: 'Checking', allowDraft: true } },
   { nextStep: [row('new instruction')] },
 ])('keeps the continue action unavailable with %j', (options) => {
   const b = bench({ ...options, retryableFailure: 2 as SessionSeq })
@@ -511,6 +512,11 @@ describe('composer placeholder visibility', () => {
       state: 'composer block',
       options: { blocked: { reason: 'Select a model' }, placeholder: 'Select a model' },
       text: 'Select a model',
+    },
+    {
+      state: 'submission block',
+      options: { blocked: { reason: 'Checking', allowDraft: true }, placeholder: 'Checking' },
+      text: 'Checking',
     },
     { state: 'unavailable Session', options: { disabled: true }, text: zh['placeholder.unavailable'] },
     { state: 'queued messages', options: { running: true, queue: [row('pending')] }, text: zh['placeholder.steerQueue'] },
@@ -949,6 +955,41 @@ describe('Enter semantics', () => {
     fireEvent.keyDown(textarea, { key: 'Enter', metaKey: true })
     expect(steerQueue).not.toHaveBeenCalled()
     expect(sink).not.toHaveBeenCalled()
+  })
+
+  it('keeps the focused editor and draft while submission is blocked and sends only on a new gesture', async () => {
+    const { textarea, button, view, props, sink, shell } = bench()
+    view.rerender(<InputBar {...props} blocked={{ reason: 'Checking', allowDraft: true }} />)
+    expect(editableOf(textarea)).toBe(true)
+    expect(document.activeElement).toBe(textarea)
+    fireEvent.paste(textarea, { clipboardData: { items: [], getData: () => 'Retain me' } })
+    await vi.waitFor(() => { expect(shell.snapshot.draft).toBe('Retain me') })
+    expect(button.disabled).toBe(true)
+    fireEvent.click(button)
+    for (const keys of [{}, { ctrlKey: true }, { metaKey: true }]) {
+      expect(fireEvent.keyDown(textarea, { key: 'Enter', ...keys })).toBe(false)
+    }
+    view.rerender(<InputBar {...props} />)
+    expect(view.getByRole('textbox')).toBe(textarea)
+    expect(document.activeElement).toBe(textarea)
+    expect(shell.snapshot.draft).toBe('Retain me')
+    expect(sink).not.toHaveBeenCalled()
+    expect(button.disabled).toBe(false)
+    fireEvent.keyDown(textarea, { key: 'Enter' })
+    await vi.waitFor(() => { expect(shell.snapshot.draft).toBe('') })
+    expect(sink).toHaveBeenCalledExactlyOnceWith('Retain me', [], 'queue', expect.any(AbortSignal), expect.any(Function))
+  })
+
+  it('blocks accelerated queue steering without withholding Stop while drafting', () => {
+    const steerQueue = vi.fn()
+    const { textarea, button, stop, sink } = bench({
+      running: true, queue: [row('q-1')], blocked: { reason: 'Checking', allowDraft: true }, steerQueue,
+    })
+    fireEvent.keyDown(textarea, { key: 'Enter', metaKey: true })
+    expect(steerQueue).not.toHaveBeenCalled()
+    expect(sink).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    expect(stop).toHaveBeenCalledOnce()
   })
 
   it('plain Enter submits queue mode through the machine; repeat and empty are suppressed', () => {

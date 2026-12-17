@@ -6496,6 +6496,8 @@ interface Config {
   allowedModelEndpointOrigins: string[]
   /** Deadline in milliseconds for each gateway request. */
   timeoutMs: number
+  /** Delays between retries of transient, read-only gateway failures. An empty list disables retries. */
+  retryDelaysMs: number[]
   /** Maximum accepted bytes per gateway JSON response. */
   maxResponseBytes: number
   /** Maximum accepted items in a gateway catalog or key listing. */

@@ -1,7 +1,7 @@
 /** Shared projection of the live LLM registry into the browser model catalog. */
 
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import type { ModelCatalogVisibility, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
@@ -20,7 +20,10 @@ import type {
 async function buildModelCatalog(ctx: Context): Promise<ModelCatalog> {
   const defaultSelection = ctx.agentDefaultModel.currentSelection()
   const providers = ctx.llm.listProviders()
-  const catalog = await Promise.all(providers.map(async (provider) => {
+  const visibility: ModelCatalogVisibility = { providers: providers.map(provider => provider.id), hidden: new Set() }
+  ctx.emit('llm/catalog-visibility', visibility)
+  const available = providers.filter(provider => !visibility.hidden.has(provider.id) && provider.id !== visibility.preview?.group.id)
+  const catalog = await Promise.all(available.map(async (provider) => {
     try {
       const models = await ctx.llm.listModels(provider.id)
       const entries = await Promise.all(models.map(async (model) => {
@@ -65,6 +68,7 @@ async function buildModelCatalog(ctx: Context): Promise<ModelCatalog> {
     .filter(group => group.models.length > 0)
   return {
     default: { ...defaultSelection },
+    ...(visibility.preview === undefined ? {} : { preview: visibility.preview }),
     routableProviders: groups.map(group => group.id),
     groups,
     failures: catalog.flatMap(item => item.kind === 'failure' ? [item.failure] : []),

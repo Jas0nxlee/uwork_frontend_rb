@@ -63,6 +63,9 @@ it('reads Session removal, subagent mode, and composer blocks at each call', () 
   sources.block = { reason: 'Unavailable' }
   expect(shell.canInsertReferences()).toBe(false)
   expect(shell.addReferences([reference])).toBe(false)
+  sources.block = { reason: 'Checking', allowDraft: true }
+  expect(shell.canInsertReferences()).toBe(true)
+  expect(shell.addReferences([reference])).toBe(true)
   sources.block = undefined
   expect(shell.addReferences([reference])).toBe(true)
 })

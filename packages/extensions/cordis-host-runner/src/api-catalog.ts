@@ -7327,6 +7327,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [],
   },
   {
+    name: 'llm/catalog-visibility',
+    mode: 'emit',
+    signature: '\'llm/catalog-visibility\'(visibility: ModelCatalogVisibility): void',
+    summary: 'Hide inactive providers and supply display-only models during authorization.',
+    description: 'Hide inactive providers and supply display-only models during authorization.',
+    parameters: [{ name: 'visibility', description: 'live provider IDs, exclusions and optional cached model names.' }],
+  },
+  {
     name: 'llm/discover-models',
     mode: 'waterfall',
     signature: '\'llm/discover-models\'(request: Omit<LlmModelDiscoveryRequest, \'apiKey\'>, signal: AbortSignal | undefined, next: () => Promise<readonly LlmDiscoveredModel[]>): Promise<readonly LlmDiscoveredModel[]>',
@@ -11132,7 +11140,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ModelCatalog',
-    declaration: 'export interface ModelCatalog {\n    readonly default: ModelCatalogSelection;\n    readonly routableProviders: readonly string[];\n    readonly groups: readonly ModelProviderGroup[];\n    readonly failures: readonly ModelCatalogFailure[];\n}',
+    declaration: 'export interface ModelCatalog {\n    readonly preview?: {\n        readonly group: ModelProviderGroup;\n        readonly status: \'verifying\' | \'offline\';\n    };\n    readonly default: ModelCatalogSelection;\n    readonly routableProviders: readonly string[];\n    readonly groups: readonly ModelProviderGroup[];\n    readonly failures: readonly ModelCatalogFailure[];\n}',
   },
   {
     name: 'ModelCatalogFailure',
@@ -11145,6 +11153,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ModelCatalogSelection',
     declaration: 'export interface ModelCatalogSelection {\n    readonly provider: string;\n    readonly model: string;\n    readonly reasoningEffort?: string;\n}',
+  },
+  {
+    name: 'ModelCatalogVisibility',
+    declaration: 'export interface ModelCatalogVisibility {\n    readonly providers: readonly string[];\n    readonly hidden: Set<string>;\n    preview?: {\n        readonly status: \'verifying\' | \'offline\';\n        readonly group: {\n            readonly id: string;\n            readonly name: string;\n            readonly models: readonly {\n                id: string;\n                name: string;\n            }[];\n        };\n    };\n}',
   },
   {
     name: 'ModelIdentityBinding',

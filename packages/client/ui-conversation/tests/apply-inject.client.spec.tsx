@@ -529,6 +529,28 @@ describe('Conversation inject API', () => {
     }
   })
 
+  it('checks active composer blocks for direct submit actions and stale keyboard gestures', async () => {
+    const b = await bench()
+    onTestFinished(() => b.runtime.dispose())
+    const { state, actions } = b.inputApi(ROOT)
+    const composer = b.composerApi(ROOT)
+    const owner = Symbol()
+    const blocks = b.runtime.ctx.conversation.blocks
+    blocks.set(ROOT, { reason: 'Checking', allowDraft: true }, owner)
+    actions.setDraft('Keep editing')
+    actions.submit()
+    composer.keyboard!.steerQueue()
+    expect(state.getSnapshot()).toMatchObject({ phase: 'plain', draft: 'Keep editing' })
+    blocks.set(ROOT, { reason: 'Read only' })
+    blocks.set(ROOT, undefined, owner)
+    composer.keyboard!.submit('queue', 'enter')
+    expect(state.getSnapshot()).toMatchObject({ phase: 'plain', draft: 'Keep editing' })
+    expect(b.sessionFake.prompt).not.toHaveBeenCalled()
+    blocks.set(ROOT, undefined)
+    actions.submit()
+    await vi.waitFor(() => { expect(b.sessionFake.prompt).toHaveBeenCalledOnce() })
+  })
+
   it('submits through the provided input machine and mirrors accepted draft edits', async () => {
     const b = await bench()
     const { injected } = b.conversationApi(ROOT)

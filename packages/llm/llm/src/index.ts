@@ -57,12 +57,32 @@ export { BlockAssembler } from './assembler.ts'
 export { callConfigEquals, isAgentLoopRequest, markAgentLoopRequest } from './call-config.ts'
 export type { ConfigureCall, LlmCallConfig, LlmCallConfigAdapterDefaults, LlmCallControls } from './call-config.ts'
 
+/** Host contributions to one catalog read. Only public model names can be previewed. */
+export interface ModelCatalogVisibility {
+  /** Registered providers to check for current availability. */
+  readonly providers: readonly string[]
+  /** Providers to omit from the live catalog while their routes are unavailable. */
+  readonly hidden: Set<string>
+  /** Display-only entries, separate from all live provider lookups. */
+  preview?: {
+    readonly status: 'verifying' | 'offline'
+    readonly group: { readonly id: string; readonly name: string; readonly models: readonly { id: string; name: string }[] }
+  }
+}
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     llm: LlmRuntime
   }
 
   interface Events {
+    /**
+     * Hide inactive providers and supply display-only models during authorization.
+     * @mode emit
+     * @param visibility - live provider IDs, exclusions and optional cached model names.
+     */
+    'llm/catalog-visibility'(visibility: ModelCatalogVisibility): void
+
     /**
      * Waterfall around every streaming model call (retry, replay, routing).
      * Bound to the {@link LlmRuntime}; call `next()` to reach the resolved

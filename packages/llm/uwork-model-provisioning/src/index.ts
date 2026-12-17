@@ -8,6 +8,8 @@ import type {} from '@deepseek-ai/dsh-agent-default-model'
 import type {} from '@deepseek-ai/dsh-llm-pi-ai'
 import type { PiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
 import type {} from '@deepseek-ai/dsh-uwork-enterprise'
+import type { IdentityState } from '@deepseek-ai/dsh-uwork-enterprise/types'
+import type { ModelCatalogVisibility } from '@deepseek-ai/dsh-llm'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { GatewayClient, GatewayRequestError } from '@deepseek-ai/dsh-uwork-gateway'
@@ -29,6 +31,8 @@ interface Config {
   allowedModelEndpointOrigins: string[]
   /** Deadline in milliseconds for each gateway request. */
   timeoutMs: number
+  /** Delays between retries of transient, read-only gateway failures. An empty list disables retries. */
+  retryDelaysMs: number[]
   /** Maximum accepted bytes per gateway JSON response. */
   maxResponseBytes: number
   /** Maximum accepted items in a gateway catalog or key listing. */
@@ -84,6 +88,7 @@ export class UworkModelProvisioning extends TypertRemoteService {
     retryMs: z.natural().min(1).max(2147483647).default(300000),
   }), z.const(null)]).default(null), settingsNamespace: z.string().default('llm-pi-ai'), gatewayApiBaseUrl: z.string(),
   allowedModelEndpointOrigins: z.array(String).default([]),
+  retryDelaysMs: z.array(z.natural().min(1).max(2147483647).required()).default([1500, 5000, 15000]),
   timeoutMs: z.natural().min(1).max(2147483647).default(30000), maxResponseBytes: z.natural().min(1).max(2147483647).default(524288),
   maxItems: z.natural().min(1).max(2147483647).default(10000), preferredModels: z.array(String).default([]),
   retiredDefaultProviders: z.array(String).default([]),
@@ -108,12 +113,17 @@ export class UworkModelProvisioning extends TypertRemoteService {
   private readonly pending = new Set<Promise<SyncResult>>()
   private state: ModelProvisioningState = { status: 'idle' }
   private observation = 0
+  private readonly retryDelays: readonly number[]
+  private retryTimer: ReturnType<typeof setTimeout> | undefined
+  private refreshWork: Promise<ModelProvisioningState> | undefined
+  private offline = false
   constructor(ctx: Context, config: Config) {
     super(ctx, 'uworkModelProvisioning')
     if (config.publicModelCatalog != null) {
       const catalogConfig = config.publicModelCatalog
       ctx.inject(['llm'], (child) => { installPublicModelDiscovery(child, catalogConfig) })
     }
+    this.retryDelays = config.retryDelaysMs
     this.retiredDefaultProviders = config.retiredDefaultProviders
     const legacy = config.legacyTextCatalog ?? undefined
     if (legacy !== undefined && (legacy.maxOutputTokens >= legacy.contextWindow || legacy.modelIds.length === 0
@@ -238,13 +248,17 @@ export class UworkModelProvisioning extends TypertRemoteService {
             || (selection.provider.startsWith('uwork-') && (selection.provider !== provider || !modelIds.includes(selection.model)))
         },
       }, config.preferredModels, legacy, catalog)
+    }
+    this.startup = this.transaction.recover('startup')
+    // Recovery failure remains observable to explicit refresh and repair.
+    void this.startup.then(() => { this.catalogChanged() }, () => {})
+    ctx.effect(() => ctx.on('llm/catalog-visibility', (visibility) => { this.applyVisibility(visibility) }))
+    if (this.synchronizer) {
       ctx.inject(['uworkIdentity'], (child) => {
-        child.on('uwork-identity/changed', (state) => {
-          this.observation++
-          this.revoke()
-          this.state = { status: state.status === 'authenticated' ? 'idle' : 'signed-out' }
-          if (state.status === 'authenticated') void this.refresh(this.lifetime.signal)
-        })
+        child.on('uwork-identity/changed', (state) => { this.identityChanged(state) })
+        const current = child.uworkIdentity.verifiedAccount
+        if (current) this.identityChanged(current)
+        return () => { this.withdraw() }
       })
     }
     ctx.effect(() => ctx.on('llm-pi-ai/request-signal', (request, next) => {
@@ -267,11 +281,56 @@ export class UworkModelProvisioning extends TypertRemoteService {
       this.transaction.configurationChanged(user?.providers ?? {})
     }))
     ctx.effect(() => async () => {
-      this.lifetime.abort(); this.transaction.revoke(); await Promise.allSettled([this.startup, ...this.pending])
+      const refresh = this.refreshWork
+      this.lifetime.abort()
+      this.withdraw()
+      await Promise.allSettled([this.startup, refresh, ...this.pending])
     })
-    this.startup = this.transaction.recover()
-    // Keep rejection observable to provision/recover without an unhandled background rejection.
-    void this.startup.catch(() => {})
+  }
+
+  private applyVisibility(visibility: ModelCatalogVisibility): void {
+    for (const provider of visibility.providers) {
+      if (provider.startsWith('uwork-') && provider !== this.transaction.activeProvider) visibility.hidden.add(provider)
+    }
+    if (this.state.status !== 'syncing' && !this.offline) return
+    const owner = this.ctx.get('uworkIdentity')?.verifiedAccount
+    const group = owner && this.transaction.preview(owner)
+    if (group) visibility.preview = { group, status: this.offline ? 'offline' : 'verifying' }
+  }
+
+  private catalogChanged(): void {
+    const provider = this.transaction.catalogProvider
+    if (!provider || this.lifetime.signal.aborted) return
+    const listeners = this.ctx.events.dispatch('emit', ['llm/models-updated', provider]) as Array<(provider: string) => unknown>
+    for (const listener of listeners) {
+      try {
+        void Promise.resolve(listener(provider)).catch(() => { this.ctx.logger.warn('Model catalog listener failed') })
+      } catch { this.ctx.logger.warn('Model catalog listener failed') }
+    }
+  }
+
+  private withdraw(): void {
+    this.observation++
+    clearTimeout(this.retryTimer)
+    this.refreshWork = undefined
+    this.offline = false
+    this.revoke()
+    this.state = { status: 'signed-out' }
+    this.catalogChanged()
+  }
+
+  private identityChanged(state: IdentityState): void {
+    this.withdraw()
+    if (state.status === 'authenticated') void this.refresh(this.lifetime.signal)
+    if (state.status === 'signed-out') {
+      const version = this.observation
+      this.startup = this.startup.then(async () => {
+        if (version === this.observation) await this.transaction.forget()
+      })
+      void this.startup.catch(() => {
+        if (version === this.observation) this.state = { status: 'error', reason: 'storage' }
+      })
+    }
   }
   /** Provision fresh identity-scoped material supplied only by a Host identity callback.
    * @param input - Host-only identity, capability and secret material.
@@ -280,7 +339,7 @@ export class UworkModelProvisioning extends TypertRemoteService {
 
   private async provisionRoute(input: ProvisionInput): Promise<string> {
     await this.startup
-    await this.transaction.recover()
+    await this.transaction.recover('replace')
     return (await this.transaction.provision({ ...input, retiredDefaultProviders: this.retiredDefaultProviders })).provider
   }
   /** Close admission synchronously; durable recovery removes only this plugin's owned route. */
@@ -311,9 +370,9 @@ export class UworkModelProvisioning extends TypertRemoteService {
     if (identity !== undefined) {
       try {
         const state = await identity.getState()
-        if (state.status !== 'authenticated') { this.revoke(); this.state = { status: 'signed-out' } }
+        if (state.status !== 'authenticated') this.withdraw()
         else if (this.state.status === 'idle') return await this.refresh(signal)
-      } catch { this.revoke(); this.state = { status: 'error', reason: 'identity' } }
+      } catch { this.withdraw(); this.state = { status: 'error', reason: 'identity' } }
     }
     signal.throwIfAborted()
     return structuredClone(this.state)
@@ -323,7 +382,27 @@ export class UworkModelProvisioning extends TypertRemoteService {
    * @returns Safe refreshed status or classified failure.
    */
   @Remote
-  async refresh(signal: AbortSignal): Promise<ModelProvisioningState> { return this.runSync(false, signal) }
+  async refresh(signal: AbortSignal): Promise<ModelProvisioningState> {
+    if (signal.aborted) return { status: 'error', reason: 'unavailable' }
+    return this.refreshOnce(0)
+  }
+
+  private refreshOnce(attempt: number): Promise<ModelProvisioningState> {
+    if (this.refreshWork) return this.refreshWork
+    const work = this.runSync(false, this.lifetime.signal, undefined, attempt).finally(() => {
+      if (this.refreshWork === work) this.refreshWork = undefined
+    })
+    this.refreshWork = work
+    return work
+  }
+
+  private retry(attempt: number): void {
+    const delay = this.retryDelays[attempt]
+    if (delay === undefined || this.lifetime.signal.aborted) return
+    this.retryTimer = setTimeout(() => { void this.refreshOnce(attempt + 1) }, delay)
+    this.retryTimer.unref()
+  }
+
   /** Explicit user action; a durable unknown key outcome prevents another create POST.
    * @param expectedBinding - Safe account identity captured by the confirmation dialog.
    * @param signal - Caller cancellation.
@@ -331,14 +410,22 @@ export class UworkModelProvisioning extends TypertRemoteService {
    */
   @Remote
   async createManagedKey(expectedBinding: ModelIdentityBinding, signal: AbortSignal): Promise<ModelProvisioningState> {
+    this.refreshWork = undefined
     return this.runSync(true, signal, expectedBinding)
   }
-  private async runSync(createKey: boolean, signal: AbortSignal, expectedBinding?: ModelIdentityBinding): Promise<ModelProvisioningState> {
+  private async runSync(
+    createKey: boolean, signal: AbortSignal, expectedBinding?: ModelIdentityBinding, attempt = 0,
+  ): Promise<ModelProvisioningState> {
+    clearTimeout(this.retryTimer)
+    this.offline = false
     const observation = ++this.observation
     this.state = { status: 'syncing' }
+    if (!createKey) this.revoke()
+    this.catalogChanged()
     try {
       if (!createKey) {
         try { await this.startup } catch { await this.recover() }
+        if (observation !== this.observation) return { status: 'error', reason: 'unavailable' }
       }
       const next = await this.syncCurrent(createKey, signal, expectedBinding)
       if (observation === this.observation) this.state = next
@@ -350,11 +437,26 @@ export class UworkModelProvisioning extends TypertRemoteService {
       }
       if (observation === this.observation) {
         let reason: Extract<ModelProvisioningState, { status: 'error' }>['reason'] = 'unavailable'
-        if (error instanceof GatewayRequestError) reason = 'gateway'
-        else if (error instanceof ProvisioningError) reason = error.code === 'IDENTITY_CHANGED' ? 'identity' : 'storage'
+        if (error instanceof GatewayRequestError) {
+          reason = 'gateway'
+          if (!createKey && (error.kind === 'network' || error.kind === 'timeout' || error.kind === 'rate-limited'
+            || error.status === 408 || (error.status !== undefined && error.status >= 500))) {
+            this.offline = true
+            this.retry(attempt)
+          }
+        } else if (error instanceof ProvisioningError) reason = error.code === 'IDENTITY_CHANGED' ? 'identity' : 'storage'
         this.state = { status: 'error', reason }
       }
     }
+    if (observation === this.observation) {
+      this.catalogChanged()
+      if (!createKey && !this.offline && this.state.status !== 'ready') {
+        try { await this.transaction.forget() } catch {
+          if (observation === this.observation) this.state = { status: 'error', reason: 'storage' }
+        }
+      }
+    }
+    if (observation !== this.observation) return { status: 'error', reason: 'unavailable' }
     return structuredClone(this.state)
   }
 }

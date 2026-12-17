@@ -86,6 +86,64 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
+describe('ModelSelect read-only preview', () => {
+  const cached = { id: 'managed', name: 'UWork', models: [{ id: 'flash', name: 'Cached Flash', reasoning }] }
+  const current = { provider: cached.id, model: 'flash', reasoningEffort: 'max' }
+
+  it('shows a pending model and effort, then swaps the disabled row for the verified model', async () => {
+    const directory = createSnapshotStore(state({
+      current, groups: [], routable: null, status: 'loading', preview: { group: cached, status: 'verifying' },
+    }))
+    const select = vi.fn()
+    render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
+      resolveText={resolveText} select={select} t={t} />)
+    const trigger = screen.getByRole('button', { name: '选择模型，当前 Cached Flash，推理等级 Max · 验证中' })
+    expect(trigger.textContent).toBe('Cached FlashMax验证中')
+    fireEvent.click(trigger)
+    const row = screen.getByRole('menuitemradio', { name: 'Cached Flash', checked: true })
+    expect(row.hasAttribute('disabled')).toBe(true)
+    expect(screen.queryByText('正在刷新模型列表…')).toBeNull()
+    expect(screen.queryByText('暂无可用模型')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    fireEvent.click(row)
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(trigger)
+    expect(select).not.toHaveBeenCalled()
+    const verifying = [trigger.title, screen.getByText('UWork · 验证中').textContent]
+    act(() => { directory.set(state({ current, groups: [], routable: false, preview: { group: cached, status: 'offline' } })) })
+    const offline = [trigger.title, screen.getByText('UWork · 未连接').textContent]
+    act(() => { directory.set(state({ current, groups: [cached] })) })
+    expect(screen.getByRole('menuitemradio', { name: 'Cached Flash' }).hasAttribute('disabled')).toBe(false)
+    expect(screen.queryByText('未连接')).toBeNull()
+    await expect([...verifying, ...offline, trigger.title, ''].join('\n')).toMatchFileSnapshot('./expected/model-preview.txt')
+  })
+
+  it('keeps cached rows out of keyboard selection and drops their names when the account disappears', () => {
+    const groups = modelGroups(4)
+    const directory = createSnapshotStore(state({
+      current, groups, routable: false, preview: { group: cached, status: 'offline' },
+    }))
+    const select = vi.fn(async () => undefined)
+    render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
+      resolveText={resolveText} select={select} t={t} />)
+    const trigger = screen.getByRole('button', { name: /Cached Flash/ })
+    fireEvent.click(trigger)
+    const search = screen.getByRole('searchbox')
+    fireEvent.change(search, { target: { value: 'Cached' } })
+    expect(screen.getByRole('menuitemradio', { name: 'Cached Flash' }).hasAttribute('disabled')).toBe(true)
+    expect(search.getAttribute('aria-activedescendant')).toBeNull()
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(select).not.toHaveBeenCalled()
+    fireEvent.change(search, { target: { value: '' } })
+    fireEvent.keyDown(search, { key: 'ArrowUp' })
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(select).toHaveBeenCalledExactlyOnceWith({ provider: 'deepseek-official', model: 'model-4' })
+    act(() => { directory.set(state({ current, groups, routable: false })) })
+    expect(trigger.title).toBe('请选择模型')
+    expect(screen.queryByText(/Cached Flash|未连接/)).toBeNull()
+  })
+})
+
 describe('ModelSelect label slot', () => {
   it('distinguishes identical model names and ids by provider across all placements and restores labels on unload', async () => {
     const runtime = await SlotTestRuntime.create()

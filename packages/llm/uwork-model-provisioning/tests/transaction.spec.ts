@@ -57,6 +57,44 @@ describe('managed route transaction', () => {
     expect(Object.keys(f.doc.providers)).toEqual(['personal'])
     await restarted.recover()
   })
+  it('keeps only verified display names through offline restarts, without admitting a request', async () => {
+    const f = fixture()
+    const route = await f.engine.provision(f.input)
+    for (let restart = 0; restart < 2; restart++) {
+      const engine = new ManagedRouteTransaction(f.ports)
+      await engine.recover('startup')
+      expect(engine.activeProvider).toBeUndefined()
+      expect(f.secrets.size).toBe(0)
+      expect(Object.keys(f.doc.providers)).toEqual(['personal'])
+      expect(engine.preview(f.input.binding)).toEqual({
+        id: route.provider, name: 'UWork', models: [{ id: 'allowed', name: 'allowed' }],
+      })
+      for (const key of ['orgId', 'userId', 'generation']) {
+        expect(engine.preview({ ...f.input.binding, [key]: 'changed' })).toBeUndefined()
+      }
+      expect(() => engine.requestSignal(route.provider, 'allowed', f.input.endpoint, route.profile)).toThrow(/expired/)
+    }
+    const replacement = new ManagedRouteTransaction(f.ports)
+    await replacement.recover('replace')
+    expect(replacement.preview(f.input.binding)?.models[0]?.id).toBe('allowed')
+    expect(f.journal).toBeUndefined()
+    await replacement.forget()
+    expect(replacement.preview(f.input.binding)).toBeUndefined()
+  })
+
+  it('never exposes an incomplete commit and leaves a newer owner intact on withdrawal', async () => {
+    const f = fixture()
+    const route = await f.engine.provision(f.input)
+    const engine = new ManagedRouteTransaction(f.ports)
+    await engine.recover('startup')
+    await f.ports.writeJournal({ phase: 'staged', version: 1, route: { ...route, provider: 'uwork-new' } })
+    await engine.forget()
+    expect(f.journal?.route.provider).toBe('uwork-new')
+    await engine.recover('startup')
+    expect(f.journal).toBeUndefined()
+    expect(engine.preview(f.input.binding)).toBeUndefined()
+  })
+
   it('compensates a settings conflict without overwriting a concurrent personal edit', async () => {
     const f = fixture()
     f.ports.writeRoutes = async () => { throw new Error('revision conflict') }

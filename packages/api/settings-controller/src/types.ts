@@ -85,6 +85,8 @@ export interface ModelCatalogSelection {
 
 /** Host-generation model catalog and the default used by unconfigured Sessions. */
 export interface ModelCatalog {
+  /** Previously verified names for display only. No selection or request may use this group. */
+  readonly preview?: { readonly group: ModelProviderGroup; readonly status: 'verifying' | 'offline' }
   readonly default: ModelCatalogSelection
   /** Provider routes with at least one currently available catalog model. */
   readonly routableProviders: readonly string[]

@@ -13,6 +13,8 @@
  * per-session singleton with no global layer to merge.
  */
 import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { Service } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -35,9 +37,10 @@ interface LiveState {
 
 /** The `ctx.modelDirectories` session model-selection service. */
 export class ModelDirectoryResolver extends Service {
-  static inject = ['sessions', 'remote', 'remote.session', 'remote.models', 'remote.subagents']
+  static inject = ['sessions', 'remote', 'remote.session', 'remote.models', 'remote.subagents', 'conversation', 'locale']
 
   private readonly live: LiveState = { directories: new WeakMapWithValues() }
+  private readonly releases = new Set<() => Promise<void>>()
   private readonly catalog: ModelCatalogDirectory
 
   /**
@@ -46,6 +49,7 @@ export class ModelDirectoryResolver extends Service {
   constructor(ctx: Context) {
     super(ctx, 'modelDirectories')
     this.catalog = new ModelCatalogDirectory(ctx)
+    ctx.effect(() => async () => { await Promise.all([...this.releases].map(release => release())) })
     void this.catalog.load().catch(() => { /* selectors expose the shared error */ })
     ctx.on('connection/reset', () => {
       this.catalog.resetGeneration()
@@ -90,10 +94,38 @@ export class ModelDirectoryResolver extends Service {
       (name, attributes) => this.ctx.get('productAnalytics')?.track(name, attributes),
     )
     live.directories.set(binding, directory)
-    actx.effect(() => () => {
-      directory.dispose()
-      live.directories.delete(binding)
+    const blocks = this.ctx.conversation.blocks
+    const locale = this.ctx.locale
+    const t = locale.bind('model')
+    let owner: symbol | undefined
+    const clearBlock = (): void => {
+      if (owner === undefined) return
+      blocks.set(sessionId, undefined, owner)
+      owner = undefined
+    }
+    const syncBlock = (): void => {
+      const { current, preview } = directory.store.getSnapshot()
+      if (preview !== undefined && current?.provider === preview.group.id) {
+        owner ??= Symbol()
+        blocks.set(sessionId, { reason: t(`block.${preview.status}`), allowDraft: true }, owner)
+      } else {
+        clearBlock()
+      }
+    }
+    const release = actx.effect(() => {
+      const stop = directory.store.subscribe(syncBlock)
+      const stopLocale = locale.subscribe(syncBlock)
+      syncBlock()
+      return () => {
+        stop()
+        stopLocale()
+        clearBlock()
+        directory.dispose()
+        live.directories.delete(binding)
+        this.releases.delete(release)
+      }
     }, 'ui-model-selection: session directory')
+    this.releases.add(release)
     return directory
   }
 }

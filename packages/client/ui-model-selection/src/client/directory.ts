@@ -9,17 +9,17 @@ import type { TrackProductEvent } from '@deepseek-ai/dsh-client-product-analytic
 import type {
   ModelSelection, SessionSelectModelValue,
 } from '@deepseek-ai/dsh-api-remotes/client'
-import type { ModelCatalogFailure, ModelProviderGroup } from '@deepseek-ai/dsh-api-settings-controller/types'
+import type { ModelCatalog, ModelCatalogFailure, ModelProviderGroup } from '@deepseek-ai/dsh-api-settings-controller/types'
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ModelCatalogDirectory } from './catalog.ts'
 
-/** Directory snapshot both entries render from. */
-export interface ModelDirectoryState {
-  /** Saved selection, retained even when its provider or model leaves the catalog. */
+/** Both entries select from live groups. The composer also displays the Host's read-only preview. */
+export interface ModelDirectoryState extends Pick<ModelCatalog, 'preview'> {
+  /** Saved selection or the provisional default before a preview's Session projection arrives. */
   current: ModelSelection | null
   /** Saved effort caption retained when the selected model is unavailable. */
   retainedEffort?: string
@@ -104,6 +104,11 @@ export class ModelDirectory {
    */
   async select(selection: ModelSelection): Promise<RemoteResult<void>> {
     this.assertAvailable()
+    if (selection.provider === this.store.getSnapshot().preview?.group.id) {
+      return { ok: false, error: new RemoteError('session/model-unavailable', 'The model is not connected.', {
+        provider: selection.provider, model: selection.model,
+      }) }
+    }
     const previous = this.store.getSnapshot().current
     const previousEffort = previous?.reasoningEffort ?? (previous === null ? undefined : this.catalog.reasoningFor(previous)?.defaultEffort)
     const nextEffort = selection.reasoningEffort ?? this.catalog.reasoningFor(selection)?.defaultEffort
@@ -169,13 +174,18 @@ export class ModelDirectory {
       ? catalog.value?.default
       : undefined
     const intended = projected?.next ?? defaultSelection
+    const preview = catalog.value?.preview
     const reasoning = intended === undefined ? undefined : this.catalog.reasoningFor(intended)
     const effort = intended?.reasoningEffort ?? reasoning?.defaultEffort
     const retainedEffort = effort === undefined ? undefined
       : reasoning?.efforts.find(level => level.id === effort)?.name ?? effort
     if (catalog.status !== 'ready' || catalog.value === null || projected === undefined) {
+      let current = this.store.getSnapshot().current
+      if (catalog.value === null) current = null
+      else if (preview !== undefined) current = intended ?? null
       this.store.set({
-        current: catalog.value === null ? null : this.store.getSnapshot().current,
+        current,
+        ...preview && { preview },
         ...retainedEffort === undefined ? {} : { retainedEffort },
         routable: null,
         groups: catalog.value?.groups ?? [],
@@ -191,6 +201,7 @@ export class ModelDirectory {
       && group.models.some(model => model.id === selection.model))
     this.store.set({
       current: selection ?? null,
+      ...preview && { preview },
       ...retainedEffort === undefined ? {} : { retainedEffort },
       routable,
       groups: catalog.value.groups,

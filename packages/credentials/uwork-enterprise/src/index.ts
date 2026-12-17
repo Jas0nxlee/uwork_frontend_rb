@@ -169,6 +169,12 @@ export default class EnterpriseIdentity extends TypertRemoteService {
     }
   }
 
+  /** Already verified account for late Host subscribers. Never starts a login or credential refresh. */
+  get verifiedAccount(): Extract<IdentityState, { status: 'authenticated' }> | undefined {
+    const state = this.stateWithoutRestoring()
+    return state.status === 'authenticated' && state.expiresAt > Date.now() ? state : undefined
+  }
+
   /**
    * Observes revocation and verifies stored grants before publishing an authenticated state.
    * @returns token-free state, or restoring while another verification is in progress.

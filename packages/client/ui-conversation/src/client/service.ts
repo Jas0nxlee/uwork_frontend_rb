@@ -40,10 +40,7 @@ import type { InputSubmitMode } from './contract/composer-submission.ts'
 export interface IConversation {
   /** The per-session input machine registry (SessionInputResolver face). */
   readonly input: SessionInputResolver
-  /**
-   * The per-session composer-block registry: how a plugin the composer
-   * cannot import makes a session's input inert with its own reason.
-   */
+  /** Plugin-owned submission and editing restrictions for each Session. */
   readonly blocks: ComposerBlocks
   /**
    * Send a prompt into the caller scope's session (queued turn).

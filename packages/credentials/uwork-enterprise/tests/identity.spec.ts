@@ -87,6 +87,7 @@ it('isolates handoff secrets, binds native callback and exposes only safe state'
   const fetchMock = issuer()
   const ctx = await harness()
   const api = ctx.uworkIdentity
+  expect(api.verifiedAccount).toBeUndefined()
   expect(await api.getState()).toEqual({ status: 'signed-out' })
   const attempt = await api.startSignIn('org')
   expect(attempt.id).toBe('handoff-test')
@@ -98,6 +99,7 @@ it('isolates handoff secrets, binds native callback and exposes only safe state'
   expect(fetchMock.mock.calls.some(([input, init]) => targetPath(input).endsWith('/handoff/claim') && typeof init?.body === 'string' && init.body.includes('synthetic-private-secret'))).toBe(true)
   const state = await api.completeSignIn(attempt.id, callback(attempt))
   expect(state.status).toBe('authenticated')
+  expect(api.verifiedAccount).toEqual(state)
   expect(JSON.stringify(state)).not.toContain('token')
   expect(await api.withSession(async value => ({ org: value.orgId, token: value.token }))).toEqual({ org: 'org', token: token() })
   await expect(api.completeSignIn(attempt.id, callback(attempt))).rejects.toMatchObject({ reason: 'STALE' })

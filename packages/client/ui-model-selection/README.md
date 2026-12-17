@@ -55,7 +55,9 @@ Import this package's `/client` declarations type-only, then register through `c
 
 ### Unroutable sessions
 
-Catalog availability does not block sending with a saved selection; request execution reports missing credentials or unavailable models. Refreshes and refresh failures retain the last displayed selection and groups. A Host reset clears that display. Sign-out hides the account provider from the picker while preserving the saved provider/model ID and reasoning effort. Signing in restores the catalog name when that model is available again. Existing session logs remain unchanged.
+The Host may provide a read-only preview of a previously verified catalog. The composer shows the saved model and effort with “Verifying” or “Offline”, using the default until the Session selection arrives. The menu disables preview rows and `/model` lists only live choices. While the selected provider is in preview, you can edit a draft and switch models. Sending resumes when the provider connects or you select an available model.
+
+Other missing credentials and unavailable models are reported at request time. Refreshes retain the last selection and live groups, including on failure. A failed refresh hides preview names. A Host reset clears the display. Signing out hides the account provider and preserves the saved model and effort. Signing in restores the name if the model is available. Existing Session logs remain unchanged.
 
 ### Selection failures
 

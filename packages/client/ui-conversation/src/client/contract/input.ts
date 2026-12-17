@@ -206,7 +206,7 @@ export interface SessionInput extends InputTarget {
    * Read whether {@link addReferences} can currently edit the draft. Callers read it when they
    * present the operation; the answer does not notify changes, and addReferences rechecks it.
    * @returns false after disposal, during submission, for removed or non-continuable subagent Sessions,
-   * and while a composer block is set.
+   * and while a composer block prevents editing.
    */
   canInsertReferences(): boolean
   /** Remove one browser-owned attachment id; busy admission phases refuse. @returns whether the id was removed. */
@@ -214,8 +214,9 @@ export interface SessionInput extends InputTarget {
   /** Drop ids whose browser-owned objects no longer exist. */
   pruneAttachments(ids: readonly DraftAttachmentId[]): void
   /**
-   * THE complexity sink: enter adjudication, submit transaction, and the default sink live inside.
+   * Submit the draft unless a composer block is active.
    * @param mode - delivery intent retained through asynchronous adjudication and serialization.
+   * @param source - gesture that requested submission, when known.
    */
   submit(mode?: InputSubmitMode, source?: 'click' | 'enter'): void
   /**
@@ -308,7 +309,7 @@ export interface InputActions {
   removeAttachment(id: DraftAttachmentId): void
   /** Drop ids whose browser-owned objects no longer exist. */
   pruneAttachments(ids: readonly DraftAttachmentId[]): void
-  /** Enter submission (adjudication / claim transaction / default sink inside). */
+  /** Submit the draft unless a composer block is active. */
   submit(): void
 }
 

@@ -755,6 +755,23 @@ interface ToolSchema {
 
 面向模型的 `ToolSchema` 是协议类型；产出它的已注册 `ToolDefinition`（schema + `execute`）在 [tools.md](tools.zh.md) 中。
 
+提供方在验证授权时可隐藏未启用的模型路由，并提供仅供展示的模型列表。
+
+```ts type-equiv
+/** Host contributions to one catalog read. Only public model names can be previewed. */
+interface ModelCatalogVisibility {
+  /** Registered providers to check for current availability. */
+  readonly providers: readonly string[]
+  /** Providers to omit from the live catalog while their routes are unavailable. */
+  readonly hidden: Set<string>
+  /** Display-only entries, separate from all live provider lookups. */
+  preview?: {
+    readonly status: 'verifying' | 'offline'
+    readonly group: { readonly id: string; readonly name: string; readonly models: readonly { id: string; name: string }[] }
+  }
+}
+```
+
 界面正在起草的提供方既没有路由也没有 catalog，因此询问被单独描述：请求携带用户正在编辑的草稿，回复是界面可以采纳的候选，而不是它必须服务的 catalog。
 
 ```ts type-equiv
@@ -1333,6 +1350,23 @@ The provider topology changed: an adapter registered or unregistered routes, or 
 ```
 
 Source: [`packages/llm/llm/src/types.ts`](../../packages/llm/llm/src/types.ts)
+
+<a id="llmcatalog-visibility--emit"></a>
+
+#### `llm/catalog-visibility` — emit
+
+Hide inactive providers and supply display-only models during authorization.
+
+```ts cordis-catalog
+/**
+ * Hide inactive providers and supply display-only models during authorization.
+ * @mode emit
+ * @param visibility - live provider IDs, exclusions and optional cached model names.
+ */
+'llm/catalog-visibility'(visibility: ModelCatalogVisibility): void
+```
+
+Source: [`packages/llm/llm/src/index.ts`](../../packages/llm/llm/src/index.ts)
 
 <a id="llmdiscover-models--waterfall"></a>
 

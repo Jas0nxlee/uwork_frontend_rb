@@ -1,0 +1,9 @@
+- menu "Model":
+  - group "DeepSeek":
+    - text: DeepSeek
+    - menuitemradio "DeepSeek-V4-Flash"
+    - menuitemradio "DeepSeek-V4-Flash-Vision-Exp"
+  - group "UWork · Verifying":
+    - text: UWork · Verifying
+    - menuitemradio "synthetic-model" [disabled]
+    - menuitemradio "synthetic-alternate" [checked] [disabled]

@@ -30,6 +30,7 @@ export async function employeeFixture(issuer = 'https://issuer.uwork.example.com
   let keyAlias: string | undefined
   let creates = 0
   const options = { modelFailure: false, existingKey: false, unreadableKey: false, hold: false, directoryDeletes: 0 }
+  const plan = { models: ['synthetic-model', 'synthetic-alternate'], reads: 0, release: Promise.resolve() }
   const requestedModels: string[] = []
   const originalFetch = globalThis.fetch
   const fixture = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -55,7 +56,11 @@ export async function employeeFixture(issuer = 'https://issuer.uwork.example.com
       if (url.pathname === '/api/keys') return response({ keys: keyAlias === undefined && !options.existingKey ? [] : [{ id: 1, alias: keyAlias ?? 'existing', masked_key: 'synthetic-mask', status: 'active' }] })
       if (url.pathname === '/api/keys/1/reveal') return options.unreadableKey ? response({}, 500) : response({ key: 'synthetic-managed-key-private' })
       if (url.pathname === '/api/usage') return response({ subscriptions: [] })
-      if (url.pathname === '/api/usage/models') return response({ models: ['synthetic-model', 'synthetic-alternate'], unrestricted: false, hasSubscription: true })
+      if (url.pathname === '/api/usage/models') {
+        plan.reads++
+        await plan.release
+        return response({ models: plan.models, unrestricted: false, hasSubscription: true })
+      }
       if (url.pathname === '/api/usage/stats') return response({ period: url.searchParams.get('period'), metric: url.searchParams.get('metric'), from: '2026-11-01', until: '2026-11-07', summary: { requestCount: 10, successCount: 9, successRate: 90, cost: 2, averageCost: .2, promptTokens: 15, completionTokens: 5, totalTokens: 20, cacheReadTokens: 0, cacheCreationTokens: 0 }, trend: [{ date: '2026-11-06', requestCount: 4, cost: 0.8, tokens: 8 }, { date: '2026-11-07', requestCount: 6, cost: 1.2, tokens: 12 }], models: [{ model: 'synthetic-model-with-a-long-published-name-for-wrapping', requestCount: 10, cost: 2, share: 1 }] })
       return response({}, 404)
     }
@@ -125,5 +130,5 @@ export async function employeeFixture(issuer = 'https://issuer.uwork.example.com
     await unlink(join(saved, 'home', 'profiles', 'scaffold', 'node_modules', '@deepseek-ai', 'dsh-uwork-desktop'))
     return launch({ sessions, storage })
   }
-  return { scaffold, captures, options, token, requestedModels, creates: () => creates, resources, restart, signIn }
+  return { scaffold, captures, options, plan, token, requestedModels, creates: () => creates, resources, restart, signIn }
 }

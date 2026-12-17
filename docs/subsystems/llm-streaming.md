@@ -755,6 +755,23 @@ interface ToolSchema {
 
 The model-facing `ToolSchema` is the wire type; the registered `ToolDefinition` that produces it (schema + `execute`) is on [tools.md](tools.md).
 
+Provider owners can suppress inactive routes and expose a display-only model list during authorization.
+
+```ts type-equiv
+/** Host contributions to one catalog read. Only public model names can be previewed. */
+interface ModelCatalogVisibility {
+  /** Registered providers to check for current availability. */
+  readonly providers: readonly string[]
+  /** Providers to omit from the live catalog while their routes are unavailable. */
+  readonly hidden: Set<string>
+  /** Display-only entries, separate from all live provider lookups. */
+  preview?: {
+    readonly status: 'verifying' | 'offline'
+    readonly group: { readonly id: string; readonly name: string; readonly models: readonly { id: string; name: string }[] }
+  }
+}
+```
+
 A provider a surface is still drafting has no route and no catalog, so interrogation is described separately: the request carries the draft the user is editing, and the reply is candidates a surface may adopt rather than a catalog it must serve.
 
 ```ts type-equiv
@@ -1333,6 +1350,23 @@ The provider topology changed: an adapter registered or unregistered routes, or 
 ```
 
 Source: [`packages/llm/llm/src/types.ts`](../../packages/llm/llm/src/types.ts)
+
+<a id="llmcatalog-visibility--emit"></a>
+
+#### `llm/catalog-visibility` — emit
+
+Hide inactive providers and supply display-only models during authorization.
+
+```ts cordis-catalog
+/**
+ * Hide inactive providers and supply display-only models during authorization.
+ * @mode emit
+ * @param visibility - live provider IDs, exclusions and optional cached model names.
+ */
+'llm/catalog-visibility'(visibility: ModelCatalogVisibility): void
+```
+
+Source: [`packages/llm/llm/src/index.ts`](../../packages/llm/llm/src/index.ts)
 
 <a id="llmdiscover-models--waterfall"></a>
 

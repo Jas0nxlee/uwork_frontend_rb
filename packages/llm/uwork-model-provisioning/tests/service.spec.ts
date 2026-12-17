@@ -1,7 +1,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { createHash } from 'node:crypto'
-import LlmRuntime from '@deepseek-ai/dsh-llm'
+import LlmRuntime, { type ModelCatalogVisibility } from '@deepseek-ai/dsh-llm'
 import type { CredentialRecord } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-uwork-enterprise'
 import Provisioning from '../src/index.ts'
@@ -14,6 +14,7 @@ const input = (): ProvisionInput => ({ binding: { orgId: 'org', userId: 'user', 
 afterEach(() => vi.unstubAllGlobals())
 async function fixture(options: {
   gateway?: boolean
+  retryDelaysMs?: number[]
   catalogs?: Pick<Schemastery.TypeS<typeof Provisioning.Config>, 'legacyTextCatalog' | 'modelCatalog' | 'publicModelCatalog'>
   initial?: CredentialRecord
   preferredModels?: string[]
@@ -65,6 +66,7 @@ async function fixture(options: {
   } as never)
   ctx.provide('agentDefaultModel', { currentSelection: () => defaultSelection, saveSelection: async (next: typeof defaultSelection) => { defaultSelection = next } } as never)
   await ctx.plugin(Provisioning, { ...options.catalogs, ...(options.gateway ? { gatewayApiBaseUrl: 'https://control.example',
+    retryDelaysMs: options.retryDelaysMs,
     allowedModelEndpointOrigins: ['https://models.example'], preferredModels: options.preferredModels ?? ['m'] } : {}) })
   if (!options.skipRecovery) await ctx.uworkModelProvisioning.recover()
   return { ctx, secrets, records, protections,
@@ -232,15 +234,67 @@ it('prompts for a missing default while preserving an already chosen personal de
   f.setDefault({ provider: 'personal', model: 'mine' })
   expect(await f.ctx.uworkModelProvisioning.refresh(signal)).toMatchObject({ status: 'ready', needsModelSelection: false })
 })
-it('does not let a superseded failed refresh overwrite a newer observation', async () => {
-  const f = await fixture({ gateway: true }); identity(f.ctx); gateway()
+function catalog(ctx: Context): ModelCatalogVisibility {
+  const visibility: ModelCatalogVisibility = { providers: ['personal', 'uwork-gen'], hidden: new Set() }
+  ctx.emit('llm/catalog-visibility', visibility)
+  return visibility
+}
+
+async function signedIn(ctx: Context) {
+  const verifiedAccount = { ...input().binding, status: 'authenticated', name: 'User', expiresAt: Date.now() + 10_000 }
+  ctx.provide('uworkIdentity', {
+    verifiedAccount, getState: async () => verifiedAccount,
+    withSession: async (run: (session: object) => Promise<unknown>) =>
+      run({ ...input().binding, token: 'private-token', signal: new AbortController().signal }),
+  } as never)
+  await ctx.fiber.await()
+}
+
+it('loads an already authenticated account, keeps a safe preview through transient failure and retries once', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => { vi.useRealTimers() })
+  const f = await fixture({ gateway: true, retryDelaysMs: [100] })
+  await f.ctx.uworkModelProvisioning.provision(input())
+  const options = { fail: true }
+  const calls = gateway(options)
+  const changed = vi.fn()
+  f.ctx.on('llm/models-updated', changed)
+  await signedIn(f.ctx)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(catalog(f.ctx).preview?.status).toBe('offline')
+  expect(catalog(f.ctx).hidden).toEqual(new Set(['uwork-gen']))
+  expect(catalog(f.ctx).preview?.group).toEqual({ id: 'uwork-gen', name: 'UWork', models: [{ id: 'm', name: 'm' }] })
+  options.fail = false
+  await vi.advanceTimersByTimeAsync(100)
+  expect(catalog(f.ctx).hidden.size).toBe(0)
+  expect(catalog(f.ctx).preview).toBeUndefined()
+  expect(calls.mock.calls.filter(([url]) => url.pathname === '/api/keys')).toHaveLength(2)
+  expect(changed).toHaveBeenCalledWith('uwork-gen')
+})
+
+it('drops a rejected cached grant without a retry or a key creation', async () => {
+  const f = await fixture({ gateway: true })
+  await f.ctx.uworkModelProvisioning.provision(input())
+  const calls = gateway()
+  calls.mockImplementation(async () => Response.json({}, { status: 403 }))
+  await signedIn(f.ctx)
+  await vi.waitFor(() => { expect(f.secrets.size).toBe(0) })
+  expect(catalog(f.ctx).preview).toBeUndefined()
+  expect(catalog(f.ctx).hidden).toEqual(new Set(['uwork-gen']))
+  expect(calls).toHaveBeenCalledTimes(3)
+  expect(f.record).toEqual({ kind: 'grant', payload: null })
+})
+
+it('coalesces simultaneous refreshes for the current identity', async () => {
+  const f = await fixture({ gateway: true }); identity(f.ctx); const requests = gateway()
   const signal = new AbortController().signal
   const first = f.ctx.uworkModelProvisioning.refresh(signal)
   const second = f.ctx.uworkModelProvisioning.refresh(signal)
-  await first
+  expect(await first).toMatchObject({ status: 'ready' })
   expect(await second).toMatchObject({ status: 'ready' })
+  expect(requests).toHaveBeenCalledTimes(5)
 })
-it('does not publish a successful stale callback after a newer refresh starts', async () => {
+it('shares the same confirmation while an authorized callback is still settling', async () => {
   const f = await fixture({ gateway: true }); gateway()
   const prepared = Promise.withResolvers<undefined>(); const release = Promise.withResolvers<undefined>()
   let calls = 0
@@ -257,7 +311,8 @@ it('does not publish a successful stale callback after a newer refresh starts', 
   await prepared.promise
   const second = f.ctx.uworkModelProvisioning.refresh(signal)
   release.resolve(undefined)
-  expect((await first).status).toBe('syncing')
+  expect((await first).status).toBe('ready')
+  expect(calls).toBe(1)
   expect((await second).status).toBe('ready')
 })
 it('does not overwrite a newer cross-process key intent when an old POST settles', async () => {

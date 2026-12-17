@@ -9,10 +9,11 @@ import { employeeFixture, orgName } from './uwork-employee-fixture.ts'
 it('restores the authorized default for the main composer and Application Builder after a key read failure', async () => {
   const { scaffold, captures, options, creates, requestedModels, resources } = await employeeFixture()
   const ctx = scaffold.ctx
+  const signal = AbortSignal.timeout(45_000)
+  await expect.poll(async () => (await ctx.uworkModelProvisioning.getState(signal)).status).toBe('key-required')
   await ctx.agentDefaultModel.saveSelection({ provider: 'uwork-' + 'a'.repeat(32), model: 'synthetic-model' })
   options.existingKey = true
   options.unreadableKey = true
-  const signal = AbortSignal.timeout(45_000)
   expect(await ctx.uworkModelProvisioning.refresh(signal)).toEqual({ status: 'key-unavailable' })
   const browser = await chromium.launch(); resources.browser = browser
   const page = await newEnglishPage(browser, 1150)

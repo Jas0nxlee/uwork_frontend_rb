@@ -75,8 +75,16 @@
 /* The composer measures expanded row demand and owns these display variables.
    Outside a composer, the trigger retains its text. */
 .triggerLabel,
-.triggerEffort {
+.triggerEffort,
+.triggerStatus {
   display: var(--dsh-composer-model-text-display, block);
+}
+
+.triggerStatus {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .chevron {
@@ -314,6 +322,10 @@
 .option:disabled {
   color: var(--dsw-alias-label-dimmed);
   cursor: default;
+}
+
+.previewOption:disabled {
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .optionCopy {

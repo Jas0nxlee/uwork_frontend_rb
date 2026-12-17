@@ -69,12 +69,31 @@ export class ManagedRouteTransaction {
   private queue: Promise<unknown> = Promise.resolve(undefined)
   private epoch = 0
   private previousRoute: ManagedRoute | undefined
+  private committed: ManagedRoute | undefined
   private active: { route: ManagedRoute; controller: AbortController } | undefined
   constructor(private readonly ports: TransactionPorts) {}
   private serial<T>(run: () => Promise<T>): Promise<T> {
     const result = this.queue.then(run)
     this.queue = result.catch(() => {})
     return result
+  }
+  /** Provider eligible for live catalog lookup after the route transaction commits. */
+  get activeProvider(): string | undefined {
+    return this.active?.controller.signal.aborted === false ? this.active.route.provider : undefined
+  }
+  /** Last committed provider ID for catalog invalidation, including withdrawal. */
+  get catalogProvider(): string | undefined { return this.committed?.provider }
+  /**
+   * Read only model names for the currently authenticated owner of a committed journal.
+   * @param owner - live account and sign-in generation.
+   * @returns Display-only entries without credentials, account data, or endpoint configuration.
+   */
+  preview(owner: Binding): { id: string; name: string; models: { id: string; name: string }[] } | undefined {
+    const route = this.committed
+    if (!route || owner.orgId !== route.binding.orgId || owner.userId !== route.binding.userId
+      || owner.generation !== route.binding.generation) return undefined
+    const models = route.profile.models.map(({ id }) => ({ id, name: id }))
+    return models.length ? { id: route.provider, name: 'UWork', models } : undefined
   }
   /** Immediately seals a route and aborts in-flight calls, before asynchronous cleanup. */
   revoke(): void { this.epoch++; this.active?.controller.abort(); this.active = undefined }
@@ -170,6 +189,7 @@ export class ManagedRouteTransaction {
           await this.ports.saveDefault({ provider: route.provider, model: preferred }, current)
         }
         check()
+        this.committed = route
         return route
       } catch (cause) {
         this.revoke()
@@ -180,21 +200,45 @@ export class ManagedRouteTransaction {
       }
     })
   }
-  /** A restored route is never marked ready without fresh authorization and fresh provisioning. */
-  recover(): Promise<void> {
+  /**
+   * Withdraw credentials and settings before reauthorization.
+   * @param mode - startup keeps committed metadata on disk for offline restarts. Replacement keeps it in memory
+   * until the next commit. Explicit repair clears both.
+   * @returns After owned credentials and routes are removed.
+   */
+  recover(mode: 'startup' | 'replace' | 'clear' = 'clear'): Promise<void> {
     this.revoke()
     return this.serial(async () => {
       const journal = await this.ports.readJournal()
-      if (journal) { await this.removeOwned(journal); this.previousRoute = journal.route }
+      if (mode === 'clear') this.committed = undefined
+      if (!journal) return
+      const retain = mode !== 'clear' && journal.phase === 'committed'
+      this.committed = retain ? journal.route : undefined
+      await this.removeOwned(journal, retain && mode === 'startup')
+      this.previousRoute = journal.route
     })
   }
-  private async removeOwned(journal: Journal): Promise<void> {
+  /** Retire a revoked grant without touching a later transaction from a different Host.
+   * @returns After removing any matching journal, provider and key.
+   */
+  forget(): Promise<void> {
+    this.revoke()
+    const route = this.committed
+    this.committed = undefined
+    return this.serial(async () => {
+      if (!route) return
+      const journal = await this.ports.readJournal()
+      if (journal && isDeepStrictEqual(journal.route, route)) await this.removeOwned(journal)
+    })
+  }
+
+  private async removeOwned(journal: Journal, keepPreview = false): Promise<void> {
     const document = this.ports.readRoutes()
     if (sameProfile((document.rawProviders ?? document.providers)[journal.route.provider], journal.route.profile)) {
       const providers = { ...document.providers }; Reflect.deleteProperty(providers, journal.route.provider)
       await this.ports.writeRoutes(providers, document.revision)
     }
     await this.ports.deleteSecret(journal.route.credentialRef)
-    await this.ports.writeJournal(undefined, journal)
+    if (!keepPreview) await this.ports.writeJournal(undefined, journal)
   }
 }

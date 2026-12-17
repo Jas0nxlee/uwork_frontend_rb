@@ -77,6 +77,7 @@ export class ModelSynchronizer {
    * @param signal - Calling operation lifetime.
    * @param expectedBinding - Account identity captured by an explicit creation confirmation.
    * @returns Safe synchronization status without credentials or reconciliation intents.
+   * @throws GatewayRequestError when any initial read denies access, even if another read failed transiently.
    */
   sync(createKey: boolean, signal: AbortSignal, expectedBinding?: ModelIdentityBinding): Promise<SyncResult> {
     const expected = expectedBinding === undefined ? undefined : { ...expectedBinding }
@@ -99,7 +100,11 @@ export class ModelSynchronizer {
       const operation = AbortSignal.any([signal, session.signal])
       const client = this.ports.client({ ...session, signal: operation })
       const requests = [client.readPublicEndpoint(), client.readPlanModels(), client.listKeys()] as const
-      await Promise.allSettled(requests)
+      for (const result of await Promise.allSettled(requests)) {
+        if (result.status !== 'rejected') continue
+        const error: unknown = result.reason
+        if (error instanceof GatewayRequestError && (error.kind === 'unauthorized' || error.kind === 'forbidden')) throw error
+      }
       const [endpoint, plan, keys] = await Promise.all(requests)
       check()
       const intent = await this.ports.readIntent(binding)
