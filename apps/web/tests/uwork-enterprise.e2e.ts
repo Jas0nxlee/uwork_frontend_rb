@@ -35,6 +35,7 @@ it('restores the authorized default for the main composer and Application Builde
   await expect.poll(() => selector.getAttribute('aria-label')).toContain('synthetic-model')
   await revealNavigationDrawer(page, 'en')
   await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Experts', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Workspace', exact: true }).selectOption({ label: 'workspace' })
   const card = page.getByRole('article').filter({ hasText: 'Application Builder' })
   await card.getByRole('button', { name: 'Summon', exact: true }).click()
   await card.getByRole('button', { name: 'Start chat' }).click()
