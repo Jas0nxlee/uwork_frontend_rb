@@ -45,7 +45,7 @@ jobs:
       - name: Validate immutable release inputs
         run: node .github/scripts/uwork-preview-release.mjs prepare
       - run: pnpm install --frozen-lockfile
-      - run: node --test .github/scripts/uwork-preview-release.test.mjs .github/scripts/wecom/release.test.mjs
+      - run: node --test .github/scripts/uwork-*.test.mjs .github/scripts/wecom/release.test.mjs
       - run: node --import tsx/esm .github/scripts/uwork-oss/experts.mjs check
       - run: node --import tsx/esm --test .github/scripts/uwork-oss/*.test.mjs
       - name: Prepare the Linux sandbox for workspace approval tests
@@ -151,6 +151,7 @@ jobs:
           test "$(plutil -extract CFBundleIdentifier raw "$contents/Info.plist")" = 'io.github.jas0nxlee.uwork.next'
           icon=$(plutil -extract CFBundleIconFile raw "$contents/Info.plist")
           cmp "apps/desktop/resources/uwork/icon.icns" "$contents/Resources/$icon"
+          node .github/scripts/uwork-preview-release.mjs verify-keys "$contents/Resources/app.asar"
       - name: Verify Windows installer and application identity
         if: matrix.target == 'win-x64'
         shell: pwsh
@@ -164,6 +165,7 @@ jobs:
           }
           $expected = (Get-FileHash 'apps/desktop/resources/uwork/icon.ico').Hash
           if ((Get-FileHash "$root/win-unpacked/resources/tray.ico").Hash -ne $expected) { throw 'Incorrect installed tray icon' }
+          node .github/scripts/uwork-preview-release.mjs verify-keys "$root/win-unpacked/resources/app.asar"
       - name: Verify Linux x64 AppImage and application identity
         if: matrix.target == 'linux-x64'
         shell: bash
@@ -179,6 +181,8 @@ jobs:
           grep -Fq 'requires Chromium sandboxing' squashfs-root/AppRun
           if grep -Fq 'NO_SANDBOX=(--no-sandbox)' squashfs-root/AppRun; then exit 1; fi
           grep -Fx 'Name=UWork Next' squashfs-root/*.desktop
+          cd "$GITHUB_WORKSPACE"
+          node .github/scripts/uwork-preview-release.mjs verify-keys "$RUNNER_TEMP/squashfs-root/resources/app.asar"
       - name: Collect exact installers and checksums
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
@@ -262,66 +266,18 @@ jobs:
             --title "UWork Next ${BUILD_VERSION}（未签名预览版）" \
             --notes-file .artifacts/release-notes.md
 
-  mirror-next:
+  distribute:
     needs: publish
-    if: ${{ !inputs.build_only && vars.UWORK_NEXT_OSS_ENABLED == 'true' && github.ref == 'refs/heads/master' && github.repository == 'Jas0nxlee/uwork_frontend_rb' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@v5.0.0
-      - uses: actions/setup-node@v7.0.0
-        with:
-          node-version: '^24.22.3'
-      - uses: actions/download-artifact@v8.0.1
-        with:
-          pattern: uwork-preview-*
-          path: .artifacts/uwork-preview
-          merge-multiple: true
-      - name: Verify the same commit and all installers before requesting OSS credentials
-        run: |
-          node .github/scripts/uwork-preview-release.mjs verify
-          pnpm install --frozen-lockfile --ignore-scripts
-          npm ci --prefix .github/scripts/uwork-oss --ignore-scripts --no-audit --no-fund
-      - name: Authorize only the Next release prefix through OIDC
-        uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
-        id: sts
-        with:
-          oidc-provider-arn: ${{ vars.UWORK_NEXT_ALIYUN_OIDC_PROVIDER_ARN }}
-          role-to-assume: ${{ vars.UWORK_NEXT_ALIYUN_RELEASE_ROLE_ARN }}
-          role-session-name: next-${{ github.run_id }}
-          role-session-expiration: 3600
-          audience: sts.aliyuncs.com
-      - name: Verify public downloads before switching the Next pointer
-        env:
-          ALIYUN_ACCESS_KEY_ID: ${{ steps.sts.outputs.aliyun-access-key-id }}
-          ALIYUN_ACCESS_KEY_SECRET: ${{ steps.sts.outputs.aliyun-access-key-secret }}
-          ALIYUN_SECURITY_TOKEN: ${{ steps.sts.outputs.aliyun-security-token }}
-          UWORK_NEXT_UPDATE_PRIVATE_KEY: ${{ secrets.UWORK_NEXT_UPDATE_PRIVATE_KEY }}
-        run: node --import tsx/esm .github/scripts/uwork-oss/publisher.mjs
-
-  sync-wecom:
-    needs: publish
-    if: ${{ !inputs.build_only && vars.WECOM_SYNC_ENABLED == 'true' }}
+    if: ${{ !inputs.build_only && github.repository == 'Jas0nxlee/uwork_frontend_rb' }}
     runs-on: ubuntu-24.04
     permissions:
       actions: write
     steps:
-      - name: Dispatch sync for the published UWork release
+      # A release created with GITHUB_TOKEN does not emit another workflow run.
+      - name: Start distribution from the trusted default branch
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: gh workflow run wecom-release-sync.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH" -f tag="uwork-v$BUILD_VERSION"
-
-  download-page:
-    needs: mirror-next
-    permissions:
-      contents: read
-      id-token: write
-      pages: write
-    uses: ./.github/workflows/uwork-download.yml
+        run: |
+          gh workflow run uwork-distribute.yml --repo "$GITHUB_REPOSITORY" --ref master \
+            -f tag="uwork-v$BUILD_VERSION" | tee -a "$GITHUB_STEP_SUMMARY"

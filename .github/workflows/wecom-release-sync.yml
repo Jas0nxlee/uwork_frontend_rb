@@ -1,8 +1,20 @@
 name: Sync UWork release to WeCom Drive
 
 on:
-  release:
-    types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      WECOM_CORP_ID:
+        required: true
+      WECOM_SECRET:
+        required: true
+      WECOM_PROXY_CONFIG:
+        required: true
+      WECOM_SPACE_ID:
+        required: true
   workflow_dispatch:
     inputs:
       tag:
@@ -18,16 +30,14 @@ permissions:
 
 jobs:
   sync:
-    if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch)
-      || (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'uwork-v') && vars.WECOM_SYNC_ENABLED == 'true')
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     concurrency:
       group: wecom-dsh-release
       queue: max
     env:
-      RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      RELEASE_TAG: ${{ inputs.tag }}
       WECOM_INSPECT_ONLY: ${{ inputs.inspect_only || false }}
       WECOM_RELEASE_FOLDER: ${{ vars.WECOM_RELEASE_FOLDER }}
     steps:
@@ -47,7 +57,7 @@ jobs:
           WECOM_PROXY_CONFIG: ${{ secrets.WECOM_PROXY_CONFIG }}
           WECOM_SPACE_ID: ${{ secrets.WECOM_SPACE_ID }}
         run: node .github/scripts/wecom/release.mjs settings
-      - name: Download the published Mac and Windows installers
+      - name: Download published installers from the selected release
         if: env.WECOM_INSPECT_ONLY != 'true'
         env:
           GH_TOKEN: ${{ github.token }}

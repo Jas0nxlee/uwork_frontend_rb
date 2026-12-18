@@ -7,6 +7,7 @@ import { createPublisher } from './publisher.mjs'
 
 const base = 'https://' + distribution.host + '/' + distribution.releases
 const repository = 'Jas0nxlee/uwork_frontend_rb'
+const github = 'https://api.github.com/repos/' + repository
 const hash = data => createHash('sha256').update(data).digest('hex')
 
 async function download(fetcher, url, limit) {
@@ -26,15 +27,26 @@ async function validateAsset(fetcher, assets, installer) {
   if (checksum.toString() !== sha256 + '  ' + filename + '\n') throw Error('Installer checksum differs from signed release')
 }
 
+async function tagCommit(fetcher, tag) {
+  const git = github + '/git/'
+  const read = async path => JSON.parse((await download(fetcher, git + path, 128 * 1024)).toString()).object
+  let ref = await read('ref/tags/' + tag)
+  if (ref.type === 'tag' && /^[0-9a-f]{40}$/u.test(ref.sha)) ref = await read('tags/' + ref.sha)
+  if (ref.type !== 'commit') throw Error('Unresolved release tag')
+  return ref.sha
+}
+
 /** Build from the pinned signature and exact release tag, then read back the private OSS copy before deployment. */
 export async function publishPage({ client, publicKey, fetcher = fetch }) {
   const raw = await download(fetcher, base + 'latest.json', distribution.manifestLimit)
   const release = verifyRelease(raw, publicKey)
   const tag = 'uwork-v' + release.version
-  const api = 'https://api.github.com/repos/' + repository + '/releases/tags/' + tag
+  const api = github + '/releases/tags/' + tag
   const record = JSON.parse((await download(fetcher, api, 512 * 1024)).toString())
-  if (record.tag_name !== tag || record.target_commitish !== release.commit || record.draft !== false
-    || !record.published_at || !Array.isArray(record.assets)) throw Error('Release tag or commit mismatch')
+  if (record.tag_name !== tag || ![release.commit, 'master'].includes(record.target_commitish) || record.draft !== false
+    || !record.published_at || !Array.isArray(record.assets) || await tagCommit(fetcher, tag) !== release.commit) {
+    throw Error('Release tag or commit mismatch')
+  }
   const values = {
     version: release.version,
     date: new Date(record.published_at).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'long' }),

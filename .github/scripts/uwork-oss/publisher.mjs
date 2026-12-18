@@ -134,8 +134,8 @@ if (import.meta.main) {
   const env = process.env
   try {
     await mirrorRelease({
-      client: createPublisher(env), directory: '.artifacts/uwork-preview',
-      version: env.BUILD_VERSION, commit: env.GITHUB_SHA,
+      client: createPublisher(env), directory: env.ASSET_DIR,
+      version: env.BUILD_VERSION, commit: env.RELEASE_COMMIT,
       privateKey: env.UWORK_NEXT_UPDATE_PRIVATE_KEY, publicKey: env.UWORK_NEXT_UPDATE_PUBLIC_KEY,
     })
     console.log('All three Next downloads, their checksums and the signed release were verified.')

@@ -14,13 +14,19 @@ The [UWork Next preview workflow](../../../.github/workflows/uwork-preview-relea
 
 With `build_only` enabled, a `codex/<branch>`, `master` or matching integration branch can run the same three builds and checks. This mode keeps installers and checksums as Actions artifacts for 14 days. It skips GitHub publication, OSS transfer and WeCom sync.
 
+After publishing, the preview workflow explicitly starts the [distribution workflow](../../../.github/workflows/uwork-distribute.yml) on `master`. Manually publishing a `uwork-v*` release on GitHub triggers the same workflow. WeCom and OSS run independently in parallel when both are enabled. To retry without rebuilding, rerun the failed jobs or run `uwork-distribute.yml` on `master` with the published `tag`. Neither destination overwrites an existing installer with different content.
+
 The preview workflow builds on macOS 26 ARM64, Windows Server 2025 x64 and Ubuntu 24.04 x64. Its Ubuntu validation job runs the repository's Bubblewrap probe before testing a user-approved workspace write in Chromium.
 
 Packaging reads the product identity directly from source before the first workspace build. Packaging and the desktop host apply the same validation to the manifest.
 
 Legacy upload commands read the product identity from the checkout or retained package before resolving bucket settings. Next rejects legacy production destinations, DeepSeek download origins and replacement of fixed website installers.
 
-Set `UWORK_NEXT_UPDATE_PUBLIC_KEY` and `UWORK_NEXT_EXPERT_PUBLIC_KEY` to separate base64 Ed25519 SPKI DER keys in Actions variables. Keep the corresponding base64 PKCS8 DER secrets `UWORK_NEXT_UPDATE_PRIVATE_KEY` and `UWORK_NEXT_EXPERT_PRIVATE_KEY` in their respective publishing jobs only. Configure `UWORK_NEXT_ALIYUN_OIDC_PROVIDER_ARN`. Scope `UWORK_NEXT_ALIYUN_RELEASE_ROLE_ARN` and `UWORK_NEXT_ALIYUN_EXPERT_ROLE_ARN` to `uwork-next/releases/` and `uwork-next/experts/` in the existing OSS bucket respectively. Allow anonymous reads of approved public objects. Enable `UWORK_NEXT_OSS_ENABLED=true` for authorized publication from `master`. Only after all three installers and their checksum files verify anonymously can the signed pointer advance. Retry interrupted transfers by rerunning the failed job.
+Set `UWORK_NEXT_UPDATE_PUBLIC_KEY` and `UWORK_NEXT_EXPERT_PUBLIC_KEY` to separate base64 Ed25519 SPKI DER keys in Actions variables. Packaging checks each platform’s `app.asar` for the configured keys. To use in-app updates, first install a build that includes the update verification key.
+
+Keep the corresponding base64 PKCS8 DER secrets `UWORK_NEXT_UPDATE_PRIVATE_KEY` and `UWORK_NEXT_EXPERT_PRIVATE_KEY` in their respective publishing jobs only. Configure `UWORK_NEXT_ALIYUN_OIDC_PROVIDER_ARN`. Scope `UWORK_NEXT_ALIYUN_RELEASE_ROLE_ARN` and `UWORK_NEXT_ALIYUN_EXPERT_ROLE_ARN` to `uwork-next/releases/` and `uwork-next/experts/` in the existing OSS bucket respectively. Allow anonymous reads of approved public objects. Enable `UWORK_NEXT_OSS_ENABLED=true` for authorized publication from `master`.
+
+The OSS job requires the tagged commit to be in the history of `master`. It downloads and verifies all ten GitHub release assets before signing the update manifest. These include three installers, three JSON build records, three `.sha256` files and `SHA256SUMS`. It anonymously reads back and verifies the installers and their checksums before updating `latest.json`, then verifies the published manifest before refreshing the download page.
 
 The [Next download page](https://jas0nxlee.github.io/uwork_frontend_rb/) links directly to the three installers and their checksums on OSS. After the mirror succeeds, the [page workflow](../../../.github/workflows/uwork-download.yml) checks the signed manifest against the published tag, stores a private copy at `uwork-next/releases/index.html` and deploys the verified bytes to GitHub Pages. To refresh the page without rebuilding installers, run it on `master` with GitHub Actions selected as the Pages source.
 

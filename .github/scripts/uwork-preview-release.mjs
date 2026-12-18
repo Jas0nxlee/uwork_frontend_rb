@@ -1,6 +1,7 @@
 /** Validate UWork preview identity and collect only checksummed unsigned installers. */
 import { createHash, createPublicKey } from 'node:crypto'
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
 const version = process.env.BUILD_VERSION ?? ''
@@ -32,6 +33,7 @@ function digest(path) {
 }
 
 switch (process.argv[2]) {
+  case 'verify-keys':
   case 'prepare': {
     const keys = [process.env.UWORK_NEXT_UPDATE_PUBLIC_KEY, process.env.UWORK_NEXT_EXPERT_PUBLIC_KEY]
     for (const value of keys) {
@@ -45,6 +47,15 @@ switch (process.argv[2]) {
     if (keys[0] && keys[0] === keys[1]) throw Error('Use independent Next release and expert signing keys')
     if (publishOss && ref !== 'refs/heads/master') {
       throw Error('Next OSS publication requires master')
+    }
+    if (process.argv[2] === 'verify-keys' && keys.some(Boolean)) {
+      const require = createRequire(new URL('../../apps/desktop/package.json', import.meta.url))
+      const { readAsar } = require('app-builder-lib/out/asar/asar.js')
+      const archive = await readAsar(process.argv[3])
+      for (const file of [join('lib', 'main.js'), join('dsh', 'node_modules', '@deepseek-ai', 'dsh-uwork-distribution', 'lib', 'index.js')]) {
+        const bytes = await archive.readFile(file)
+        if (keys.some(key => key && !bytes.includes(key))) throw Error(`Missing Next verification key in ${file}`)
+      }
     }
     console.log(`Validated preview ${version} from ${commit}`)
     break
@@ -79,5 +90,5 @@ switch (process.argv[2]) {
     console.log('Verified Mac ARM64, Windows x64 and Linux x64 installers')
     break
   }
-  default: throw Error('Expected prepare, collect or verify')
+  default: throw Error('Expected prepare, verify-keys, collect or verify')
 }

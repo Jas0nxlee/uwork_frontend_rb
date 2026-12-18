@@ -28,11 +28,16 @@ function fixture() {
     tag_name: 'uwork-v' + version, target_commitish: commit, draft: false, published_at: '2026-12-14T23:30:00Z',
     assets: packages.map(item => ({ name: item.filename, size: item.size, digest: 'sha256:' + item.sha256, state: 'uploaded' })),
   }
+  const ref = { type: 'commit', sha: commit }
   const pageKey = distribution.releases + 'index.html'
   const options = {
     publicKey, client,
     async fetcher(url, init) {
       if (url === 'https://api.github.com/repos/Jas0nxlee/uwork_frontend_rb/releases/tags/uwork-v' + version) return Response.json(record)
+      if (url === 'https://api.github.com/repos/Jas0nxlee/uwork_frontend_rb/git/ref/tags/' + record.tag_name) return Response.json({ object: ref })
+      if (url === 'https://api.github.com/repos/Jas0nxlee/uwork_frontend_rb/git/tags/' + '3'.repeat(40)) {
+        return Response.json({ object: { type: 'commit', sha: commit } })
+      }
       if (init.method === 'HEAD') {
         const data = objects.get(new URL(url).pathname.slice(1))
         return new Response(null, { headers: { 'Content-Length': String(data?.length ?? 0) } })
@@ -40,7 +45,7 @@ function fixture() {
       return fetcher(url, init)
     },
   }
-  return { options, record, objects, pageKey, latest, version, packages }
+  return { options, record, ref, objects, pageKey, latest, version, packages }
 }
 
 test('the single-file page links all three Next downloads and checksums and uses the Beijing release date', async () => {
@@ -58,11 +63,23 @@ test('the single-file page links all three Next downloads and checksums and uses
   }
 })
 
+test('a published release targeting master must resolve to the signed commit', async () => {
+  const { options, record, ref } = fixture()
+  record.target_commitish = 'master'
+  await publishPage(options)
+  Object.assign(ref, { type: 'tag', sha: '3'.repeat(40) })
+  await publishPage(options)
+  Object.assign(ref, { type: 'commit', sha: '4'.repeat(40) })
+  await assert.rejects(publishPage(options), /commit mismatch/)
+})
+
 test('untrusted, stale, missing or mismatched inputs never overwrite the page', async () => {
   for (const change of [
     x => { x.options.publicKey = keys().publicKey },
     x => { x.record.target_commitish = '2'.repeat(40) },
     x => { x.record.draft = true },
+    x => { x.ref.type = 'tree' },
+    x => { x.ref.sha = '2'.repeat(40) },
     x => { x.record.assets[0].digest = 'sha256:' + '0'.repeat(64) },
     x => { x.objects.delete([...x.objects.keys()][0]) },
     x => { x.objects.set([...x.objects.keys()][1], Buffer.from('wrong checksum')) },

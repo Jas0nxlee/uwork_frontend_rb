@@ -1,0 +1,119 @@
+name: Distribute UWork Next
+run-name: Distribute ${{ inputs.tag || github.event.release.tag_name }}
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published UWork Next release tag
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Release events run on tag refs. Only master can assume the OSS publisher role.
+  dispatch:
+    if: github.event_name == 'release' && github.repository == 'Jas0nxlee/uwork_frontend_rb' && startsWith(github.event.release.tag_name, 'uwork-v')
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Distribute the published tag from master
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh workflow run uwork-distribute.yml --repo "$GITHUB_REPOSITORY" --ref master \
+            -f "tag=$RELEASE_TAG" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  sync-wecom:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && github.repository == 'Jas0nxlee/uwork_frontend_rb' && vars.WECOM_SYNC_ENABLED == 'true'
+    uses: ./.github/workflows/wecom-release-sync.yml
+    with:
+      tag: ${{ inputs.tag }}
+    secrets:
+      WECOM_CORP_ID: ${{ secrets.WECOM_CORP_ID }}
+      WECOM_SECRET: ${{ secrets.WECOM_SECRET }}
+      WECOM_PROXY_CONFIG: ${{ secrets.WECOM_PROXY_CONFIG }}
+      WECOM_SPACE_ID: ${{ secrets.WECOM_SPACE_ID }}
+
+  mirror-next:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && github.repository == 'Jas0nxlee/uwork_frontend_rb' && vars.UWORK_NEXT_OSS_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    concurrency:
+      group: uwork-next-oss-releases
+      queue: max
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DSH_TELEMETRY_DISABLED: '1'
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5.0.0
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+      - name: Verify the published commit and all ten GitHub assets
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_JSON: ${{ runner.temp }}/uwork-release.json
+          ASSET_DIR: ${{ runner.temp }}/uwork-release-assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^uwork-v[0-9]+\.[0-9]+\.[0-9]+-[A-Za-z0-9.-]+$ ]]
+          RELEASE_COMMIT=$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}")
+          export RELEASE_COMMIT
+          git merge-base --is-ancestor "$RELEASE_COMMIT" HEAD
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > "$RELEASE_JSON"
+          mkdir "$ASSET_DIR"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$ASSET_DIR"
+          node .github/scripts/uwork-published-release.mjs
+          echo "commit=$RELEASE_COMMIT" >> "$GITHUB_OUTPUT"
+      - name: Test the publisher before requesting temporary credentials
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          npm ci --prefix .github/scripts/uwork-oss --ignore-scripts --no-audit --no-fund
+          node --test .github/scripts/uwork-published-release.test.mjs .github/scripts/uwork-distribute.test.mjs
+          node --import tsx/esm --test .github/scripts/uwork-oss/publisher.test.mjs
+      - name: Authorize only the Next release prefix through OIDC
+        uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
+        id: sts
+        with:
+          oidc-provider-arn: ${{ vars.UWORK_NEXT_ALIYUN_OIDC_PROVIDER_ARN }}
+          role-to-assume: ${{ vars.UWORK_NEXT_ALIYUN_RELEASE_ROLE_ARN }}
+          role-session-name: next-${{ github.run_id }}
+          role-session-expiration: 3600
+          audience: sts.aliyuncs.com
+      - name: Verify public downloads before switching the Next pointer
+        env:
+          ALIYUN_ACCESS_KEY_ID: ${{ steps.sts.outputs.aliyun-access-key-id }}
+          ALIYUN_ACCESS_KEY_SECRET: ${{ steps.sts.outputs.aliyun-access-key-secret }}
+          ALIYUN_SECURITY_TOKEN: ${{ steps.sts.outputs.aliyun-security-token }}
+          ASSET_DIR: ${{ runner.temp }}/uwork-release-assets
+          BUILD_VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_COMMIT: ${{ steps.release.outputs.commit }}
+          UWORK_NEXT_UPDATE_PUBLIC_KEY: ${{ vars.UWORK_NEXT_UPDATE_PUBLIC_KEY }}
+          UWORK_NEXT_UPDATE_PRIVATE_KEY: ${{ secrets.UWORK_NEXT_UPDATE_PRIVATE_KEY }}
+        run: node --import tsx/esm .github/scripts/uwork-oss/publisher.mjs
+
+  download-page:
+    needs: mirror-next
+    permissions:
+      contents: read
+      id-token: write
+      pages: write
+    uses: ./.github/workflows/uwork-download.yml

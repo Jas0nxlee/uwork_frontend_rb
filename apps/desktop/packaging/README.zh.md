@@ -14,13 +14,19 @@ UWork Next 的 [GitHub 预览发布工作流](../../../.github/workflows/uwork-p
 
 开启 `build_only` 后，`codex/<分支名>`、`master` 或对应集成分支可执行相同的三端打包和校验。安装包和校验文件在 Actions 保留 14 天，跳过 GitHub 发布、OSS 上传和企微同步。
 
+预览工作流发布成功后，在 `master` 上显式启动[分发工作流](../../../.github/workflows/uwork-distribute.yml)。在 GitHub 手动发布 `uwork-v*` 版本也会自动触发同一工作流。企微和 OSS 分别启用，同时开启时并行运行，互不依赖。分发失败时，只需重跑失败的任务，或在 `master` 上手动运行 `uwork-distribute.yml`，将已发布的标签填入 `tag`，无需重新打包。两端都不会覆盖同名但内容不同的安装包。
+
 预览工作流使用 macOS 26 ARM64、Windows Server 2025 x64 和 Ubuntu 24.04 x64 构建。Ubuntu 验证任务先通过仓库的 Bubblewrap 探测，再用 Chromium 测试经用户批准的工作区写入。
 
 首次构建工作区前，打包脚本直接通过源码读取产品标识。打包脚本与桌面主机采用相同的清单校验规则。
 
 旧版上传工具根据当前项目或留存安装包确定产品身份，之后才读取存储桶设置。Next 拒绝使用旧生产通道、DeepSeek 下载域名或覆盖官网固定安装包。
 
-先在 Actions 变量 `UWORK_NEXT_UPDATE_PUBLIC_KEY` 和 `UWORK_NEXT_EXPERT_PUBLIC_KEY` 分别配置两个 Ed25519 SPKI DER 公钥的 Base64 值。只在各自发布任务使用对应的 PKCS8 DER Base64 秘密 `UWORK_NEXT_UPDATE_PRIVATE_KEY` 和 `UWORK_NEXT_EXPERT_PRIVATE_KEY`。`UWORK_NEXT_ALIYUN_OIDC_PROVIDER_ARN` 指定 OIDC 身份提供方。将 `UWORK_NEXT_ALIYUN_RELEASE_ROLE_ARN` 和 `UWORK_NEXT_ALIYUN_EXPERT_ROLE_ARN` 的读写权限分别限制到原有 OSS 存储桶的 `uwork-next/releases/` 和 `uwork-next/experts/`，仅公开读取可分发对象。正式切换时设置 `UWORK_NEXT_OSS_ENABLED=true`，只允许 `master` 发布。三份安装包和对应校验文件均匿名回读成功后才替换签名清单。若传输中断，在原工作流重跑失败的任务。
+先在 Actions 变量 `UWORK_NEXT_UPDATE_PUBLIC_KEY` 和 `UWORK_NEXT_EXPERT_PUBLIC_KEY` 分别配置两个 Ed25519 SPKI DER 公钥的 Base64 值。打包时会检查三端成品的 `app.asar` 是否包含已配置的公钥。首次使用应用内升级前，需手动安装带有更新验签公钥的版本。
+
+只在各自发布任务使用对应的 PKCS8 DER Base64 秘密 `UWORK_NEXT_UPDATE_PRIVATE_KEY` 和 `UWORK_NEXT_EXPERT_PRIVATE_KEY`。`UWORK_NEXT_ALIYUN_OIDC_PROVIDER_ARN` 指定 OIDC 身份提供方。将 `UWORK_NEXT_ALIYUN_RELEASE_ROLE_ARN` 和 `UWORK_NEXT_ALIYUN_EXPERT_ROLE_ARN` 的读写权限分别限制到原有 OSS 存储桶的 `uwork-next/releases/` 和 `uwork-next/experts/`，仅公开读取可分发对象。正式切换时设置 `UWORK_NEXT_OSS_ENABLED=true`，只允许 `master` 发布。
+
+OSS 任务要求标签指向的提交在 `master` 的提交历史中。它从已发布的 GitHub 版本下载并校验全部 10 个附件，包括三份安装包、三份 JSON 构建清单、三个 `.sha256` 文件和 `SHA256SUMS`，再为更新清单签名。安装包和对应校验文件全部通过匿名回读校验后，任务才更新 `latest.json`，并在回读验证签名清单后刷新下载页。
 
 [Next 下载页](https://jas0nxlee.github.io/uwork_frontend_rb/)提供三端安装包和校验文件的 OSS 直链。同步成功后，[下载页工作流](../../../.github/workflows/uwork-download.yml)将签名清单与已发布的版本标签核对，保存网页私有副本到 `uwork-next/releases/index.html`，回读验证后部署到 GitHub Pages。如需单独刷新网页，将 Pages 发布源设为 GitHub Actions，在 `master` 手动运行下载页工作流即可。
 
