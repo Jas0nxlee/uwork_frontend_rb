@@ -13,7 +13,7 @@ import { prepareDevelopmentApp } from './development-app.ts'
 import { prepareDevelopmentState } from './development-state.ts'
 import { nativeBuildEnvironment } from './native-package-builds.mjs'
 import { preparePrimaryRuntime } from './prepare-primary-runtime.ts'
-import { desktopProduct } from '@deepseek-ai/dsh-desktop-host'
+import { DESKTOP_HOME_ENV, desktopProduct, productDefaultHome, resolveProductHome } from '@deepseek-ai/dsh-desktop-host'
 import { resolveDesktopProfileBundles } from '../src/profile-bundles.ts'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
@@ -67,10 +67,23 @@ async function launchElectron(): Promise<void> {
   const mainPort = debugPort('DSH_DESKTOP_MAIN_INSPECT_PORT', 9229)
   const rendererPort = debugPort('DSH_DESKTOP_RENDERER_DEBUG_PORT', 9222)
   const hostPort = debugPort('DSH_DESKTOP_HOST_INSPECT_PORT', 9230)
-  const { home, userData } = prepareDevelopmentState(APP_ROOT)
+  // A product build owns its home: ambient DSH_HOME from another Harness distribution is ignored,
+  // and DSH_DESKTOP_HOME is the only override. Without product metadata the launch stays upstream-compatible.
+  const productManifest: unknown = JSON.parse(readFileSync(join(APP_ROOT, 'package.json'), 'utf8'))
+  const product = desktopProduct(productManifest)
+  let stateEnvironment: NodeJS.ProcessEnv = process.env
+  if (product !== undefined) {
+    const override = process.env[DESKTOP_HOME_ENV]?.trim()
+    stateEnvironment = { ...process.env }
+    if (override !== undefined && override.length > 0) stateEnvironment.DSH_HOME = resolveProductHome(product, process.env)
+    else delete stateEnvironment.DSH_HOME
+  }
+  const { home, userData } = prepareDevelopmentState(APP_ROOT, stateEnvironment,
+    product === undefined ? undefined : productDefaultHome(product))
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
     DSH_HOME: home,
+    ...(product === undefined ? {} : { [DESKTOP_HOME_ENV]: home }),
     DSH_DESKTOP_PRIMARY_RUNTIME_DIR: process.env.DSH_DESKTOP_PRIMARY_RUNTIME_DIR ?? developmentRuntimeDirectory(),
     DSH_DESKTOP_HOST_INSPECT_PORT: String(hostPort),
     DSH_DESKTOP_OPEN_DEVTOOLS: process.env.DSH_DESKTOP_OPEN_DEVTOOLS ?? '1',

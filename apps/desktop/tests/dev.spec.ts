@@ -1,9 +1,11 @@
 import { spawn } from 'node:child_process'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { prepareDevelopmentApp } from '../scripts/development-app.ts'
 import { nativeBuildEnvironment } from '../scripts/native-package-builds.mjs'
 
-const state = vi.hoisted(() => ({ nativeStatus: 0, helperStatus: 0 }))
+const state = vi.hoisted(() => ({ nativeStatus: 0, helperStatus: 0, product: undefined as undefined | Record<string, unknown> }))
 
 vi.mock('node:child_process', async (importOriginal) => {
   const { EventEmitter } = await import('node:events')
@@ -23,7 +25,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 vi.mock('node:fs', async importOriginal => ({
   ...await importOriginal<typeof import('node:fs')>(),
   existsSync: vi.fn(() => true),
-  readFileSync: vi.fn(() => JSON.stringify({ version: '1.0.0' })),
+  readFileSync: vi.fn(() => JSON.stringify({ version: '1.0.0', ...(state.product === undefined ? {} : { dshDesktopProduct: state.product }) })),
 }))
 vi.mock('node:module', () => ({ createRequire: () => () => 'fixture-electron' }))
 vi.mock('../scripts/development-app.ts', () => ({ prepareDevelopmentApp: vi.fn(() => 'fixture-macos-launcher') }))
@@ -33,16 +35,19 @@ vi.mock('../scripts/native-package-builds.mjs', () => ({ nativeBuildEnvironment:
 
 const helperBuild = [expect.stringMatching(/packages[\\/]computer-use[\\/]app-cast[\\/]native[\\/]build\.mjs$/u), '--arch', 'x64']
 
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.clearAllMocks(); state.nativeStatus = 0; state.helperStatus = 0 })
+afterEach(() => {
+  vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.clearAllMocks()
+  state.nativeStatus = 0; state.helperStatus = 0; state.product = undefined
+})
 
-async function develop(platform: 'darwin' | 'win32', skipBuild = false) {
+async function develop(platform: 'darwin' | 'win32', skipBuild = false, environment: NodeJS.ProcessEnv = {}) {
   const host = process
   const argv = host.argv
   // Node's parseArgs reads the native process object, not the stubbed global.
   host.argv = ['node', 'dev.ts', ...(skipBuild ? ['--skip-build'] : [])]
   vi.stubGlobal('process', {
     ...host, platform, arch: 'x64', exitCode: undefined,
-    env: { ...process.env, npm_execpath: 'fixture-pnpm.cjs' },
+    env: { ...process.env, npm_execpath: 'fixture-pnpm.cjs', ...environment },
   })
   const log = vi.spyOn(console, 'log').mockImplementation(() => {})
   const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -104,4 +109,31 @@ it.each([
   expect(warnings[0]![0]).toContain('application capture helper not built')
   expect(warnings[0]![0]).toContain(reason)
   expect(calls.at(-1)![0]).toBe('fixture-electron')
+})
+
+const productMetadata = {
+  name: 'UWork Next', appId: 'io.github.jas0nxlee.uwork.next', userData: 'UWork Next Preview',
+  defaultHome: '~/.uwork/harness-preview', protocol: 'uwork-next', artifactStem: 'uwork-next',
+}
+
+it.each(['darwin', 'win32'] as const)('gives the product its own development home and ignores an inherited DSH_HOME on %s', async (platform) => {
+  state.product = productMetadata
+  const inherited = join(tmpdir(), 'native-dsh-home')
+  const { calls } = await develop(platform, true, { DSH_HOME: inherited, DSH_DESKTOP_HOME: undefined })
+  const expected = join(homedir(), '.uwork', 'harness-preview')
+  const launchEnvironment = (calls.at(-1)![2] as { env: NodeJS.ProcessEnv }).env
+  expect(launchEnvironment.DSH_HOME).toBe(expected)
+  expect(launchEnvironment.DSH_DESKTOP_HOME).toBe(expected)
+  if (platform === 'darwin') {
+    expect(vi.mocked(prepareDevelopmentApp).mock.calls.at(-1)![0]).toMatchObject({ home: expected })
+  }
+})
+
+it('accepts DSH_DESKTOP_HOME as the product development home override', async () => {
+  state.product = productMetadata
+  const home = join(tmpdir(), 'uwork-development-home')
+  const { calls } = await develop('win32', true, { DSH_HOME: join(tmpdir(), 'native-dsh-home'), DSH_DESKTOP_HOME: home })
+  const launchEnvironment = (calls.at(-1)![2] as { env: NodeJS.ProcessEnv }).env
+  expect(launchEnvironment.DSH_HOME).toBe(home)
+  expect(launchEnvironment.DSH_DESKTOP_HOME).toBe(home)
 })

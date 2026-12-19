@@ -151,7 +151,12 @@ it('boots the configured UWork layer and preserves it after external-plugin reco
   await manager.applyRelease()
   await boot()
   await checkCli()
-  const uninitialized = runCli({ ...environment, DSH_HOME: join(userHome, '.dsh') })
+  // A generic DSH_HOME inherited from another distribution must not redirect the product CLI into ~/.dsh.
+  const inherited = await runCli({ ...environment, DSH_HOME: join(userHome, '.dsh') })
+  expect(JSON.parse(inherited.stdout)).toMatchObject([{ name: 'dsh-profile-desktop', path: paths.profile }])
+  expect(legacySnapshot()).toEqual(originalLegacy)
+  // The product-scoped override can still select another home; an uninitialized one is refused.
+  const uninitialized = runCli({ ...environment, DSH_DESKTOP_HOME: join(userHome, '.dsh') })
   await expect(uninitialized).rejects.toMatchObject({ code: 1 })
   await expect(uninitialized).rejects.toThrow('initialize its profile')
   expect(legacySnapshot()).toEqual(originalLegacy)

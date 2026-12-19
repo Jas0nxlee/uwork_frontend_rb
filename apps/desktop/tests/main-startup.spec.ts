@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import type { IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import type { MenuItemConstructorOptions, MessageBoxOptions } from 'electron'
 import { DESKTOP_IPC, type DesktopUpdateState } from '../src/ipc.ts'
 import { WELCOME_IPC } from '../src/welcome-api.ts'
@@ -512,6 +512,7 @@ beforeEach(() => {
   onTestFinished(() => { rmSync(userData, { recursive: true, force: true }) })
   harness.app.getPath.mockImplementation(name => name === 'userData' ? userData : join(userData, `desktop-test-${name}`))
   vi.stubEnv('DSH_HOME', join(userData, 'harness'))
+  vi.stubEnv('DSH_DESKTOP_HOME', undefined)
   vi.mocked(writeCrashReport).mockResolvedValue(join(harness.app.getPath('logs'), 'crash-test.log'))
   harness.dialog.showMessageBox.mockImplementation((options: { title?: string }) => {
     if (options.title !== en.startupFailed && options.title !== zh.startupFailed) return Promise.resolve({ response: 1 })
@@ -864,7 +865,7 @@ describe('desktop main startup', () => {
       protocol: 'uwork-next', artifactStem: 'uwork-next',
       bundles: ['@deepseek-ai/dsh-uwork-desktop'],
     }
-    const explicitHome = process.env.DSH_HOME
+    const inheritedHome = process.env.DSH_HOME
     await readyForUpdate()
     expect(harness.app.setName).toHaveBeenCalledWith('UWork Next')
     expect(harness.projectBundles).toHaveBeenCalledWith([
@@ -873,7 +874,8 @@ describe('desktop main startup', () => {
     expect(harness.app.setPath).toHaveBeenCalledWith('userData', join(harness.app.getPath('appData'), 'UWork Next Preview'))
     expect(harness.app.setAppUserModelId).toHaveBeenCalledWith('io.github.jas0nxlee.uwork.next')
     expect(harness.app.setAsDefaultProtocolClient).toHaveBeenCalledWith('uwork-next')
-    expect(process.env.DSH_HOME).toBe(explicitHome)
+    expect(process.env.DSH_HOME).not.toBe(inheritedHome)
+    expect(process.env.DSH_HOME).toBe(join(homedir(), '.uwork', 'harness-preview'))
     expect(harness.app.setAboutPanelOptions).toHaveBeenCalledWith(expect.objectContaining({ applicationName: 'UWork Next' }))
   })
 
