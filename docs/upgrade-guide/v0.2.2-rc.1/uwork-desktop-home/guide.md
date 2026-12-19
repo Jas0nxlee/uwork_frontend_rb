@@ -9,7 +9,7 @@ English | [中文](guide.zh.md)
 
 ## Change
 
-This fork's desktop distribution is named UWork Next Preview. Its Harness home is `~/.uwork/harness-preview`, replacing Desktop's implicit `~/.dsh` default. Electron, its development launcher and the bundled CLI always use that product home and ignore an inherited `DSH_HOME`; only the product-scoped `DSH_DESKTOP_HOME` overrides it. A separately installed upstream dsh keeps its own `~/.dsh` default and `DSH_HOME` handling. Electron browser storage is isolated under `UWork Next Preview`, and the external open URL is `uwork-next://open`.
+This fork's desktop distribution is named UWork Next Preview. Its Harness home is `~/.uwork/harness-preview`, replacing Desktop's implicit `~/.dsh` default. Electron, its development launcher and the bundled CLI always use that product home and ignore an inherited `DSH_HOME`; only the product-scoped `DSH_DESKTOP_HOME` overrides it. A separately installed upstream dsh keeps its own `~/.dsh` default and `DSH_HOME` handling. Electron browser storage is isolated under `UWork Next Preview`, and the external open URL is `uwork-next://open`. Model shells run by UWork Next expose `DSH_HOME` as the running Harness's UWork Next home, so a separately installed dsh command launched there uses that home; run it from a regular terminal, or set `DSH_HOME` explicitly, to address its own data.
 
 Existing `.dsh`, old UWork data, browser sessions and credentials are not copied automatically. Separately installed npm dsh keeps its existing defaults. Runtime package versions and Session formats are unchanged.
 
