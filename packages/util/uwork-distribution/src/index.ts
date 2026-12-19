@@ -146,3 +146,97 @@ export async function downloadPublic(
   } finally { reader.releaseLock() }
   return { bytes: Buffer.concat(chunks), size, sha256: hash.digest('hex') }
 }
+
+/** Authorized catalog download: bounded bytes for HTTP 200, otherwise the refusal status and an optional error code. */
+export type AuthorizedDownload =
+  | { readonly ok: true; readonly bytes: Buffer }
+  | { readonly ok: false; readonly status: number; readonly code?: string }
+
+/** Refusal bodies are not trusted beyond a small error code and are read only up to this many bytes. */
+const refusalLimit = 8_192
+
+/**
+ * Extract only the machine-readable refusal code from a bounded JSON error envelope.
+ * The human-facing message is never extracted, retained or logged.
+ * @param response - Non-200 response whose body is still unread.
+ * @param signal - Operation cancellation.
+ * @returns The error code when the bounded body is a well-formed envelope; undefined otherwise.
+ */
+async function refusalCode(response: Response, signal: AbortSignal): Promise<string | undefined> {
+  const body = response.body
+  if (body === null) return undefined
+  if (Number(response.headers.get('content-length')) > refusalLimit) {
+    await body.cancel().catch(() => undefined)
+    return undefined
+  }
+  const reader = body.getReader()
+  try {
+    const chunks: Uint8Array[] = []
+    let size = 0
+    for (;;) {
+      signal.throwIfAborted()
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.length
+      if (size > refusalLimit) {
+        await reader.cancel().catch(() => undefined)
+        return undefined
+      }
+      chunks.push(value)
+    }
+    const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    const envelope = typeof parsed === 'object' && parsed !== null ? (parsed as { error?: unknown }).error : undefined
+    const code = typeof envelope === 'object' && envelope !== null ? (envelope as { code?: unknown }).code : undefined
+    return typeof code === 'string' && code.length > 0 && code.length <= 64 ? code : undefined
+  } catch {
+    signal.throwIfAborted()
+    return undefined
+  } finally { reader.releaseLock() }
+}
+
+/**
+ * Fetch an authorized catalog asset with the current enterprise bearer token.
+ * Cookies and ambient credentials are never sent, redirects are refused and decoded bytes are bounded.
+ * @param fetcher - Network transport.
+ * @param url - Locally constructed HTTPS URL on the configured enterprise origin.
+ * @param token - Current enterprise session token; never logged.
+ * @param limit - Maximum decoded response size.
+ * @param signal - Deadline and owning service lifetime.
+ * @returns Bounded bytes for HTTP 200; otherwise the status and, for 403, a parsed error code.
+ * @throws HarnessError for an oversized or unreadable 200 response, or the abort reason.
+ */
+export async function downloadAuthorized(
+  fetcher: typeof fetch, url: string, token: string, limit: number, signal: AbortSignal,
+): Promise<AuthorizedDownload> {
+  signal.throwIfAborted()
+  const response = await fetcher(url, {
+    headers: { authorization: 'Bearer ' + token, accept: 'application/json' },
+    credentials: 'omit', redirect: 'error', cache: 'no-store', signal,
+  })
+  if (response.status !== 200) {
+    const code = response.status === 403 ? await refusalCode(response, signal) : undefined
+    if (response.status !== 403) await response.body?.cancel().catch(() => undefined)
+    return { ok: false, status: response.status, ...(code === undefined ? {} : { code }) }
+  }
+  const reader = response.body?.getReader()
+  if (reader === undefined || Number(response.headers.get('content-length')) > limit) {
+    await response.body?.cancel().catch(() => undefined)
+    throw new HarnessError('Authorized download unavailable or oversized', 'UWORK_DOWNLOAD_REJECTED')
+  }
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      signal.throwIfAborted()
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.length
+      if (size > limit) throw new HarnessError('Download exceeded size limit', 'UWORK_DOWNLOAD_LIMIT')
+      chunks.push(value)
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => undefined)
+    throw error
+  } finally { reader.releaseLock() }
+  return { ok: true, bytes: Buffer.concat(chunks) }
+}

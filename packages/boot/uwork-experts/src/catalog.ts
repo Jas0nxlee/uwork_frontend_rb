@@ -34,9 +34,10 @@ const offer = z.strictObject({
 })
 const index = z.strictObject({
   product: z.literal(distribution.product), channel: z.literal('experts'), revision,
-  entries: z.array(offer).min(1).max(100),
+  entries: z.array(offer).min(0).max(100),
 }).refine(value => new Set(value.entries.map(item => item.card.id)).size === value.entries.length)
-const maxIndex = 1024 * 1024
+/** Largest accepted signed catalog document in bytes. */
+export const maxIndex = 1024 * 1024
 const root = 'https://' + distribution.host + '/' + distribution.experts
 
 /** Host-only profile and pinned skill contents. */
@@ -135,8 +136,33 @@ export function readReceipt(id: ExpertId, receipt: Receipt, key = distributionKe
   } catch (cause) { throw new ExpertFailure('integrity', cause) }
 }
 
+/** A verified catalog source. Both the anonymous OSS channel and the enterprise channel implement it. */
+export interface ExpertSource {
+  /**
+   * Fetch only signed display metadata.
+   * @param signal - Catalog request lifetime.
+   * @returns Available offers.
+   */
+  list(signal: AbortSignal): Promise<ExpertCard[]>
+  /**
+   * Recheck the selection after consent. Never install a different revision on a stale click.
+   * @param id - Expert in the user's confirmation.
+   * @param revision - Confirmed expert revision.
+   * @param signal - Download lifetime.
+   * @returns The verified pack and its signed offline receipt.
+   */
+  acquire(id: ExpertId, revision: number, signal: AbortSignal): Promise<{ pack: ExpertPack; receipt: Receipt }>
+  /**
+   * Open an offline installation without touching the network.
+   * @param id - Locally selected expert.
+   * @param receipt - Durable signed files.
+   * @returns Verified role.
+   */
+  restore(id: ExpertId, receipt: Receipt): ExpertPack
+}
+
 /** Anonymous OSS reads with no profile paths or account information in the request. */
-export class PublicExperts {
+export class PublicExperts implements ExpertSource {
   constructor(private readonly fetcher: typeof fetch, private readonly key = distributionKeys.experts) {}
 
   private async read(path: string, limit: number, signal: AbortSignal): Promise<Buffer> {

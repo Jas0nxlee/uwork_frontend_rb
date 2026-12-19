@@ -8,8 +8,8 @@ import { en as common } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { ExpertId, ExpertOffer } from '@deepseek-ai/dsh-uwork-experts/types'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { ExpertId, ExpertOffer, ExpertProblem } from '@deepseek-ai/dsh-uwork-experts/types'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { ExpertPage } from '../src/client/Page.tsx'
 import { dictionaries } from '../src/client/locales.ts'
@@ -33,7 +33,10 @@ function workspace(id: string, title: string): WorkspaceView {
 const recent = workspace('recent', 'Recent project')
 const home = workspace('home', 'default-workspace')
 
-function mount(items: WorkspaceView[], initializeDefault: () => Promise<WorkspaceView | undefined>, offer: ExpertOffer = active) {
+function mount(
+  items: WorkspaceView[], initializeDefault: () => Promise<WorkspaceView | undefined>,
+  offer: ExpertOffer = active, onlineFailure?: ExpertProblem,
+) {
   const ctx = new Context()
   const projects = createSnapshotStore<WorkspaceSnapshot>({
     items, archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null,
@@ -53,7 +56,9 @@ function mount(items: WorkspaceView[], initializeDefault: () => Promise<Workspac
   ctx.provide('uiWorkspace', { startSession, openSession } as never)
   ctx.provide('locale', { getSnapshot: () => ({ active: 'en' }) } as never)
   ctx.provide('remote', { uworkExperts: {
-    list: async () => ({ ok: true, value: { experts: [offer] } }),
+    list: async (online: boolean) => online && onlineFailure
+      ? { ok: false, error: { code: 'uwork-experts/failed', details: { reason: onlineFailure } } }
+      : { ok: true, value: { experts: [offer] } },
     summon: async () => ({ ok: true, value: active }),
   } } as never)
   const owner = new ExpertController(ctx)
@@ -131,4 +136,27 @@ it('keeps examples disabled and explains how to add a workspace when none are av
   expect(screen.getByRole('status').textContent).toContain('Add a workspace')
   expect(screen.getByRole('button', { name: 'Write a script' })).toHaveProperty('disabled', true)
   expect(startSession).not.toHaveBeenCalled()
+})
+
+it('guides a signed-out employee to sign in and hides the local bypass for the enterprise catalog', async () => {
+  mount([recent, home], async () => home, active, 'signin')
+  fireEvent.click(await screen.findByRole('button', { name: 'Get online' }))
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('Sign in to your enterprise account')
+  expect(alert.textContent).toContain('Settings')
+  expect(screen.queryByRole('button', { name: 'Browse local experts' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'On this device' })).toBeTruthy()
+})
+
+it('keeps the local experts reachable when the account is not entitled or the network is refused', async () => {
+  for (const [problem, expected] of [['entitled', 'does not include access'], ['forbidden', 'not available from this network']] as const) {
+    mount([recent, home], async () => home, active, problem)
+    fireEvent.click(await screen.findByRole('button', { name: 'Get online' }))
+    expect((await screen.findByRole('alert')).textContent).toContain(expected)
+    fireEvent.click(screen.getByRole('button', { name: 'Browse local experts' }))
+    await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
+    expect(screen.getByRole('button', { name: 'On this device' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Start chat' })).toBeTruthy()
+    cleanup()
+  }
 })

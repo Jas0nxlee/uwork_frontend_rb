@@ -121,7 +121,7 @@ export function ExpertPage({ t, useExperts, useProjects, useHistory, load, insta
     {state.failure && !(state.failure === 'workspace' && current) && <div role="alert" className={css.warning}>
       <p>{t(state.failure)}</p>
       <Button variant="outline" size="sm" onClick={state.online ? online : local}>{t('retry')}</Button>
-      {state.online && <Button variant="ghost" size="sm" onClick={local}>{t('useLocal')}</Button>}
+      {state.online && state.failure !== 'signin' && <Button variant="ghost" size="sm" onClick={local}>{t('useLocal')}</Button>}
     </div>}
     {details ? <div className={css.detail}>
       <Button variant="ghost" size="sm" onClick={back}>{t('back')}</Button>

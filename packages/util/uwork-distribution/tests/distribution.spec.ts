@@ -1,7 +1,7 @@
 /** Next manifests are self-contained, product specific and bounded. */
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { distribution, downloadPublic, selectInstaller, verifyRelease } from '../src/index.ts'
+import { distribution, downloadAuthorized, downloadPublic, selectInstaller, verifyRelease } from '../src/index.ts'
 
 const keys = generateKeyPairSync('ed25519')
 const publicKey = keys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
@@ -52,5 +52,55 @@ describe('Next releases', () => {
     await expect(read(new Response('12', { headers: { 'Content-Length': '4' } }))).rejects.toThrow('oversized')
     await expect(downloadPublic(async () => new Response('12'), '', 3, signal, () => Promise.reject(new Error('disk full')))).rejects.toThrow('disk full')
     await expect(read(new Response('123'))).resolves.toMatchObject({ size: 3, bytes: Buffer.from('123') })
+  })
+})
+
+describe('Authorized enterprise catalog downloads', () => {
+  const signal = new AbortController().signal
+  const read = (response: Response, limit = 3) => downloadAuthorized(async () => response, 'https://enterprise.invalid/api/client/experts/latest.json', 'private-token', limit, signal)
+  const error = (status: number, body?: string) => new Response(body ?? null, body === undefined ? { status } : { status, headers: { 'content-type': 'application/json' } })
+
+  it('sends only the bearer token with no cookies, redirects or cache and returns bounded bytes', async () => {
+    const seen: { url: string; init?: RequestInit }[] = []
+    const result = await downloadAuthorized(async (url, init) => {
+      seen.push({ url: typeof url === 'string' ? url : url instanceof URL ? url.href : url.url, ...(init === undefined ? {} : { init }) })
+      return new Response('123', { headers: { 'content-length': '3' } })
+    }, 'https://enterprise.invalid/a', 'private-token', 3, signal)
+    expect(result).toEqual({ ok: true, bytes: Buffer.from('123') })
+    expect(seen[0]!.url).toBe('https://enterprise.invalid/a')
+    const headers = new Headers(seen[0]!.init!.headers)
+    expect([...headers.keys()].sort()).toEqual(['accept', 'authorization'])
+    expect(headers.get('authorization')).toBe('Bearer private-token')
+    expect(seen[0]!.init).toMatchObject({ credentials: 'omit', redirect: 'error', cache: 'no-store', signal })
+  })
+
+  it('returns refusal statuses for non-200 responses without reading bodies', async () => {
+    await expect(read(error(401), 16)).resolves.toEqual({ ok: false, status: 401 })
+    await expect(read(error(404), 16)).resolves.toEqual({ ok: false, status: 404 })
+    await expect(read(error(429), 16)).resolves.toEqual({ ok: false, status: 429 })
+    await expect(read(error(503), 16)).resolves.toEqual({ ok: false, status: 503 })
+  })
+
+  it('extracts only the error code of a bounded 403 envelope and ignores the message', async () => {
+    const result = await read(error(403, JSON.stringify({ error: { code: 'IP_DENIED', message: 'secret prose' }, requestId: 'r' })), 16)
+    expect(result).toEqual({ ok: false, status: 403, code: 'IP_DENIED' })
+    await expect(read(error(403, JSON.stringify({ error: { code: 'NO_SEAT' } })), 16)).resolves.toEqual({ ok: false, status: 403, code: 'NO_SEAT' })
+    await expect(read(error(403, 'not json'), 16)).resolves.toEqual({ ok: false, status: 403 })
+    await expect(read(error(403, JSON.stringify({ error: { code: 7 } })), 16)).resolves.toEqual({ ok: false, status: 403 })
+    await expect(read(error(403), 16)).resolves.toEqual({ ok: false, status: 403 })
+    await expect(read(new Response(JSON.stringify({ error: { code: 'x'.repeat(9000) } }), { status: 403 }), 16)).resolves.toEqual({ ok: false, status: 403 })
+    await expect(read(new Response(JSON.stringify({ error: { code: 'IP_DENIED' } }), { status: 403, headers: { 'content-length': '9000' } }), 16)).resolves.toEqual({ ok: false, status: 403 })
+  })
+
+  it('bounds a 200 body by Content-Length and by decoded size, and rejects an empty body', async () => {
+    await expect(read(new Response('1234'), 3)).rejects.toThrow('Download exceeded size limit')
+    await expect(read(new Response('12', { headers: { 'content-length': '4' } }), 3)).rejects.toThrow('oversized')
+    await expect(read(new Response(null, { status: 200 }), 3)).rejects.toThrow('oversized')
+  })
+
+  it('honours an aborted signal before and during the request', async () => {
+    const aborted = AbortSignal.abort(new Error('stopped'))
+    const fetcher = async () => { throw new Error('must not send') }
+    await expect(downloadAuthorized(fetcher, 'https://enterprise.invalid/a', 't', 3, aborted)).rejects.toThrow('stopped')
   })
 })

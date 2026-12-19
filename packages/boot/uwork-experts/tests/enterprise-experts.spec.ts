@@ -1,0 +1,182 @@
+/** The enterprise catalog authenticates with the employee's session, verifies the Next key and never leaks refusals. */
+import { generateKeyPairSync, sign } from 'node:crypto'
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { distribution, distributionKeys } from '@deepseek-ai/dsh-uwork-distribution'
+import type { IdentitySession } from '@deepseek-ai/dsh-uwork-enterprise/types'
+import { bundledExperts, publicPack, type ExpertPack, type Receipt } from '../src/catalog.ts'
+import { EnterpriseExperts, type ExpertIdentity } from '../src/enterprise.ts'
+import ExpertPlaza from '../src/index.ts'
+import type { ExpertId } from '../src/types.ts'
+
+const id = brandString<ExpertId>('software-test-planner')
+const origin = 'https://pivot.example.com:23090'
+
+interface Catalog {
+  latest: Buffer
+  packs: Map<string, Buffer>
+}
+let savedKeys = ''
+let catalog: Catalog
+
+function build(entries: number): Catalog {
+  const keys = generateKeyPairSync('ed25519')
+  savedKeys = distributionKeys.experts
+  onTestFinished(() => { distributionKeys.experts = savedKeys })
+  distributionKeys.experts = keys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
+  const local = bundledExperts().get(id)
+  if (!local) throw new Error('missing bundled expert')
+  const packs = Array.from({ length: entries }, (_, index) => {
+    const pack: ExpertPack = structuredClone(local)
+    pack.expert.revision = index + 1
+    if (index > 0) pack.expert.id = brandString<ExpertId>('expert-' + String(index))
+    return publicPack(pack)
+  })
+  const release = { product: distribution.product, channel: 'experts', revision: 3, entries: packs.map(pack => pack.entry) }
+  const latest = Buffer.from(JSON.stringify({ release, signature: sign(null, Buffer.from(JSON.stringify(release)), keys.privateKey).toString('base64') }) + '\n')
+  const files = new Map<string, Buffer>()
+  for (const { bytes, entry: { card } } of packs) files.set(card.id + '/' + String(card.revision) + '/pack.json', bytes)
+  return { latest, packs: files }
+}
+
+beforeEach(() => { catalog = build(2) })
+
+const session = (overrides: Partial<IdentitySession> = {}, controller = new AbortController()): IdentitySession => ({
+  orgId: 'synthetic-org' as IdentitySession['orgId'], userId: 'employee', generation: 'g' as IdentitySession['generation'],
+  token: 'private-token', signal: controller.signal, ...overrides,
+})
+
+function source(respond: (url: string, init?: RequestInit) => Promise<Response>, identity?: ExpertIdentity) {
+  const seen: { url: string; init?: RequestInit }[] = []
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    seen.push({ url, ...(init === undefined ? {} : { init }) })
+    return respond(url, init)
+  }
+  const withSession = identity === undefined
+    ? async <T>(run: (session: IdentitySession) => Promise<T>): Promise<T> => run(session())
+    : async <T>(run: (session: IdentitySession) => Promise<T>, signal?: AbortSignal): Promise<T> => identity.withSession(run, signal)
+  return { experts: new EnterpriseExperts({ withSession }, origin, fetcher), seen }
+}
+
+const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
+const failure = (status: number, code?: string) => json({ error: { code, message: 'prose' }, requestId: 'r' }, status)
+const reasonOf = async (promise: Promise<unknown>): Promise<string> => {
+  try { await promise; return 'resolved' } catch (error) { return (error as { reason?: string }).reason ?? String(error) }
+}
+
+describe('enterprise catalog', () => {
+  it('lists signed offers with a bearer token and no cookies, and also accepts an empty catalog', async () => {
+    const { experts, seen } = source(async () => new Response(catalog.latest.toString('utf8')))
+    const cards = await experts.list(new AbortController().signal)
+    expect(cards.map(card => card.id)).toEqual([id, 'expert-1'])
+    expect(seen[0]!.url).toBe(origin + '/api/client/experts/latest.json')
+    const init = seen[0]!.init!
+    const headers = new Headers(init.headers)
+    expect(headers.get('authorization')).toBe('Bearer private-token')
+    expect(headers.get('cookie')).toBeNull()
+    expect([...headers.keys()].sort()).toEqual(['accept', 'authorization'])
+    expect(init).toMatchObject({ credentials: 'omit', redirect: 'error', cache: 'no-store' })
+
+    catalog = build(0)
+    const empty = await source(async () => new Response(catalog.latest.toString('utf8'))).experts.list(new AbortController().signal)
+    expect(empty).toEqual([])
+  })
+
+  it.each([
+    [401, undefined, 'signin'], [402, undefined, 'entitled'],
+    [403, 'IP_DENIED', 'forbidden'], [403, 'NO_SEAT', 'entitled'], [403, 'MEMBER_DISABLED', 'entitled'],
+    [403, 'MEMBER_UNMAPPED', 'entitled'], [403, 'TENANT_REQUIRED', 'entitled'],
+    [403, 'SOMETHING_ELSE', 'forbidden'], [403, undefined, 'forbidden'],
+    [404, 'EXPERT_NOT_FOUND', 'changed'], [409, 'EXPERT_VERSION_CHANGED', 'changed'],
+    [429, undefined, 'unavailable'], [500, undefined, 'unavailable'], [503, undefined, 'unavailable'],
+  ] as const)('maps HTTP %i %s to %s without trusting the message', async (status, code, expected) => {
+    const { experts } = source(async () => failure(status, code))
+    expect(await reasonOf(experts.list(new AbortController().signal))).toBe(expected)
+  })
+
+  it('maps an unreadable or oversized 403 refusal to forbidden rather than promising entitlement', async () => {
+    const { experts } = source(async () => new Response('not-json', { status: 403 }))
+    expect(await reasonOf(experts.list(new AbortController().signal))).toBe('forbidden')
+  })
+
+  it('maps missing sign-in and expired identity errors to signin, and other identity errors to unavailable', async () => {
+    const unauthorized = { withSession: async () => { throw Object.assign(new Error('Sign in'), { isDSHRemoteError: true, code: 'uwork-enterprise/failed', details: { reason: 'UNAUTHORIZED' } }) } }
+    const expired = { withSession: async () => { throw Object.assign(new Error('Expired'), { isDSHRemoteError: true, code: 'uwork-enterprise/failed', details: { reason: 'EXPIRED' } }) } }
+    const network = { withSession: async () => { throw Object.assign(new Error('Network'), { isDSHRemoteError: true, code: 'uwork-enterprise/failed', details: { reason: 'NETWORK' } }) } }
+    expect(await reasonOf(source(async () => json({}), unauthorized).experts.list(new AbortController().signal))).toBe('signin')
+    expect(await reasonOf(source(async () => json({}), expired).experts.list(new AbortController().signal))).toBe('signin')
+    expect(await reasonOf(source(async () => json({}), network).experts.list(new AbortController().signal))).toBe('unavailable')
+  })
+
+  it('maps a transport failure to unavailable and honours caller cancellation', async () => {
+    const { experts } = source(async () => { throw new TypeError('socket closed') })
+    expect(await reasonOf(experts.list(new AbortController().signal))).toBe('unavailable')
+    const controller = new AbortController()
+    controller.abort(new Error('cancelled'))
+    const { experts: cancelled, seen } = source(async () => json({}), { withSession: async run => run(session({}, controller)) })
+    await expect(cancelled.list(controller.signal)).rejects.toThrow('cancelled')
+    expect(seen).toHaveLength(0)
+  })
+
+  it('acquires the confirmed revision, re-verifies the receipt and refuses a stale revision without fetching a pack', async () => {
+    const { experts, seen } = source(async url => new Response((url.endsWith('latest.json') ? catalog.latest : catalog.packs.get('software-test-planner/1/pack.json')!).toString('utf8')))
+    const signal = new AbortController().signal
+    const { pack, receipt } = await experts.acquire(id, 1, signal)
+    expect(pack.expert.id).toBe(id)
+    expect(seen.map(item => item.url)).toEqual([origin + '/api/client/experts/latest.json', origin + '/api/client/experts/software-test-planner/1/pack.json'])
+    expect(seen[1]!.url).toBe(origin + '/api/client/experts/' + id + '/1/pack.json')
+    expect(new Headers(seen[1]!.init!.headers).get('authorization')).toBe('Bearer private-token')
+    expect(experts.restore(id, receipt)).toEqual(pack)
+
+    const stale = source(async () => new Response(catalog.latest.toString('utf8')))
+    expect(await reasonOf(stale.experts.acquire(id, 9, signal))).toBe('changed')
+    expect(stale.seen).toHaveLength(1)
+    expect(await reasonOf(stale.experts.acquire(brandString<ExpertId>('absent'), 1, signal))).toBe('changed')
+    expect(stale.seen).toHaveLength(2)
+  })
+
+  it('verify (or report integrity/unconfigured) on acquisition and restore', async () => {
+    const tampered = source(async url => new Response(
+      (url.endsWith('latest.json') ? catalog.latest
+        : catalog.packs.get('software-test-planner/1/pack.json')!).toString('utf8').replace('"expert"', '"Expert"'),
+    ))
+    expect(await reasonOf(tampered.experts.acquire(id, 1, new AbortController().signal))).toBe('integrity')
+    let touched = 0
+    const fetcher: typeof fetch = async () => { touched++; return new Response(null, { status: 500 }) }
+    const offline = new EnterpriseExperts({ withSession: async () => { throw new Error('no session needed') } } as never, origin, fetcher)
+    const receipt: Receipt = { manifest: catalog.latest.toString('base64'), body: catalog.packs.get('software-test-planner/1/pack.json')!.toString('base64') }
+    expect(offline.restore(id, receipt).expert.id).toBe(id)
+    expect(touched).toBe(0)
+    const missing = new EnterpriseExperts({ withSession: async () => { throw new Error('no') } } as never, origin, fetcher, '')
+    expect(await reasonOf(missing.list(new AbortController().signal))).toBe('unconfigured')
+    expect(await reasonOf(missing.acquire(id, 1, new AbortController().signal))).toBe('unconfigured')
+    expect(touched).toBe(0)
+  })
+
+  it('rejects non-origin or non-HTTPS base URLs at construction', () => {
+    for (const bad of ['', 'not a url', 'http://pivot.example.com', 'https://user:pw@pivot.example.com', 'https://pivot.example.com:23090/api', 'https://pivot.example.com/?a=1', 'https://pivot.example.com/#x']) {
+      expect(() => new EnterpriseExperts({ withSession: async () => undefined } as never, bad, async () => new Response(null))).toThrow()
+    }
+    expect(new EnterpriseExperts({ withSession: async () => undefined } as never, origin + '/', async () => new Response(null))).toBeInstanceOf(EnterpriseExperts)
+  })
+
+  it('never leaks the token or refusal prose in a failure', async () => {
+    const { experts } = source(async () => failure(403, 'IP_DENIED'))
+    try { await experts.list(new AbortController().signal); expect.unreachable() } catch (error) {
+      expect(String(error)).not.toContain('private-token')
+      expect(String(error)).not.toContain('prose')
+      expect((error as { reason?: string }).reason).toBe('forbidden')
+      expect(error).toBeInstanceOf(Error)
+      expect((error as { code?: string }).code).toBe('UWORK_EXPERT_FAILURE')
+    }
+  })
+})
+
+describe('online source configuration', () => {
+  it('keeps oss as the default and accepts an enterprise origin, refusing unknown channels', () => {
+    expect(ExpertPlaza.Config({})).toMatchObject({ template: 'standard', online: { source: 'oss' } })
+    expect(ExpertPlaza.Config({ online: { source: 'enterprise', baseUrl: origin } }).online).toEqual({ source: 'enterprise', baseUrl: origin })
+    expect(() => ExpertPlaza.Config({ online: { source: 'elsewhere' } } as never)).toThrow()
+  })
+})
