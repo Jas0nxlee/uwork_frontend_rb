@@ -1648,6 +1648,33 @@ describe('desktop main startup', () => {
     expect(settingsItem().enabled).toBe(false)
   })
 
+  it('reopens the native sign-in window from the workspace and returns there when it is dismissed', async () => {
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    const host = harness.hosts[0]!
+    host.fetch.mockResolvedValueOnce(Response.json({ loggedIn: false, hasApiKey: false, writable: true, localePreference: null, themePreference: 'system' }))
+    host.ready.resolve()
+    await vi.waitFor(() => { expect(harness.windows).toHaveLength(2) })
+    const mainWindow = harness.windows[0]!
+    const welcomeWindow = harness.windows[1]!
+    await harness.handlers.get(WELCOME_IPC.skip)!({ sender: welcomeWindow.webContents, senderFrame: welcomeWindow.webContents.mainFrame })
+    expect(welcomeWindow.destroyed).toBe(true)
+
+    mainWindow.show.mockClear()
+    mainWindow.hide.mockClear()
+    await invoke(DESKTOP_IPC.signInOpen, 'app')
+    await vi.waitFor(() => { expect(harness.windows).toHaveLength(3) })
+    const reopened = harness.windows[2]!
+    expect(reopened.destroyed).toBe(false)
+    expect(mainWindow.hide).toHaveBeenCalledOnce()
+    expect(mainWindow.show).not.toHaveBeenCalled()
+
+    reopened.close()
+    await vi.waitFor(() => { expect(mainWindow.show).toHaveBeenCalledOnce() })
+  })
+
   it.each(['http:', 'https:'] as const)('passes the %s Host cookie explicitly and attaches socket credentials only to the owned application origin and window', async (protocol) => {
     await import('../src/main.ts')
     await harness.preparing.promise

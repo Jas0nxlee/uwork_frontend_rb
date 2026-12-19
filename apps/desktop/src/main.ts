@@ -456,6 +456,8 @@ async function main(): Promise<void> {
     if (failure?.status === 'rejected') throw failure.reason
   }
   let enteredWorkspace = false
+  // True while a sign-in window reopened from the workspace is still dismissing; a plain close returns there.
+  let signInFromWorkspace = false
   // NSIS passes --updated when it launches the application after installation.
   let raiseAfterUpdate = process.platform === 'win32' && process.argv.includes('--updated')
   let shellInstallerOwnsQuit = false
@@ -1636,7 +1638,14 @@ async function main(): Promise<void> {
       })
       window.once('closed', () => {
         if (welcomeWindow === window) welcomeWindow = undefined
+        const fromWorkspace = signInFromWorkspace
+        signInFromWorkspace = false
         if (enteredWorkspace || recovery.active) return
+        if (fromWorkspace && !quitting) {
+          // A sign-in window reopened from the workspace returns there when dismissed.
+          void enterWorkspace().catch((error: unknown) => { reportFatal(error, 'main') })
+          return
+        }
         // Nothing runs before the workspace opens. macOS keeps the Dock convention and drops the
         // unused main window so the next activation rebuilds the welcome; elsewhere the close quits.
         if (process.platform === 'darwin') mainWindow?.destroy()
@@ -1647,6 +1656,23 @@ async function main(): Promise<void> {
     })().finally(() => { openingWelcome = undefined })
     return openingWelcome
   }
+  const openSignIn = async (): Promise<void> => {
+    if (quitting || recovery.active) return
+    if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) {
+      await showWelcome()
+      return
+    }
+    signInFromWorkspace = enteredWorkspace
+    if (enteredWorkspace) {
+      enteredWorkspace = false
+      refreshApplicationMenu()
+    }
+    await showWelcome()
+  }
+  ipcMain.handle(DESKTOP_IPC.signInOpen, async (event) => {
+    assertProductSender(event)
+    await openSignIn()
+  })
   const openInitialWindow = async (): Promise<void> => {
     if (quitting || recovery.active) return
     const state = await readWelcomeState()

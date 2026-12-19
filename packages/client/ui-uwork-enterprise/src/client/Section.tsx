@@ -11,7 +11,7 @@ export type EnterpriseSectionProps = PropsRuntime<'settings.section'> & PropsLoc
 
 /** Present account, organizations, and explicitly confirmed managed-key creation. */
 export function EnterpriseSection({
-  t, useResource, useMutations, useEnterpriseConnection, signOut, createManagedKey, enterOwner,
+  t, useResource, useMutations, useEnterpriseConnection, signOut, createManagedKey, enterOwner, openSignIn,
 }: EnterpriseSectionProps): ReactNode {
   const [revision, setRevision] = useState(0)
   const [confirmation, setConfirmation] = useState<{ owner: string; binding: ManagedKeyBinding } | null>(null)
@@ -41,6 +41,10 @@ export function EnterpriseSection({
   else if (model?.status === 'error') modelMessageKey = 'modelsFailed'
   const canCreate = authenticated && modelResource.status === 'live' && model?.status === 'key-required' && !mutations.createUnknown
   const refresh = useCallback(() => { setRevision(value => value + 1) }, [])
+  const signIn = useCallback(() => {
+    if (openSignIn === undefined) return
+    void openSignIn().catch(() => undefined)
+  }, [openSignIn])
   const disconnect = useCallback(() => { void signOut(owner).then(refresh) }, [owner, refresh, signOut])
   const ask = useCallback(() => {
     if (binding !== null) setConfirmation({ owner, binding })
@@ -75,7 +79,12 @@ export function EnterpriseSection({
           {mutations.signingOut && <span role="status" className={css.meta}>{t('signingOut')}</span>}
         </div>
       </>}
-      {identity.status === 'signed-out' && <p className={css.meta}>{t('returnToSignIn')}</p>}
+      {identity.status === 'signed-out' && <>
+        <p className={css.meta}>{t('returnToSignIn')}</p>
+        {openSignIn !== undefined && <div className={css.actions}>
+          <Button variant="outline" size="sm" disabled={busy} onClick={signIn}>{t('signIn')}</Button>
+        </div>}
+      </>}
     </div>}
     {data !== undefined && <section className={css.card} aria-label={t('organizations')}>
       <h3 className={css.title}>{t('organizations')}</h3>

@@ -43,9 +43,13 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         })
       },
     }), 'uwork.enterprise.model-resource')
+    const openSignIn = (globalThis as typeof globalThis & {
+      dshDesktop?: { openSignIn?: () => Promise<void> }
+    }).dshDesktop?.openSignIn
     const face: EnterpriseFace = {
       hooks: { mutations: mutations.store, enterpriseConnection: connection.generation },
       signOut: owner => mutations.signOut(owner), enterOwner: (owner) => { mutations.enterOwner(owner) },
+      ...(openSignIn === undefined ? {} : { openSignIn }),
       createManagedKey: (owner, expected) => {
         if (owner !== enterpriseOwner(connection.generation.getSnapshot()?.id, expected)) return Promise.resolve()
         return mutations.createManagedKey(owner, expected)

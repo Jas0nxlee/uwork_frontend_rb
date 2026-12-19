@@ -26,7 +26,7 @@ kind: "package-reference"
 
 打开设置时优先复用当前账号已验证的可用模型。选择**刷新模型**可重新检查授权。若网关无法读取现有密钥，账户页保留登录状态，提示用户刷新后仍失败时联系管理员核查密钥绑定。
 
-装配 [UWork desktop bundle](../../bundle/uwork-desktop/README.zh.md)，在设置中打开企业账户。如需切换组织，请退出后在原生登录窗口选择组织。此包没有配置字段。
+装配 [UWork desktop bundle](../../bundle/uwork-desktop/README.zh.md)，在设置中打开企业账户。如需切换组织，请退出后在原生登录窗口选择组织。桌面端的未登录企业账户页提供**登录企业账号**按钮，无需重启应用即可重新打开该窗口。此包没有配置字段。
 
 <a id="implementation"></a>
 ## 实现
