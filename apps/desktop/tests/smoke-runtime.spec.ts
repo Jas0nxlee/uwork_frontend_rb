@@ -12,10 +12,13 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { assertOfficeSkillsLoadable, smokeDesktopRuntime } from '../scripts/smoke-runtime.ts'
 import { runtimeFixture } from './runtime-fixture.ts'
 
+interface SmokeRunOptions { cwd?: string; env?: NodeJS.ProcessEnv }
+type SmokeRunner = (_executable: string, _args: string[], _options: SmokeRunOptions) => Promise<{ stdout: string; stderr: string }>
+
 const boundary = vi.hoisted(() => ({
   start: vi.fn<() => Promise<{ url: string; injections: []; authenticationCookie: string }>>(),
   stop: vi.fn(async () => {}),
-  run: vi.fn<(_executable: string, _args: string[], _options: { cwd?: string }) => Promise<{ stdout: string; stderr: string }>>(),
+  run: vi.fn<SmokeRunner>(),
 }))
 vi.mock('../src/host-process.ts', () => ({
   DesktopHostProcess: class {
@@ -92,6 +95,8 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
     } else {
       const home = options.cwd
       smokeHome = home
+      // The bundled CLI ignores the generic DSH_HOME; the product-scoped override selects the smoke home.
+      expect(options.env).toMatchObject({ DSH_HOME: home, DSH_DESKTOP_HOME: home })
       const installed = join(home, 'profiles', 'desktop', 'node_modules', 'desktop-installed-smoke-plugin')
       if (args.includes('add')) cpSync(join(home, 'desktop-installed-smoke-plugin'), installed, { recursive: true })
       else {

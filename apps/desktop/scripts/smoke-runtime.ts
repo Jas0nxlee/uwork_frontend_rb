@@ -78,7 +78,9 @@ export function apply(ctx) {
     const cli = join(root, 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'cli.js')
     const runCli = (args: string[]) => promisify(execFile)(node,
       ['--expose-internals', cli, 'plugin', '--profile', 'desktop', ...args],
-      { cwd: home, env: { ...hostEnvironment, ELECTRON_RUN_AS_NODE: '1' }, timeout: 120_000, windowsHide: true })
+      // The bundled CLI is a product build: its generic DSH_HOME is ignored, so the smoke selects this home
+      // through the product-scoped override.
+      { cwd: home, env: { ...hostEnvironment, ELECTRON_RUN_AS_NODE: '1', DSH_DESKTOP_HOME: home }, timeout: 120_000, windowsHide: true })
     await runCli(['add', `file:${installedPlugin}`, '--offline', '--ignore-scripts'])
     const installedEntry = join(profile, 'node_modules', installedName, 'index.js')
     if (readFileSync(installedEntry, 'utf8') !== readFileSync(join(installedPlugin, 'index.js'), 'utf8')) {
