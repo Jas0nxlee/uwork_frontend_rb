@@ -102,15 +102,15 @@ describe('role expert packs', () => {
   })
 
   it('carries the product licence and the licence of every adapted open-source skill', () => {
-    const required: Record<string, string[]> = {
-      'hardware-design-engineer': ['MIT License', 'Copyright (c) 2026 DeepSeek', 'Andrew Klofas', 'settchan2003'],
-      'embedded-software-engineer': ['MIT License', 'Copyright (c) 2026 DeepSeek'],
-      'quality-compliance-engineer': ['MIT License', 'Copyright (c) 2026 DeepSeek', 'Ricardo Romão Marques Braga'],
-      'document-knowledge-engineer': ['MIT License', 'Copyright (c) 2026 DeepSeek'],
-    }
+    const required = new Map<string, string[]>([
+      ['hardware-design-engineer', ['MIT License', 'Copyright (c) 2026 DeepSeek', 'Andrew Klofas', 'settchan2003']],
+      ['embedded-software-engineer', ['MIT License', 'Copyright (c) 2026 DeepSeek']],
+      ['quality-compliance-engineer', ['MIT License', 'Copyright (c) 2026 DeepSeek', 'Ricardo Romão Marques Braga']],
+      ['document-knowledge-engineer', ['MIT License', 'Copyright (c) 2026 DeepSeek']],
+    ])
     for (const id of ROLE_IDS) {
       const joined = packOf(id).notices.join('\n')
-      for (const needle of required[id]) expect(joined).toContain(needle)
+      for (const needle of required.get(id) ?? []) expect(joined).toContain(needle)
       // Derived skills name their upstream source and that changes were made.
       const derived = packOf(id).skills.filter(skill => skill.content.includes('改编自') || skill.content.includes('借鉴了'))
       for (const skill of derived) {
