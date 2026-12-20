@@ -22,7 +22,7 @@ export interface Config {
   readonly template: string
   /** Absolute per-profile state folder, defaulting to the active profile's expert directory. */
   readonly directory?: string
-  /** Request deadline for signed catalog and pack downloads. */
+  /** Request deadline for catalog and pack downloads. */
   readonly timeoutMs: number
   /** Which online source the plaza's online actions read. Defaults to the legacy anonymous OSS catalog. */
   readonly online?: OnlineSource
@@ -154,7 +154,9 @@ export default class ExpertPlaza extends TypertRemoteService {
     const packs: ExpertPack[] = []
     for (const [key, value] of Object.entries(installed.items)) {
       const id = brandString<ExpertId>(key)
-      const pack = value.receipt ? this.oss.restore(id, value.receipt) : this.local.get(id)
+      // An online installation is restored by the selected channel: the enterprise channel trusts its
+      // authenticated connection and checks digests; the anonymous OSS channel needs the pinned signature.
+      const pack = value.receipt ? this.online.restore(id, value.receipt) : this.local.get(id)
       if (!pack || pack.expert.revision < value.revision) throw new ExpertFailure('integrity')
       this.storedRevisions.set(id, value.revision)
       packs.push(pack)
@@ -193,7 +195,7 @@ export default class ExpertPlaza extends TypertRemoteService {
   }
 
   /**
-   * Browse bundled and previously acquired experts offline, or check signed public offers explicitly.
+   * Browse bundled and previously acquired experts offline, or check public offers explicitly.
    * @param online - Read the public directory when true.
    * @param signal - Caller lifetime.
    * @returns Current employee's visible role cards and installed revisions.

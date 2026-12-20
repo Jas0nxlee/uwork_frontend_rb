@@ -6429,8 +6429,18 @@ export interface Config {
   readonly template: string
   /** Absolute per-profile state folder, defaulting to the active profile's expert directory. */
   readonly directory?: string
-  /** Request deadline for signed catalog and pack downloads. */
+  /** Request deadline for catalog and pack downloads. */
   readonly timeoutMs: number
+  /** Which online source the plaza's online actions read. Defaults to the legacy anonymous OSS catalog. */
+  readonly online?: OnlineSource
+}
+
+/** Selected online catalog channel. The enterprise channel requires a bare HTTPS origin. */
+export interface OnlineSource {
+  /** Legacy anonymous OSS catalog or the authenticated enterprise catalog. */
+  readonly source: 'oss' | 'enterprise'
+  /** Enterprise backend origin; required when source is enterprise and ignored otherwise. */
+  readonly baseUrl?: string
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-uwork-experts -->

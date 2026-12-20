@@ -1,9 +1,9 @@
-/** Enterprise catalog reads with the signed-in employee's bearer token and the Next verification key. */
-import { distributionKeys, downloadAuthorized, type AuthorizedDownload } from '@deepseek-ai/dsh-uwork-distribution'
+/** Enterprise catalog reads with the signed-in employee's bearer token over an authenticated connection. */
+import { downloadAuthorized, type AuthorizedDownload } from '@deepseek-ai/dsh-uwork-distribution'
 import type { IdentitySession } from '@deepseek-ai/dsh-uwork-enterprise/types'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
-import { ExpertFailure, maxIndex, readReceipt, verifyCatalog, type ExpertPack, type ExpertSource, type Receipt } from './catalog.ts'
+import { ExpertFailure, maxIndex, parseTrustedCatalog, readTrustedReceipt, type ExpertPack, type ExpertSource, type Receipt } from './catalog.ts'
 import type { ExpertCard, ExpertId } from './types.ts'
 
 /** Path prefix served by the enterprise backend; the origin is validated at construction. */
@@ -48,26 +48,23 @@ function identityProblem(error: unknown): 'signin' | 'unavailable' | undefined {
 }
 
 /**
- * Enterprise catalog on the configured UWork backend. Metadata and pack bytes are still verified
- * with the build-pinned Next expert key; only the transport changes from anonymous OSS to an
- * authenticated, same-origin request.
+ * Enterprise catalog on the configured UWork backend. The authenticated HTTPS connection is the
+ * trust anchor: no publisher key is needed, while the directory schema, each pack digest, size and
+ * canonical bundle are still checked on download and on every offline restore.
  */
 export class EnterpriseExperts implements ExpertSource {
   private readonly baseUrl: string
-  private readonly key: string
 
   /**
    * @param identity - Enterprise identity service providing the current employee session.
    * @param baseUrl - Bare HTTPS origin of the UWork backend; validated here.
    * @param fetcher - Network transport.
-   * @param key - Build-pinned Next expert verification key.
    */
   constructor(
     private readonly identity: ExpertIdentity, baseUrl: string,
-    private readonly fetcher: typeof fetch = fetch, key = distributionKeys.experts,
+    private readonly fetcher: typeof fetch = fetch,
   ) {
     this.baseUrl = normalizeEnterpriseOrigin(baseUrl)
-    this.key = key
   }
 
   /**
@@ -96,7 +93,6 @@ export class EnterpriseExperts implements ExpertSource {
    * @returns Bounded response bytes.
    */
   private async read(path: string, limit: number, session: IdentitySession, signal: AbortSignal): Promise<Buffer> {
-    if (!this.key) throw new ExpertFailure('unconfigured')
     const combined = AbortSignal.any([session.signal, signal])
     let result: AuthorizedDownload
     try {
@@ -117,7 +113,6 @@ export class EnterpriseExperts implements ExpertSource {
    * @returns Operation result.
    */
   private session<T>(operation: (session: IdentitySession, signal: AbortSignal) => Promise<T>, signal: AbortSignal): Promise<T> {
-    if (!this.key) return Promise.reject(new ExpertFailure('unconfigured'))
     return this.identity.withSession(async session => operation(session, signal), signal).catch((error: unknown) => {
       if (signal.aborted) throw signal.reason
       if (error instanceof ExpertFailure) throw error
@@ -128,14 +123,14 @@ export class EnterpriseExperts implements ExpertSource {
   }
 
   /**
-   * Fetch only signed display metadata from the enterprise catalog.
+   * Fetch display metadata from the enterprise catalog.
    * @param signal - Catalog request lifetime.
    * @returns Available enterprise offers.
    */
   list(signal: AbortSignal): Promise<ExpertCard[]> {
     return this.session(async (session, active) => {
       const manifest = await this.read('latest.json', maxIndex, session, active)
-      return verifyCatalog(manifest, this.key).entries.map(entry => entry.card)
+      return parseTrustedCatalog(manifest).entries.map(entry => entry.card)
     }, signal)
   }
 
@@ -144,24 +139,24 @@ export class EnterpriseExperts implements ExpertSource {
    * @param id - Expert in the user's confirmation.
    * @param revision - Confirmed expert revision.
    * @param signal - Download lifetime.
-   * @returns The verified pack and its signed offline receipt.
+   * @returns The verified pack and its durable offline receipt.
    */
   acquire(id: ExpertId, revision: number, signal: AbortSignal): Promise<{ pack: ExpertPack; receipt: Receipt }> {
     return this.session(async (session, active) => {
       const manifest = await this.read('latest.json', maxIndex, session, active)
-      const entry = verifyCatalog(manifest, this.key).entries.find(item => item.card.id === id)
+      const entry = parseTrustedCatalog(manifest).entries.find(item => item.card.id === id)
       if (entry?.card.revision !== revision) throw new ExpertFailure('changed')
       const body = await this.read(id + '/' + String(revision) + '/pack.json', entry.size, session, active)
       const receipt = { manifest: manifest.toString('base64'), body: body.toString('base64') }
-      return { pack: readReceipt(id, receipt, this.key), receipt }
+      return { pack: readTrustedReceipt(id, receipt), receipt }
     }, signal)
   }
 
   /**
-   * Open an offline installation using this deployment's key. Never touches the network.
+   * Open an offline installation from bytes this channel downloaded. Never touches the network.
    * @param id - Locally selected expert.
-   * @param receipt - Durable signed files.
+   * @param receipt - Durable catalog and pack bytes.
    * @returns Verified role.
    */
-  restore(id: ExpertId, receipt: Receipt): ExpertPack { return readReceipt(id, receipt, this.key) }
+  restore(id: ExpertId, receipt: Receipt): ExpertPack { return readTrustedReceipt(id, receipt) }
 }

@@ -1,10 +1,10 @@
-/** The enterprise catalog authenticates with the employee's session, verifies the Next key and never leaks refusals. */
+/** The enterprise catalog trusts its authenticated employee connection, checks pack digests and never leaks refusals. */
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { distribution, distributionKeys } from '@deepseek-ai/dsh-uwork-distribution'
 import type { IdentitySession } from '@deepseek-ai/dsh-uwork-enterprise/types'
-import { bundledExperts, publicPack, type ExpertPack, type Receipt } from '../src/catalog.ts'
+import { bundledExperts, publicPack, readReceipt, readTrustedReceipt, verifyCatalog, type ExpertPack, type Receipt } from '../src/catalog.ts'
 import { EnterpriseExperts, type ExpertIdentity } from '../src/enterprise.ts'
 import ExpertPlaza from '../src/index.ts'
 import type { ExpertId } from '../src/types.ts'
@@ -16,14 +16,13 @@ interface Catalog {
   latest: Buffer
   packs: Map<string, Buffer>
 }
-let savedKeys = ''
 let catalog: Catalog
 
-function build(entries: number): Catalog {
-  const keys = generateKeyPairSync('ed25519')
-  savedKeys = distributionKeys.experts
-  onTestFinished(() => { distributionKeys.experts = savedKeys })
-  distributionKeys.experts = keys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
+/**
+ * Build a catalog envelope. `signed` picks the classic signed envelope the backend emits while a
+ * publishing key exists; unsigned is the plain release the backend emits without one.
+ */
+function build(entries: number, signed = false): Catalog {
   const local = bundledExperts().get(id)
   if (!local) throw new Error('missing bundled expert')
   const packs = Array.from({ length: entries }, (_, index) => {
@@ -33,7 +32,9 @@ function build(entries: number): Catalog {
     return publicPack(pack)
   })
   const release = { product: distribution.product, channel: 'experts', revision: 3, entries: packs.map(pack => pack.entry) }
-  const latest = Buffer.from(JSON.stringify({ release, signature: sign(null, Buffer.from(JSON.stringify(release)), keys.privateKey).toString('base64') }) + '\n')
+  const latest = signed
+    ? Buffer.from(JSON.stringify({ release, signature: sign(null, Buffer.from(JSON.stringify(release)), generateKeyPairSync('ed25519').privateKey).toString('base64') }) + '\n')
+    : Buffer.from(JSON.stringify(release) + '\n')
   const files = new Map<string, Buffer>()
   for (const { bytes, entry: { card } } of packs) files.set(card.id + '/' + String(card.revision) + '/pack.json', bytes)
   return { latest, packs: files }
@@ -66,7 +67,7 @@ const reasonOf = async (promise: Promise<unknown>): Promise<string> => {
 }
 
 describe('enterprise catalog', () => {
-  it('lists signed offers with a bearer token and no cookies, and also accepts an empty catalog', async () => {
+  it('lists offers over the authenticated connection without a publisher key and also accepts an empty catalog', async () => {
     const { experts, seen } = source(async () => new Response(catalog.latest.toString('utf8')))
     const cards = await experts.list(new AbortController().signal)
     expect(cards.map(card => card.id)).toEqual([id, 'expert-1'])
@@ -81,6 +82,18 @@ describe('enterprise catalog', () => {
     catalog = build(0)
     const empty = await source(async () => new Response(catalog.latest.toString('utf8'))).experts.list(new AbortController().signal)
     expect(empty).toEqual([])
+  })
+
+  it('accepts the classic signed envelope as well as an unsigned release and never consults the build key', async () => {
+    expect(distributionKeys.experts).toBe('')
+    const signed = build(1, true)
+    const cards = await source(async () => new Response(signed.latest.toString('utf8'))).experts.list(new AbortController().signal)
+    expect(cards.map(card => card.id)).toEqual([id])
+    // A wrong signature member is not verified either: the authenticated connection is the trust anchor.
+    const envelope = JSON.parse(signed.latest.toString('utf8')) as { release: unknown; signature: string }
+    const wrong = Buffer.from(JSON.stringify({ ...envelope, signature: Buffer.alloc(64).toString('base64') }) + '\n')
+    const still = await source(async () => new Response(wrong.toString('utf8'))).experts.list(new AbortController().signal)
+    expect(still.map(card => card.id)).toEqual([id])
   })
 
   it.each([
@@ -119,7 +132,7 @@ describe('enterprise catalog', () => {
     expect(seen).toHaveLength(0)
   })
 
-  it('acquires the confirmed revision, re-verifies the receipt and refuses a stale revision without fetching a pack', async () => {
+  it('acquires the confirmed revision, rechecks the receipt offline without a key and refuses a stale revision without fetching a pack', async () => {
     const { experts, seen } = source(async url => new Response((url.endsWith('latest.json') ? catalog.latest : catalog.packs.get('software-test-planner/1/pack.json')!).toString('utf8')))
     const signal = new AbortController().signal
     const { pack, receipt } = await experts.acquire(id, 1, signal)
@@ -136,7 +149,7 @@ describe('enterprise catalog', () => {
     expect(stale.seen).toHaveLength(2)
   })
 
-  it('verify (or report integrity/unconfigured) on acquisition and restore', async () => {
+  it('keeps digest, size, schema and canonical checks on acquisition and restore without a publisher key', async () => {
     const tampered = source(async url => new Response(
       (url.endsWith('latest.json') ? catalog.latest
         : catalog.packs.get('software-test-planner/1/pack.json')!).toString('utf8').replace('"expert"', '"Expert"'),
@@ -147,11 +160,27 @@ describe('enterprise catalog', () => {
     const offline = new EnterpriseExperts({ withSession: async () => { throw new Error('no session needed') } } as never, origin, fetcher)
     const receipt: Receipt = { manifest: catalog.latest.toString('base64'), body: catalog.packs.get('software-test-planner/1/pack.json')!.toString('base64') }
     expect(offline.restore(id, receipt).expert.id).toBe(id)
+    const declined = { ...receipt, body: Buffer.from('{}').toString('base64') }
+    expect(() => offline.restore(id, declined)).toThrow('UWork expert operation failed')
+    expect(await reasonOf(Promise.resolve().then(() => offline.restore(id, declined)))).toBe('integrity')
     expect(touched).toBe(0)
-    const missing = new EnterpriseExperts({ withSession: async () => { throw new Error('no') } } as never, origin, fetcher, '')
-    expect(await reasonOf(missing.list(new AbortController().signal))).toBe('unconfigured')
-    expect(await reasonOf(missing.acquire(id, 1, new AbortController().signal))).toBe('unconfigured')
-    expect(touched).toBe(0)
+  })
+
+  it('requires the pinned signature only on the anonymous OSS channel', async () => {
+    expect(await reasonOf(Promise.resolve().then(() => verifyCatalog(catalog.latest)))).toBe('unconfigured')
+    const key = generateKeyPairSync('ed25519')
+    const publicKey = key.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
+    const local = bundledExperts().get(id)!
+    const { bytes, entry } = publicPack(local)
+    const release = { product: distribution.product, channel: 'experts', revision: 3, entries: [entry] }
+    const signed = Buffer.from(JSON.stringify({ release, signature: sign(null, Buffer.from(JSON.stringify(release)), key.privateKey).toString('base64') }) + '\n')
+    expect(verifyCatalog(signed, publicKey).entries.map(item => item.card.id)).toEqual([id])
+    expect(() => verifyCatalog(catalog.latest, publicKey)).toThrow()
+    const receipt: Receipt = { manifest: signed.toString('base64'), body: bytes.toString('base64') }
+    expect(readReceipt(id, receipt, publicKey).expert.id).toBe(id)
+    const trusted: Receipt = { manifest: catalog.latest.toString('base64'), body: catalog.packs.get('software-test-planner/1/pack.json')!.toString('base64') }
+    expect(readTrustedReceipt(id, trusted).expert.id).toBe(id)
+    expect(await reasonOf(Promise.resolve().then(() => readReceipt(id, trusted, publicKey)))).toBe('integrity')
   })
 
   it('rejects non-origin or non-HTTPS base URLs at construction', () => {

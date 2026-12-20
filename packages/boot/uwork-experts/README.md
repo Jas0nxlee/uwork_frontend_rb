@@ -33,7 +33,7 @@ Call `recall` with the account-specific preset and installed revision to withdra
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Host verifies a signed directory, each selected digest and the exact skill list. Receipts support offline restoration. Updating an idle role holds each Agent in maintenance until its Sessions rebind under the same preset id and the replacement is saved. Pending input waits for the update or rollback. An activation or storage failure restores the previous composition. Direct Session creation also records the authenticated employee in a local receipt, separate from public content.
+The Host verifies the directory schema, each selected digest and the exact skill list. The authenticated enterprise connection is its trust anchor and needs no publisher key; the anonymous OSS channel still verifies the build-pinned signature. Receipts stored by the selected channel support offline restoration. Updating an idle role holds each Agent in maintenance until its Sessions rebind under the same preset id and the replacement is saved. Pending input waits for the update or rollback. An activation or storage failure restores the previous composition. Direct Session creation also records the authenticated employee in a local receipt, separate from public content.
 
 </details>
 
@@ -78,7 +78,7 @@ A roster change can replace earlier tool definitions. Results and completion mes
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Online discovery requires a build with a pinned public catalog key. Existing local roles remain available without network access.
+- The anonymous OSS catalog needs a build with a pinned public catalog key; the enterprise catalog does not. Existing local roles remain available without network access.
 
 <a id="dev-note"></a>
 ### Dev Note
