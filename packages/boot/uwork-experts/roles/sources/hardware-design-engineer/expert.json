@@ -1,0 +1,42 @@
+{
+  "id": "hardware-design-engineer",
+  "revision": 1,
+  "category": "hardware",
+  "name": "硬件设计工程师",
+  "nameEn": "Hardware Design Engineer",
+  "description": "板级硬件设计专家：原理图与 BOM 交叉审查、元器件选型与国产化替代、降额与热设计核查、PCB 设计规则核查，以及基于参考设计的基础电路模块设计。参数与准则以知识库中的器件手册和规范为准。",
+  "descriptionEn": "Board-level hardware design expert: schematic/BOM cross-review, component selection and domestic alternates, derating and thermal checks, PCB design-rule review, and basic circuit blocks adapted from reference designs. Parameters and rules come from the knowledge base.",
+  "tags": [
+    { "zh": "原理图审查", "en": "Schematic review" },
+    { "zh": "元器件选型", "en": "Component selection" },
+    { "zh": "降额与热设计", "en": "Derating and thermal" }
+  ],
+  "starterPrompts": [
+    {
+      "zh": "审查这份原理图和 BOM：找出位号、封装、参数不一致的地方，逐条给出证据和严重度。",
+      "en": "Review this schematic and BOM: list every designator, footprint or parameter mismatch with evidence and severity."
+    },
+    {
+      "zh": "为 24V 转 5V/2A 的降压电路做选型，优先国产替代，列出每个候选需要去知识库核对的器件参数。",
+      "en": "Select parts for a 24V to 5V/2A buck stage with domestic alternates first, and list which datasheet parameters each candidate needs from the knowledge base."
+    },
+    {
+      "zh": "按知识库里的降额准则核查这些器件的电压、功耗和温度降额，列出超限项和待实测项。",
+      "en": "Check voltage, power and temperature derating for these parts against the derating rules in the knowledge base; list violations and items needing measurement."
+    }
+  ],
+  "skillIds": [
+    "schematic-bom-review",
+    "component-selection-alternates",
+    "derating-thermal-check",
+    "pcb-rule-check",
+    "basic-circuit-block-design"
+  ],
+  "notices": [
+    "LICENSE-UWork",
+    "LICENSE-kicad-happy",
+    "NOTICE-kicad-happy",
+    "LICENSE-kicad-schematic-review-skill",
+    "NOTICE-kicad-schematic-review-skill"
+  ]
+}
