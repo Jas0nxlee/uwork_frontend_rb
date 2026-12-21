@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import type { IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import type { MenuItemConstructorOptions, MessageBoxOptions } from 'electron'
 import { DESKTOP_IPC, type DesktopUpdateState } from '../src/ipc.ts'
 import { WELCOME_IPC } from '../src/welcome-api.ts'
@@ -519,6 +519,7 @@ beforeEach(() => {
   onTestFinished(() => { rmSync(userData, { recursive: true, force: true }) })
   harness.app.getPath.mockImplementation(name => name === 'userData' ? userData : join(userData, `desktop-test-${name}`))
   vi.stubEnv('DSH_HOME', join(userData, 'harness'))
+  vi.stubEnv('DSH_DESKTOP_HOME', undefined)
   vi.mocked(writeCrashReport).mockResolvedValue(join(harness.app.getPath('logs'), 'crash-test.log'))
   harness.dialog.showMessageBox.mockImplementation((options: { title?: string }) => {
     if (options.title !== en.startupFailed && options.title !== zh.startupFailed) return Promise.resolve({ response: 1 })
@@ -871,7 +872,7 @@ describe('desktop main startup', () => {
       protocol: 'uwork-next', artifactStem: 'uwork-next',
       bundles: ['@deepseek-ai/dsh-uwork-desktop'],
     }
-    const explicitHome = process.env.DSH_HOME
+    const inheritedHome = process.env.DSH_HOME
     await readyForUpdate()
     expect(harness.app.setName).toHaveBeenCalledWith('UWork Next')
     expect(harness.projectBundles).toHaveBeenCalledWith([
@@ -880,7 +881,8 @@ describe('desktop main startup', () => {
     expect(harness.app.setPath).toHaveBeenCalledWith('userData', join(harness.app.getPath('appData'), 'UWork Next Preview'))
     expect(harness.app.setAppUserModelId).toHaveBeenCalledWith('io.github.jas0nxlee.uwork.next')
     expect(harness.app.setAsDefaultProtocolClient).toHaveBeenCalledWith('uwork-next')
-    expect(process.env.DSH_HOME).toBe(explicitHome)
+    expect(process.env.DSH_HOME).not.toBe(inheritedHome)
+    expect(process.env.DSH_HOME).toBe(join(homedir(), '.uwork', 'harness-preview'))
     expect(harness.app.setAboutPanelOptions).toHaveBeenCalledWith(expect.objectContaining({ applicationName: 'UWork Next' }))
   })
 
@@ -1686,6 +1688,66 @@ describe('desktop main startup', () => {
     await invoke(DESKTOP_IPC.updatesOpen, 'app')
     await harness.policyBlocked.promise
     expect(settingsItem().enabled).toBe(false)
+  })
+
+  it.each([
+    ['win32', 'close'], ['darwin', 'close'], ['linux', 'close'], ['linux', 'caption'],
+  ] as const)('shares concurrent sign-in requests and returns to the workspace on %s %s', async (platform, action) => {
+    vi.stubGlobal('process', { ...process, platform })
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    const host = harness.hosts[0]!
+    host.fetch.mockResolvedValueOnce(Response.json({ loggedIn: false, hasApiKey: false, writable: true, localePreference: null, themePreference: 'system' }))
+    host.ready.resolve()
+    await vi.waitFor(() => { expect(harness.windows).toHaveLength(2) })
+    const mainWindow = harness.windows[0]!
+    const welcomeWindow = harness.windows[1]!
+    await harness.handlers.get(WELCOME_IPC.skip)!({ sender: welcomeWindow.webContents, senderFrame: welcomeWindow.webContents.mainFrame })
+    expect(welcomeWindow.destroyed).toBe(true)
+
+    mainWindow.show.mockClear()
+    mainWindow.hide.mockClear()
+    await Promise.all([invoke(DESKTOP_IPC.signInOpen, 'app'), invoke(DESKTOP_IPC.signInOpen, 'app')])
+    expect(harness.windows).toHaveLength(3)
+    const reopened = harness.windows[2]!
+    expect(reopened.destroyed).toBe(false)
+    expect(mainWindow.hide).toHaveBeenCalledOnce()
+    expect(mainWindow.show).not.toHaveBeenCalled()
+
+    if (action === 'caption') {
+      const sender = reopened.webContents
+      const caption = harness.ipcOn.mock.calls.filter(([channel]) => channel === DESKTOP_IPC.linuxCaption).at(-1)![1]
+      caption({ sender, senderFrame: sender.mainFrame }, 'dismiss')
+    } else reopened.close()
+    expect(reopened.destroyed).toBe(true)
+    await vi.waitFor(() => { expect(mainWindow.show).toHaveBeenCalledOnce() })
+    expect(mainWindow.destroyed).toBe(false)
+    expect(harness.app.quit).not.toHaveBeenCalled()
+  })
+
+  it('keeps the workspace usable after a sign-in window load failure and allows a retry', async () => {
+    await readyWorkspace()
+    const mainWindow = harness.windows[0]!
+    await mainWindow.shown.promise
+    await invoke(DESKTOP_IPC.shortcutsGet, 'app', [{ id: 'settings.open', defaults: {} }])
+    const settingsEnabled = () => applicationMenuItems().find(item => item.id === 'dsh-settings-open')?.enabled
+    expect(settingsEnabled()).toBe(true)
+    mainWindow.hide.mockClear()
+    vi.spyOn(harness.FakeWindow.prototype, 'loadFile').mockRejectedValueOnce(new Error('welcome unavailable'))
+    await expect(invoke(DESKTOP_IPC.signInOpen, 'app')).rejects.toThrow('welcome unavailable')
+    expect(harness.windows[1]!.destroyed).toBe(true)
+    expect(mainWindow.hide).not.toHaveBeenCalled()
+    expect(settingsEnabled()).toBe(true)
+    mainWindow.focus.mockClear()
+    harness.app.emit('second-instance')
+    expect(mainWindow.focus).toHaveBeenCalledOnce()
+    await invoke(DESKTOP_IPC.signInOpen, 'app')
+    expect(mainWindow.hide).toHaveBeenCalledOnce()
+    expect(settingsEnabled()).toBe(false)
+    harness.windows[2]!.close()
+    await vi.waitFor(() => { expect(settingsEnabled()).toBe(true) })
   })
 
   it.each(['http:', 'https:'] as const)('passes the %s Host cookie explicitly and attaches socket credentials only to the owned application origin and window', async (protocol) => {

@@ -6228,8 +6228,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     methods: [
       {
         signature: '@Remote list(online: boolean, signal: AbortSignal): Promise<ExpertCatalog>',
-        description: 'Browse bundled and previously acquired experts offline, or check signed public offers explicitly.',
-        parameters: [{ name: 'online', description: 'Read the public directory when true.' }, { name: 'signal', description: 'Caller lifetime.' }],
+        description: 'Browse bundled and previously acquired experts offline, or check the selected catalog explicitly.',
+        parameters: [{ name: 'online', description: 'Read the configured online catalog when true.' }, { name: 'signal', description: 'Caller lifetime.' }],
         returns: 'Current employee\'s visible role cards and installed revisions.',
       },
       {

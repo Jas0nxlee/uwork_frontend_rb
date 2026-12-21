@@ -33,7 +33,7 @@ UWork Desktop disables [product analytics](../../client/product-analytics/README
 
 When a model reaches its output limit, UWork automatically continues the reply up to three times in the same turn. Stop from the desktop or a connected phone. After another cutoff, select **Continue generating** on the desktop or send “continue” on either device. Each continuation sends another model request and consumes tokens.
 
-Open [Experts](../../client/ui-uwork-experts/README.md) to summon one of six bundled specialists, start a project conversation or get a verified public update. The main assistant can delegate to a summoned expert.
+Open [Experts](../../client/ui-uwork-experts/README.md) to summon one of six bundled specialists or start a project conversation. Sign in with an eligible employee account to check the company catalog for updates. The main assistant can delegate to a summoned expert.
 
 The local profile must resolve this bundle and its dependencies. Configure its package.json in this order:
 ```json

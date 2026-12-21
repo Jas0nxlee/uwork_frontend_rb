@@ -1,0 +1,13 @@
+This role's skill ① 原理图与 BOM 交叉审查 (schematic-bom-review) adapts methodology from the repository below. No source code or script is included in this pack.
+
+Source:
+- Repository: https://github.com/settchan2003-design/kicad-schematic-review-skill
+- Path: SKILL.md
+- Copyright (c) 2026 settchan2003
+- Licensed under the MIT License (see LICENSE-kicad-schematic-review-skill in this pack).
+
+Modifications:
+- Rewritten in Chinese as a script-free, evidence-first schematic review workflow; the upstream Python scripts and reference files are not included.
+- Removed the requirement to run project scripts; facts are extracted with read/grep and checked by hand or with Python document libraries available through load_workspace_dependencies.
+- Datasheet requirements are looked up in the internal knowledge base instead of downloaded from supplier sites.
+- Added knowledge-base retrieval rules (mcp__ucas-rag-v2__ tools) and hardware scope limits.

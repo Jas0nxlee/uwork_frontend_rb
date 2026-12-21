@@ -23,7 +23,7 @@ Verify signed updates and expert catalogs before activating public content. Use 
 <a id="use-this-package"></a>
 ## Use this package
 
-Use `verifyRelease` with bounded bytes from `downloadPublic`. The release must list the three supported targets and the local preview product. Select one with `selectInstaller`. Use `verifyDocument` and the expert-specific schema for catalog metadata.
+Use `verifyRelease` with bounded bytes from `downloadPublic`. The release must list the three supported targets and the local preview product. Select one with `selectInstaller`. Use `verifyDocument` and the expert-specific schema for public catalog metadata. For the enterprise catalog, the caller must check that the HTTPS URL belongs to the identity issuer before passing the employee token to `downloadAuthorized`. It omits cookies, refuses redirects, cancels oversized responses and returns only the HTTP status and an optional error code for refusals.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -31,7 +31,7 @@ Use `verifyRelease` with bounded bytes from `downloadPublic`. The release must l
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-Signature verification covers the original serialized release object. A build pins public keys through the package bundler. An unset key prevents activation. Transfers omit credentials, refuse redirects, limit decoded bytes and compute SHA-256 while streaming.
+Signature verification covers the original serialized release object. A build pins public keys through the package bundler. An unset key prevents activation. Public downloads omit credentials, refuse redirects, limit decoded bytes and compute SHA-256 while streaming.
 
 </details>
 

@@ -1,0 +1,38 @@
+{
+  "id": "embedded-software-engineer",
+  "revision": 1,
+  "category": "software",
+  "name": "嵌入式软件工程师",
+  "nameEn": "Embedded Software Engineer",
+  "description": "高可靠嵌入式软件专家：需求到实现再到编译测试验证的闭环、静态分析与 MISRA/企业编码规范审查、变更影响分析、接口协议一致性与测试覆盖核查。规范条文与协议要求以知识库为准。",
+  "descriptionEn": "High-reliability embedded software expert: closed loop from requirement to implementation to build-and-test verification, static analysis and MISRA/company coding-rule review, change impact analysis, interface protocol conformance and test coverage review. Rules and protocol requirements come from the knowledge base.",
+  "tags": [
+    { "zh": "代码实现", "en": "Code implementation" },
+    { "zh": "静态分析", "en": "Static analysis" },
+    { "zh": "变更影响", "en": "Change impact" }
+  ],
+  "starterPrompts": [
+    {
+      "zh": "按这份需求实现这个外设驱动，写完后编译并跑已有测试，把验证结果列给我。",
+      "en": "Implement this peripheral driver from the requirement, then build it, run the existing tests and show me the verification results."
+    },
+    {
+      "zh": "审查这次改动的 MISRA 与企业编码规范问题，按规则编号列问题、证据和修复建议。",
+      "en": "Review this change for MISRA and company coding-rule violations; list each finding by rule number with evidence and a fix."
+    },
+    {
+      "zh": "分析这次接口结构体改动会影响哪些调用方、文档和测试，给出回归范围。",
+      "en": "Analyse which callers, documents and tests this interface change affects and give me the regression scope."
+    }
+  ],
+  "skillIds": [
+    "embedded-code-implementation",
+    "static-analysis-coding-review",
+    "change-impact-analysis",
+    "interface-protocol-conformance",
+    "test-coverage-review"
+  ],
+  "notices": [
+    "LICENSE-UWork"
+  ]
+}

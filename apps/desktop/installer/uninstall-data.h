@@ -45,7 +45,7 @@ inline bool Normalize(LPCWSTR input, std::wstring& result) {
     return true;
 }
 
-// DSH_HOME accepts Node's tilde and separator spellings; relative roots remain
+// Harness homes accept Node's tilde and separator spellings; relative roots remain
 // unverifiable because the application's working directory is not available here.
 inline bool NormalizeHome(LPCWSTR input, std::wstring& result) {
     std::wstring value = input ? input : L"";
@@ -66,6 +66,13 @@ inline bool NormalizeHome(LPCWSTR input, std::wstring& result) {
     }
     for (auto& character : value) if (character == L'/') character = L'\\';
     return Normalize(value.c_str(), result);
+}
+
+inline DWORD CheckHome(const std::wstring& path, LPCWSTR root) {
+    if (!root || !*root) return ERROR_SUCCESS;
+    std::wstring home;
+    if (!NormalizeHome(root, home)) return ERROR_INVALID_NAME;
+    return Contains(path, home) || Contains(home, path) ? ERROR_ACCESS_DENIED : ERROR_SUCCESS;
 }
 
 // Listing access takes part in share checks, so the open handle refuses the DELETE access a rename or removal needs.
@@ -123,17 +130,15 @@ inline DWORD RemoveTree(const std::wstring& path, Failures* failures = nullptr) 
 }
 
 // Never select a shell folder, its ancestor, Windows/Program Files descendants,
-// a path overlapping the installation, or a path overlapping the protected root
-// (the configured Harness home). Linked descendants are unlinked only.
-inline DWORD Remove(LPCWSTR input, LPCWSTR installation, LPCWSTR protectedRoot, Failures* failures = nullptr) {
+// a path overlapping the installation, or either Harness home. Linked descendants are unlinked only.
+inline DWORD Remove(LPCWSTR input, LPCWSTR installation, LPCWSTR protectedRoot, Failures* failures = nullptr,
+    LPCWSTR desktopHome = nullptr) {
     std::wstring path, install;
     if (!Normalize(input, path) || !Normalize(installation, install)) return ERROR_INVALID_NAME;
     if (Contains(path, install) || Contains(install, path)) return ERROR_ACCESS_DENIED;
-    if (protectedRoot && *protectedRoot) {
-        std::wstring home;
-        // An unusable protected root cannot establish separation from retained data.
-        if (!NormalizeHome(protectedRoot, home)) return ERROR_INVALID_NAME;
-        if (Contains(path, home) || Contains(home, path)) return ERROR_ACCESS_DENIED;
+    for (auto root : {protectedRoot, desktopHome}) {
+        const DWORD error = CheckHome(path, root);
+        if (error) return error;
     }
     struct ComScope {
         HRESULT result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);

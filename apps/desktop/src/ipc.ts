@@ -21,6 +21,7 @@ export const DESKTOP_IPC = {
   shortcutsRecording: 'dsh-desktop:shortcuts-recording',
   boot: 'dsh-desktop:boot',
   enterWorkspace: 'dsh-desktop:enter-workspace',
+  signInOpen: 'dsh-desktop:sign-in-open',
   onboardingActive: 'dsh-desktop:onboarding-active',
   onboardingApiKey: 'dsh-desktop:onboarding-api-key',
   bootFailed: 'dsh-desktop:boot-failed',
@@ -111,6 +112,11 @@ export interface DshDesktopProductApi {
    * @returns `name=value` fields separated by `; `, with no hostname, user name, or serial number.
    */
   deviceInfo(): Promise<string>
+  /**
+   * Open the native sign-in window from the workspace.
+   * @returns completion after the sign-in window is shown or focused.
+   */
+  openSignIn(): Promise<void>
   /**
    * Textures the Desktop Host presents in this window; see {@link SharedTextureClientExport}. Desktop-internal: frame
    * forwarding consumes it for the document's whole life, so plugins use frame forwarding instead.

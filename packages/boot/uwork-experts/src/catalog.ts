@@ -1,4 +1,4 @@
-/** Bounded declarative role packs and the signed public catalog. No executable plugin rows come from a pack. */
+/** Bounded declarative role packs and the public catalog. No executable plugin rows come from a pack. */
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -34,18 +34,23 @@ const offer = z.strictObject({
 })
 const index = z.strictObject({
   product: z.literal(distribution.product), channel: z.literal('experts'), revision,
-  entries: z.array(offer).min(1).max(100),
+  entries: z.array(offer).min(0).max(100),
 }).refine(value => new Set(value.entries.map(item => item.card.id)).size === value.entries.length)
-const maxIndex = 1024 * 1024
+/** Largest accepted catalog document in bytes. */
+export const maxIndex = 1024 * 1024
 const root = 'https://' + distribution.host + '/' + distribution.experts
 
 /** Host-only profile and pinned skill contents. */
 export type ExpertPack = z.infer<typeof packSchema>
-/** One advertised public pack with a signed digest and dependency revisions. */
+/** One advertised public pack with an expected digest and dependency revisions. */
 export type CatalogEntry = z.infer<typeof offer>
-/** Signed directory and pack bytes retained to verify an offline installation on every restart. */
-export const receiptSchema = z.strictObject({ manifest: z.string().max(maxIndex * 2), body: z.string().max(4 * 1024 * 1024) })
-/** Durable signed inputs for an installed public expert. */
+const receiptBytes = { manifest: z.string().max(maxIndex * 2), body: z.string().max(4 * 1024 * 1024) }
+/** Unmarked receipts always require the OSS signature. Enterprise receipts belong to one issuer and employee. */
+export const receiptSchema = z.union([
+  z.strictObject(receiptBytes),
+  z.strictObject({ ...receiptBytes, source: z.literal('enterprise'), origin: z.string().max(2048), owner: z.string().regex(/^[a-f0-9]{64}$/u) }),
+])
+/** Durable catalog and pack bytes retained to restore an installed public expert offline. */
 export type Receipt = z.infer<typeof receiptSchema>
 
 /** Recoverable failures reported without disclosing the raw remote payload. */
@@ -90,10 +95,10 @@ export function bundledExperts(): Map<ExpertId, ExpertPack> {
 
 /**
  * Produce deterministic text-only artifacts for the publication allowlist.
- * @param pack - Reviewed bundle.
+ * @param pack - Reviewed bundle with the expert id as text or a validated identifier.
  * @returns Canonical bytes and complete catalog entry.
  */
-export function publicPack(pack: ExpertPack): { bytes: Buffer; entry: CatalogEntry } {
+export function publicPack(pack: z.input<typeof packSchema>): { bytes: Buffer; entry: CatalogEntry } {
   const canonical = packSchema.parse(pack)
   const bytes = Buffer.from(JSON.stringify(canonical) + '\n')
   return { bytes, entry: offer.parse({
@@ -115,16 +120,34 @@ export function verifyCatalog(bytes: Buffer, key = distributionKeys.experts): z.
   catch (cause) { throw new ExpertFailure('integrity', cause) }
 }
 
+/** Signed catalog envelope accepted from a trusted connection: the signature member is not consulted. */
+const trustedEnvelope = z.strictObject({ release: z.record(z.string(), z.unknown()), signature: z.string().optional() })
+
 /**
- * Verify body, role metadata, every dependency and exact version on installation and on offline reload.
+ * Parse a catalog received over an authenticated connection (the enterprise backend). No publisher
+ * key is consulted: the connection is the trust anchor, and the directory schema and per-pack
+ * digest checks still apply.
+ * @param bytes - Catalog envelope, with or without a signature member.
+ * @returns Validated public catalog.
+ */
+export function parseTrustedCatalog(bytes: Buffer): z.infer<typeof index> {
+  if (bytes.length > maxIndex) throw new ExpertFailure('integrity')
+  try {
+    const parsed: unknown = JSON.parse(bytes.toString('utf8'))
+    const envelope = trustedEnvelope.safeParse(parsed)
+    return index.parse(envelope.success ? envelope.data.release : parsed)
+  } catch (cause) { throw new ExpertFailure('integrity', cause) }
+}
+
+/**
+ * Check pack bytes against one catalog entry and the canonical bundle rules.
+ * @param catalog - Validated public catalog.
  * @param id - Selected expert identifier.
- * @param receipt - Previously downloaded signed catalog and pack.
- * @param key - Key supplied by the current build.
+ * @param bytes - Downloaded pack bytes.
  * @returns Complete verified role.
  */
-export function readReceipt(id: ExpertId, receipt: Receipt, key = distributionKeys.experts): ExpertPack {
-  const entry = verifyCatalog(Buffer.from(receipt.manifest, 'base64'), key).entries.find(item => item.card.id === id)
-  const bytes = Buffer.from(receipt.body, 'base64')
+function openPack(catalog: z.infer<typeof index>, id: ExpertId, bytes: Buffer): ExpertPack {
+  const entry = catalog.entries.find(item => item.card.id === id)
   if (!entry || bytes.length !== entry.size || createHash('sha256').update(bytes).digest('hex') !== entry.sha256) {
     throw new ExpertFailure('integrity')
   }
@@ -135,8 +158,62 @@ export function readReceipt(id: ExpertId, receipt: Receipt, key = distributionKe
   } catch (cause) { throw new ExpertFailure('integrity', cause) }
 }
 
+/**
+ * Verify body, role metadata, every dependency and exact version against a build-pinned signature.
+ * @param id - Selected expert identifier.
+ * @param receipt - Previously downloaded signed catalog and pack.
+ * @param key - Key supplied by the current build.
+ * @returns Complete verified role.
+ */
+export function readReceipt(id: ExpertId, receipt: Receipt, key = distributionKeys.experts): ExpertPack {
+  if ('source' in receipt) throw new ExpertFailure('integrity')
+  const catalog = verifyCatalog(Buffer.from(receipt.manifest, 'base64'), key)
+  return openPack(catalog, id, Buffer.from(receipt.body, 'base64'))
+}
+
+/**
+ * Recheck a receipt downloaded over an authenticated connection without consulting a publisher key.
+ * The digest, size, canonical bundle and skill list must still match the catalog entry.
+ * @param id - Selected expert identifier.
+ * @param receipt - Previously downloaded catalog and pack bytes.
+ * @param origin - Configured enterprise issuer.
+ * @param owner - Current employee scope.
+ * @returns Complete verified role.
+ */
+export function readTrustedReceipt(id: ExpertId, receipt: Receipt, origin: string, owner: string): ExpertPack {
+  if (!('source' in receipt) || receipt.origin !== origin || receipt.owner !== owner) throw new ExpertFailure('integrity')
+  const catalog = parseTrustedCatalog(Buffer.from(receipt.manifest, 'base64'))
+  return openPack(catalog, id, Buffer.from(receipt.body, 'base64'))
+}
+
+/** A verified catalog source. Both the anonymous OSS channel and the enterprise channel implement it. */
+export interface ExpertSource {
+  /**
+   * Fetch directory display metadata.
+   * @param signal - Catalog request lifetime.
+   * @returns Available offers.
+   */
+  list(signal: AbortSignal): Promise<ExpertCard[]>
+  /**
+   * Recheck the selection after consent. Never install a different revision on a stale click.
+   * @param id - Expert in the user's confirmation.
+   * @param revision - Confirmed expert revision.
+   * @param signal - Download lifetime.
+   * @returns The verified pack and its durable offline receipt.
+   */
+  acquire(id: ExpertId, revision: number, signal: AbortSignal): Promise<{ pack: ExpertPack; receipt: Receipt }>
+  /**
+   * Open an offline installation without touching the network.
+   * @param id - Locally selected expert.
+   * @param receipt - Durable catalog and pack bytes from this channel.
+   * @param owner - Current library scope.
+   * @returns Verified role.
+   */
+  restore(id: ExpertId, receipt: Receipt, owner: string): ExpertPack
+}
+
 /** Anonymous OSS reads with no profile paths or account information in the request. */
-export class PublicExperts {
+export class PublicExperts implements ExpertSource {
   constructor(private readonly fetcher: typeof fetch, private readonly key = distributionKeys.experts) {}
 
   private async read(path: string, limit: number, signal: AbortSignal): Promise<Buffer> {
@@ -146,7 +223,7 @@ export class PublicExperts {
   }
 
   /**
-   * Fetch only signed display metadata.
+   * Fetch display metadata from the anonymous OSS catalog.
    * @param signal - Catalog request lifetime.
    * @returns Available public offers.
    */
@@ -159,7 +236,7 @@ export class PublicExperts {
    * @param id - Expert in the user's confirmation.
    * @param revision - Confirmed expert revision.
    * @param signal - Download lifetime.
-   * @returns The verified pack and its signed offline receipt.
+   * @returns The verified pack and its durable offline receipt.
    */
   async acquire(id: ExpertId, revision: number, signal: AbortSignal): Promise<{ pack: ExpertPack; receipt: Receipt }> {
     const manifest = await this.read('latest.json', maxIndex, signal)
@@ -173,7 +250,7 @@ export class PublicExperts {
   /**
    * Open an offline installation using this deployment's key.
    * @param id - Locally selected expert.
-   * @param receipt - Durable signed files.
+   * @param receipt - Durable catalog and pack bytes.
    * @returns Verified role.
    */
   restore(id: ExpertId, receipt: Receipt): ExpertPack { return readReceipt(id, receipt, this.key) }

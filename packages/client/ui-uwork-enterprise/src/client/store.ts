@@ -22,6 +22,8 @@ export interface EnterpriseFace {
     readonly enterpriseConnection: HostObservable<ConnectionGeneration | undefined>
   }
   readonly signOut: (owner: string) => Promise<void>
+  /** Opens the Desktop sign-in window; present only when the hosting Desktop exposes the bridge. */
+  readonly openSignIn?: () => Promise<void>
   readonly enterOwner: (owner: string) => void
   readonly createManagedKey: (owner: string, expected: ManagedKeyBinding) => Promise<void>
 }

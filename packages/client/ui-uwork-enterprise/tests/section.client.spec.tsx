@@ -57,6 +57,32 @@ it.each(['signed-out', 'restoring'] as const)('renders %s without account-only c
   expect(view.getByRole('status').textContent).toBe(status === 'restoring' ? en.restoring : en.signedOut)
   expect(view.queryByRole('button', { name: en.signOut })).toBeNull()
 })
+it('offers the desktop sign-in entry while signed out only when the bridge exposes it', async () => {
+  const openSignIn = vi.fn(async () => {})
+  const signedOut: ResourceSnapshot<EnterpriseData> = { status: 'live', value: { ...account, identity: { status: 'signed-out' } }, failure: undefined }
+  const plain = props({ resource: signedOut })
+  const withoutBridge = render(<EnterpriseSection {...plain} />)
+  expect(withoutBridge.queryByRole('button', { name: en.signIn })).toBeNull()
+  cleanup()
+  const view = render(<EnterpriseSection {...plain} openSignIn={openSignIn} />)
+  const button = view.getByRole('button', { name: en.signIn })
+  expect(button.hasAttribute('disabled')).toBe(false)
+  fireEvent.click(button)
+  await waitFor(() => { expect(openSignIn).toHaveBeenCalledOnce() })
+})
+it.each(Object.entries(dictionaries))('reports a failed sign-in window in %s and lets the user retry', async (_locale, dictionary) => {
+  const openSignIn = vi.fn(async () => {}).mockRejectedValueOnce(new Error('private IPC details'))
+  const signedOut: ResourceSnapshot<EnterpriseData> = { status: 'live', value: { ...account, identity: { status: 'signed-out' } }, failure: undefined }
+  const view = render(<EnterpriseSection {...props({ resource: signedOut })} t={makeTranslate(dictionary)} openSignIn={openSignIn} />)
+  const button = view.getByRole('button', { name: dictionary.signIn })
+  fireEvent.click(button)
+  expect(button.hasAttribute('disabled')).toBe(true)
+  expect((await view.findByRole('alert')).textContent).toBe(dictionary.signInOpenFailed)
+  fireEvent.click(button)
+  await waitFor(() => { expect(button.hasAttribute('disabled')).toBe(false) })
+  expect(openSignIn).toHaveBeenCalledTimes(2)
+  expect(view.queryByRole('alert')).toBeNull()
+})
 it('retains details as stale after a resource failure and supports raw organization identity fallback', () => {
   const view = render(<EnterpriseSection {...props({ resource: { status: 'failed', value: { ...account, organizations: [] }, failure: undefined } })} />)
   expect(view.getByText(en.retained)).not.toBeNull()

@@ -9,6 +9,7 @@ namespace uninstall_report {
 struct Session {
     std::wstring text = INSTALLER_PRODUCT_NAME L" uninstall report\r\n";
     std::wstring path;
+    std::wstring desktopHome;
     bool issues = false;
     bool mainBlocked = false;
     uninstall_data::Handles pinned;
@@ -169,16 +170,37 @@ inline int Show(HWND parent, Session& session, int mode, LPCWSTR title, LPCWSTR 
     return pressed;
 }
 
+// Only distributions with a product default use the trimmed DSH_DESKTOP_HOME override.
+inline DWORD DesktopHome(LPCWSTR fallback, std::wstring& home) {
+    home.clear();
+    if (!fallback || !*fallback) return ERROR_SUCCESS;
+    WCHAR buffer[32768];
+    SetLastError(ERROR_SUCCESS);
+    const DWORD length = GetEnvironmentVariableW(L"DSH_DESKTOP_HOME", buffer, ARRAYSIZE(buffer));
+    if (!length) {
+        const DWORD error = GetLastError();
+        if (error && error != ERROR_ENVVAR_NOT_FOUND) return error;
+    }
+    if (length >= ARRAYSIZE(buffer)) return ERROR_INSUFFICIENT_BUFFER;
+    const std::wstring value(buffer, length);
+    // Match String.trim() in resolveProductHome, including ideographic spaces.
+    constexpr LPCWSTR whitespace = L" \t\r\n\v\f\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005"
+        L"\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+    const auto start = value.find_first_not_of(whitespace);
+    home = start == std::wstring::npos ? fallback : value.substr(start, value.find_last_not_of(whitespace) - start + 1);
+    return ERROR_SUCCESS;
+}
+
 // Pin every ancestor and reject shell roots/ancestors before any payload removal.
-inline DWORD Prepare(Session& session, LPCWSTR directory, LPCWSTR protectedRoot, bool& homeFailure) {
+inline DWORD Prepare(Session& session, LPCWSTR directory, LPCWSTR protectedRoot, LPCWSTR& blockedHome) {
     std::wstring path;
     if (!uninstall_data::Normalize(directory, path)) return ERROR_INVALID_NAME;
-    if (protectedRoot && *protectedRoot) {
-        homeFailure = true;
-        std::wstring home;
-        if (!uninstall_data::NormalizeHome(protectedRoot, home)) return ERROR_INVALID_NAME;
-        if (uninstall_data::Contains(path, home) || uninstall_data::Contains(home, path)) return ERROR_ACCESS_DENIED;
-        homeFailure = false;
+    for (auto root : {protectedRoot, session.desktopHome.c_str()}) {
+        const DWORD error = uninstall_data::CheckHome(path, root);
+        if (error) {
+            blockedHome = root;
+            return error;
+        }
     }
     const KNOWNFOLDERID* folders[] = {&FOLDERID_Profile, &FOLDERID_RoamingAppData, &FOLDERID_LocalAppData,
         &FOLDERID_Desktop, &FOLDERID_Documents, &FOLDERID_Downloads, &FOLDERID_Pictures, &FOLDERID_Music,
@@ -245,10 +267,20 @@ extern "C" __declspec(dllexport) uninstall_report::Session* __cdecl UninstallBeg
     if (session) session->path = path;
     return session;
 }
-extern "C" __declspec(dllexport) DWORD __cdecl UninstallPrepare(uninstall_report::Session* session, LPCWSTR path, LPCWSTR home) {
-    bool homeFailure = false;
-    const DWORD error = uninstall_report::Prepare(*session, path, home, homeFailure);
-    if (error) uninstall_report::Add(*session, homeFailure ? L"Validate DSH_HOME; no deletion started" : L"Validate removal scope; no deletion started", homeFailure ? home : path, error);
+extern "C" __declspec(dllexport) DWORD __cdecl UninstallPrepare(uninstall_report::Session* session, LPCWSTR path,
+    LPCWSTR home, LPCWSTR desktopDefault) {
+    const DWORD readError = uninstall_report::DesktopHome(desktopDefault, session->desktopHome);
+    if (readError) {
+        uninstall_report::Add(*session, L"Read DSH_DESKTOP_HOME; no deletion started", path, readError);
+        return readError;
+    }
+    LPCWSTR blockedHome = nullptr;
+    const DWORD error = uninstall_report::Prepare(*session, path, home, blockedHome);
+    if (error) {
+        LPCWSTR operation = L"Validate removal scope; no deletion started";
+        if (blockedHome) operation = blockedHome == home ? L"Validate DSH_HOME; no deletion started" : L"Validate DSH_DESKTOP_HOME; no deletion started";
+        uninstall_report::Add(*session, operation, blockedHome ? blockedHome : path, error);
+    }
     return error;
 }
 extern "C" __declspec(dllexport) DWORD __cdecl UninstallPayload(uninstall_report::Session* session, LPCWSTR path, LPCWSTR executable, LPCWSTR uninstaller) {
@@ -257,7 +289,7 @@ extern "C" __declspec(dllexport) DWORD __cdecl UninstallPayload(uninstall_report
 }
 extern "C" __declspec(dllexport) void __cdecl UninstallData(uninstall_report::Session* session, LPCWSTR path, LPCWSTR installation, LPCWSTR home) {
     uninstall_data::Failures failures;
-    const DWORD error = uninstall_data::Remove(path, installation, home, &failures);
+    const DWORD error = uninstall_data::Remove(path, installation, home, &failures, session->desktopHome.c_str());
     if (error && failures.empty()) uninstall_report::Add(*session, L"Remove data directory", path, error);
     uninstall_report::Collect(*session, failures);
 }

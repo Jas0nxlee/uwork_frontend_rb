@@ -7,7 +7,8 @@
 #include "../installer/uninstall-data.h"
 
 extern "C" __declspec(dllimport) void* __cdecl UninstallBegin(LPCWSTR);
-extern "C" __declspec(dllimport) DWORD __cdecl UninstallPrepare(void*, LPCWSTR, LPCWSTR);
+extern "C" __declspec(dllimport) DWORD __cdecl UninstallPrepare(void*, LPCWSTR, LPCWSTR, LPCWSTR);
+extern "C" __declspec(dllimport) void __cdecl UninstallData(void*, LPCWSTR, LPCWSTR, LPCWSTR);
 extern "C" __declspec(dllimport) DWORD __cdecl UninstallPayload(void*, LPCWSTR, LPCWSTR, LPCWSTR);
 extern "C" __declspec(dllimport) int __cdecl UninstallFinish(void*, LPCWSTR, LPCWSTR);
 
@@ -58,6 +59,27 @@ int wmain(int argc, wchar_t** argv) {
     assert(uninstall_data::Remove(data.c_str(), installation.c_str(), slashHome.c_str()) == ERROR_ACCESS_DENIED);
     assert(Exists(cache + L"\\CURRENT"));
 
+    // A product override and a different inherited home must both survive auxiliary cleanup.
+    const std::wstring report = root + L"\\report.txt";
+    const std::wstring legacy = root + L"\\legacy";
+    const std::wstring unrelated = root + L"\\unrelated";
+    assert(CreateDirectoryW(legacy.c_str(), nullptr));
+    assert(CreateDirectoryW(unrelated.c_str(), nullptr));
+    assert(SetEnvironmentVariableW(L"DSH_DESKTOP_HOME", (L" \t" + slashHome + L"\u3000").c_str()));
+    void* product = UninstallBegin(report.c_str());
+    assert(product);
+    assert(UninstallPrepare(product, installation.c_str(), legacy.c_str(), L"~/.uwork/harness-preview") == ERROR_SUCCESS);
+    UninstallData(product, data.c_str(), installation.c_str(), legacy.c_str());
+    UninstallData(product, legacy.c_str(), installation.c_str(), legacy.c_str());
+    UninstallData(product, unrelated.c_str(), installation.c_str(), legacy.c_str());
+    assert(Exists(cache + L"\\CURRENT"));
+    assert(Exists(legacy));
+    assert(!Exists(unrelated));
+    assert(UninstallFinish(product, installation.c_str(), L"uninstall.exe") == 1);
+    assert(DeleteFileW(report.c_str()));
+    assert(RemoveDirectoryW(legacy.c_str()));
+    assert(CreateDirectoryW(installation.c_str(), nullptr));
+
     // Unsupported protection roots stop before deleting any contents, even if they name a shared descendant.
     for (auto home : {L"\\\\server\\share", L"\\\\server\\share\\home", L"\\\\?\\UNC\\server\\share"}) {
         assert(uninstall_data::Remove(data.c_str(), installation.c_str(), home) == ERROR_INVALID_NAME);
@@ -104,10 +126,10 @@ int wmain(int argc, wchar_t** argv) {
     assert(uninstall_data::Remove(data.c_str(), installation.c_str(), (root + L"\\elsewhere").c_str()) == ERROR_SUCCESS);
     assert(!Exists(data));
     // Exercise the shipped helper: a busy executable keeps the retry entry; auxiliary residue is reportable.
-    const std::wstring report = root + L"\\report.txt";
     void* session = UninstallBegin(report.c_str());
     assert(session);
-    assert(UninstallPrepare(session, installation.c_str(), nullptr) == ERROR_SUCCESS);
+    assert(SetEnvironmentVariableW(L"DSH_DESKTOP_HOME", L"relative/home"));
+    assert(UninstallPrepare(session, installation.c_str(), nullptr, nullptr) == ERROR_SUCCESS);
     File(installation + L"\\app.exe");
     File(installation + L"\\uninstall.exe");
     File(installation + L"\\aux.log");
@@ -141,7 +163,7 @@ int wmain(int argc, wchar_t** argv) {
         assert(CreateDirectoryW(installation.c_str(), nullptr));
         void* alternate = UninstallBegin(report.c_str());
         assert(alternate);
-        assert(UninstallPrepare(alternate, installation.c_str(), home) == ERROR_SUCCESS);
+        assert(UninstallPrepare(alternate, installation.c_str(), home, nullptr) == ERROR_SUCCESS);
         assert(UninstallFinish(alternate, installation.c_str(), L"uninstall.exe") == 0);
         assert(!Exists(installation));
     }
@@ -149,8 +171,13 @@ int wmain(int argc, wchar_t** argv) {
     void* protectedSession = UninstallBegin(report.c_str());
     std::wstring slashInstall = installation;
     for (auto& character : slashInstall) if (character == L'\\') character = L'/';
-    assert(UninstallPrepare(protectedSession, installation.c_str(), slashInstall.c_str()) == ERROR_ACCESS_DENIED);
-    assert(UninstallPrepare(protectedSession, installation.c_str(), L"relative/home") == ERROR_INVALID_NAME);
+    assert(UninstallPrepare(protectedSession, installation.c_str(), slashInstall.c_str(), nullptr) == ERROR_ACCESS_DENIED);
+    assert(UninstallPrepare(protectedSession, installation.c_str(), L"relative/home", nullptr) == ERROR_INVALID_NAME);
+    assert(UninstallPrepare(protectedSession, installation.c_str(), nullptr, L"~/.uwork/harness-preview") == ERROR_INVALID_NAME);
+    assert(SetEnvironmentVariableW(L"DSH_DESKTOP_HOME", (slashInstall + L"/home").c_str()));
+    assert(UninstallPrepare(protectedSession, installation.c_str(), nullptr, L"~/.uwork/harness-preview") == ERROR_ACCESS_DENIED);
+    assert(SetEnvironmentVariableW(L"DSH_DESKTOP_HOME", L" \t "));
+    assert(UninstallPrepare(protectedSession, installation.c_str(), nullptr, slashInstall.c_str()) == ERROR_ACCESS_DENIED);
     UninstallPersist(protectedSession);
     reportFile = CreateFileW(report.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     assert(reportFile != INVALID_HANDLE_VALUE);
@@ -158,6 +185,7 @@ int wmain(int argc, wchar_t** argv) {
     assert(ReadFile(reportFile, contents, sizeof(contents) - 1, &length, nullptr));
     CloseHandle(reportFile);
     assert(strstr(contents, "Validate DSH_HOME"));
+    assert(strstr(contents, "Validate DSH_DESKTOP_HOME"));
     assert(strstr(contents, "relative/home"));
     assert(DeleteFileW(report.c_str()));
     assert(RemoveDirectoryW(installation.c_str()));
@@ -172,7 +200,7 @@ int wmain(int argc, wchar_t** argv) {
     const std::wstring longUninstaller = L"\\\\?\\" + longDirectory + L"\\uninstall.exe";
     File(longUninstaller);
     void* longSession = UninstallBegin(report.c_str());
-    assert(UninstallPrepare(longSession, longDirectory.c_str(), nullptr) == ERROR_SUCCESS);
+    assert(UninstallPrepare(longSession, longDirectory.c_str(), nullptr, nullptr) == ERROR_SUCCESS);
     assert(UninstallFinish(longSession, longDirectory.c_str(), L"uninstall.exe") == 0);
     assert(!Exists(longUninstaller));
     assert(!Exists(L"\\\\?\\" + longDirectory));

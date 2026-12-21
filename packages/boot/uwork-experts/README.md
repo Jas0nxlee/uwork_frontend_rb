@@ -23,7 +23,9 @@ The UWork desktop bundle supplies six offline experts. Each employee or personal
 <a id="use-this-package"></a>
 ## Use this package
 
-Browse with `list(false)`, explicitly fetch public offers with `list(true)` and confirm the source, expert id and revision with `summon`. The Host derives each preset from `template` (default `standard`). An absolute `directory` overrides the profile’s `experts` directory. Without either location, installations last for the Host lifetime. `timeoutMs` bounds catalog operations.
+Browse offline with `list(false)`, fetch the selected catalog with `list(true)` and confirm the source, expert id and revision with `summon`. The default `online.source` is `oss`. For `enterprise`, set `online.baseUrl` to the sign-in issuer’s HTTPS origin, including any nonstandard port. The Host derives each preset from `template` (default `standard`). An absolute `directory` overrides the profile’s `experts` directory. Without either location, installations last for the Host lifetime. `timeoutMs` bounds catalog operations.
+
+UWork Next selects the enterprise catalog by default. Checking for updates sends the current employee token to `https://pivot.ucas.com.cn:23090/api/client/experts/`. Installing or updating an online expert also requests the selected expert id and revision. Browse and summon bundled experts locally to avoid those requests. Offline receipts store the catalog, pack, issuer origin and a digest of the organization and employee ids without the token.
 
 Call `recall` with the account-specific preset and installed revision to withdraw an idle expert from direct selection and delegation. Busy roles and stale confirmations are rejected. A failed index write restores the previous roster. Session logs and workspace membership survive recall. Summon the same expert to resume its conversations. Online-only packs require a fresh download.
 
@@ -33,7 +35,7 @@ Call `recall` with the account-specific preset and installed revision to withdra
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Host verifies a signed directory, each selected digest and the exact skill list. Receipts support offline restoration. Updating an idle role holds each Agent in maintenance until its Sessions rebind under the same preset id and the replacement is saved. Pending input waits for the update or rollback. An activation or storage failure restores the previous composition. Direct Session creation also records the authenticated employee in a local receipt, separate from public content.
+The Host verifies the catalog schema, each selected digest and the exact skill list. Unmarked receipts always require the OSS signature under the build-pinned key, even when the enterprise catalog is selected. Enterprise downloads use the authenticated connection. Their receipts restore offline only for the original issuer and employee. Switching to OSS leaves those receipts on disk and the roles inactive. Updating an idle role holds each Agent in maintenance until its Sessions rebind under the same preset id and the replacement is saved. Pending input waits for the update or rollback. An activation or storage failure restores the previous composition. Direct Session creation also records the authenticated employee in a local receipt, separate from public content.
 
 </details>
 
@@ -78,7 +80,7 @@ A roster change can replace earlier tool definitions. Results and completion mes
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Online discovery requires a build with a pinned public catalog key. Existing local roles remain available without network access.
+- The anonymous OSS catalog needs a build with a pinned public catalog key; the enterprise catalog does not. Existing local roles remain available without network access.
 
 <a id="dev-note"></a>
 ### Dev Note

@@ -1,0 +1,109 @@
+{
+  "format": "next-v1",
+  "roles": [
+    {
+      "id": "hardware-design-engineer",
+      "revision": 1,
+      "sha256": "a0091103b8d2b5fe941ef04dc3b3252bd5b9a737e03bc197af2973727594c594",
+      "size": 40503,
+      "skills": [
+        {
+          "id": "schematic-bom-review",
+          "revision": 1
+        },
+        {
+          "id": "component-selection-alternates",
+          "revision": 1
+        },
+        {
+          "id": "derating-thermal-check",
+          "revision": 1
+        },
+        {
+          "id": "pcb-rule-check",
+          "revision": 1
+        },
+        {
+          "id": "basic-circuit-block-design",
+          "revision": 1
+        }
+      ]
+    },
+    {
+      "id": "embedded-software-engineer",
+      "revision": 1,
+      "sha256": "c8e5609f4dfb0832b8749e95b59c5f6cf9ea70d6a964663427213abd1377f08b",
+      "size": 30809,
+      "skills": [
+        {
+          "id": "embedded-code-implementation",
+          "revision": 1
+        },
+        {
+          "id": "static-analysis-coding-review",
+          "revision": 1
+        },
+        {
+          "id": "change-impact-analysis",
+          "revision": 1
+        },
+        {
+          "id": "interface-protocol-conformance",
+          "revision": 1
+        },
+        {
+          "id": "test-coverage-review",
+          "revision": 1
+        }
+      ]
+    },
+    {
+      "id": "quality-compliance-engineer",
+      "revision": 1,
+      "sha256": "882c9217ccbc48e2e2cabc0d6106b8c9f3d466efb800fbae9836f168598d6535",
+      "size": 35696,
+      "skills": [
+        {
+          "id": "standard-clause-audit",
+          "revision": 1
+        },
+        {
+          "id": "quality-problem-zeroing",
+          "revision": 1
+        },
+        {
+          "id": "quality-system-document-review",
+          "revision": 1
+        },
+        {
+          "id": "technical-state-configuration-review",
+          "revision": 1
+        }
+      ]
+    },
+    {
+      "id": "document-knowledge-engineer",
+      "revision": 1,
+      "sha256": "743f70b3657b43c0dfc2897c42b2acb063c2ac0f4bf757eb2e43f758e66a6fa2",
+      "size": 32109,
+      "skills": [
+        {
+          "id": "office-deliverable-generation",
+          "revision": 1
+        },
+        {
+          "id": "document-parsing-structuring",
+          "revision": 1
+        },
+        {
+          "id": "knowledge-retrieval-research",
+          "revision": 1
+        },
+        {
+          "id": "technical-writing-review",
+          "revision": 1
+        }
+      ]
+    }
+  ]
+}

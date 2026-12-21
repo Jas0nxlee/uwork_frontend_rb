@@ -396,11 +396,12 @@ export class UworkModelProvisioning extends TypertRemoteService {
     return work
   }
 
-  private retry(attempt: number): void {
+  private retry(attempt: number): boolean {
     const delay = this.retryDelays[attempt]
-    if (delay === undefined || this.lifetime.signal.aborted) return
+    if (delay === undefined || this.lifetime.signal.aborted) return false
     this.retryTimer = setTimeout(() => { void this.refreshOnce(attempt + 1) }, delay)
     this.retryTimer.unref()
+    return true
   }
 
   /** Explicit user action; a durable unknown key outcome prevents another create POST.
@@ -428,7 +429,12 @@ export class UworkModelProvisioning extends TypertRemoteService {
         if (observation !== this.observation) return { status: 'error', reason: 'unavailable' }
       }
       const next = await this.syncCurrent(createKey, signal, expectedBinding)
-      if (observation === this.observation) this.state = next
+      if (observation === this.observation) {
+        this.state = next
+        // An unreadable existing key is not authorization to create a replacement.
+        // Keep the committed preview only while a bounded read retry is pending.
+        if (!createKey && next.status === 'key-unavailable' && this.retry(attempt)) this.offline = true
+      }
     }
     catch (error) {
       if (!createKey && signal.aborted && observation === this.observation) {

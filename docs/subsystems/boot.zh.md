@@ -757,8 +757,8 @@ Public cards and employee-specific activation.
 
 ```ts cordis-catalog
 /**
- * Browse bundled and previously acquired experts offline, or check signed public offers explicitly.
- * @param online - Read the public directory when true.
+ * Browse bundled and previously acquired experts offline, or check the selected catalog explicitly.
+ * @param online - Read the configured online catalog when true.
  * @param signal - Caller lifetime.
  * @returns Current employee's visible role cards and installed revisions.
  */

@@ -1,0 +1,1 @@
+文档解析与结构化：按格式选已有能力（pypdf/docx/openpyxl/pptx、pdftotext -layout、OCR 仅当已安装），输出带真实页码与来源的事实提取表，抽查渲染原页校验；不假装读出扫描件，不擅自装库。

@@ -111,7 +111,7 @@ export class ExpertStore {
    * @param owner - Account scope.
    * @param id - Selected role.
    * @param previous - Expected installed revision.
-   * @param next - Confirmed revision and optional signed offline files, or undefined to recall the role.
+   * @param next - Confirmed revision and optional offline receipt files, or undefined to recall the role.
    * @param signal - Cancels work up to the atomic write.
    */
   async save(owner: string, id: ExpertId, previous: number | undefined,

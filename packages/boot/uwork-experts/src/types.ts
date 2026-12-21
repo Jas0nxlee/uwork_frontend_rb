@@ -45,6 +45,7 @@ export interface ExpertCatalog {
 
 /** Stable user-facing failure categories, translated by the page. */
 export type ExpertProblem = 'busy' | 'changed' | 'unavailable' | 'integrity' | 'unconfigured' | 'storage' | 'activation'
+  | 'signin' | 'entitled' | 'forbidden'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {

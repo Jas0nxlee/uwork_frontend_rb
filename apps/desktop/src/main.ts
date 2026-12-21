@@ -644,7 +644,7 @@ async function main(): Promise<void> {
           authenticated = state.status === 'signed-in'
           if (quitting || nativeState === null || !signedOut || !enteredWorkspace) return
           enteredWorkspace = false
-          void nativeAuthorization.withdraw().then(showWelcome).catch((error: unknown) => { console.error('Native authorization entry unavailable', error) })
+          void nativeAuthorization.withdraw().then(() => showWelcome()).catch((error: unknown) => { console.error('Native authorization entry unavailable', error) })
         })
         analyticsEnabled = await welcomeBackend.analyticsEnabled().catch(() => false)
         if (!reportedLaunch) { reportedLaunch = true; void track('desktop_app_launch', {}) }
@@ -1587,9 +1587,9 @@ async function main(): Promise<void> {
       else window.minimize()
     })()
   }
-  const bindLinuxClose = (window: BrowserWindow, businessClose: () => boolean): void => {
+  const bindLinuxClose = (window: BrowserWindow, businessClose: () => boolean, returnToWorkspace = false): void => {
     window.on('close', (event) => {
-      if (linuxCloseAllowed(businessClose)) return
+      if (linuxCloseAllowed(businessClose) || (returnToWorkspace && !updateDialog.isOpen)) return
       event.preventDefault()
       if (updateDialog.isOpen) { updateDialog.focus(); return }
       app.quit()
@@ -1603,7 +1603,10 @@ async function main(): Promise<void> {
         return
       }
       if (action === 'minimize') { window.minimize(); return }
-      if (action === 'dismiss') dismissLinuxWindow(window, businessClose)
+      if (action === 'dismiss') {
+        if (returnToWorkspace) window.close()
+        else dismissLinuxWindow(window, businessClose)
+      }
     }
     ipcMain.on(DESKTOP_IPC.linuxCaption, caption)
     window.once('closed', () => { ipcMain.removeListener(DESKTOP_IPC.linuxCaption, caption) })
@@ -1700,7 +1703,7 @@ async function main(): Promise<void> {
     }
   }
   let openingWelcome: Promise<void> | undefined
-  const showWelcome = (): Promise<void> => {
+  const showWelcome = (reopen = false): Promise<void> => {
     if (quitting) return Promise.resolve()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) {
       if (!welcomeWindow.isVisible()) void track('auth_page_view', {})
@@ -1709,7 +1712,7 @@ async function main(): Promise<void> {
       return Promise.resolve()
     }
     openingWelcome ??= (async () => {
-      welcomeWindow = await openWelcomeWindow(locale, {
+      const window = await openWelcomeWindow(locale, {
         analytics: track,
         analyticsEnabled: () => Promise.resolve(analyticsEnabled),
         takeNotice: () => {
@@ -1741,8 +1744,15 @@ async function main(): Promise<void> {
         },
         skip: enterWorkspace,
       }, (window) => { nativeAuthorization.attach(window) })
-      const window = welcomeWindow
-      if (process.platform === 'linux') bindLinuxClose(window, () => enteredWorkspace)
+      if (window.isDestroyed()) throw new Error('desktop welcome: window closed during startup')
+      welcomeWindow = window
+      // Keep the workspace available until the shared window has loaded successfully.
+      const fromWorkspace = reopen && enteredWorkspace && !isQuitting() && !recovery.active
+      if (fromWorkspace) {
+        enteredWorkspace = false
+        refreshApplicationMenu()
+      }
+      if (process.platform === 'linux') bindLinuxClose(window, () => enteredWorkspace, fromWorkspace)
       window.once('closed', () => {
         void welcomeBackend?.account.state().then((state) => {
           if (state.attempt !== null && !enteredWorkspace) return welcomeBackend?.account.cancel(state.attempt.id)
@@ -1752,6 +1762,11 @@ async function main(): Promise<void> {
       window.once('closed', () => {
         if (welcomeWindow === window) welcomeWindow = undefined
         if (enteredWorkspace || recovery.active || (process.platform === 'linux' && (quitting || shellInstallerOwnsQuit || sessionEnding))) return
+        if (fromWorkspace && !quitting) {
+          // A sign-in window reopened from the workspace returns there when dismissed.
+          void enterWorkspace().catch((error: unknown) => { reportFatal(error, 'main') })
+          return
+        }
         // Nothing runs before the workspace opens. macOS keeps the Dock convention and drops the
         // unused main window so the next activation rebuilds the welcome; elsewhere the close quits.
         if (process.platform === 'darwin') mainWindow?.destroy()
@@ -1762,6 +1777,10 @@ async function main(): Promise<void> {
     })().finally(() => { openingWelcome = undefined })
     return openingWelcome
   }
+  ipcMain.handle(DESKTOP_IPC.signInOpen, async (event) => {
+    assertProductSender(event)
+    if (!quitting && !recovery.active) await showWelcome(enteredWorkspace)
+  })
   const openInitialWindow = async (): Promise<void> => {
     if (quitting || recovery.active) return
     const state = await readWelcomeState()

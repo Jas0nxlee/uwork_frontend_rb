@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { desktopProduct, initializeDesktopHome } from '../src/product.ts'
+import { join, resolve } from 'node:path'
+import { DESKTOP_HOME_ENV, desktopProduct, initializeDesktopHome, productDefaultHome, resolveProductHome } from '../src/product.ts'
 
 const product = {
   name: 'UWork Next Preview', appId: 'io.github.jas0nxlee.uwork.next',
@@ -30,10 +30,33 @@ describe('desktop distribution identity', () => {
     expect(desktopProduct({ dshDesktopProduct: product })).toEqual(product)
   })
 
-  it('preserves an explicit home and unrelated shared agent configuration', () => {
-    const environment = { DSH_HOME: '/explicit/home', DSH_AGENTS_HOME: '/shared/agents' }
+  it('ignores an inherited DSH_HOME from another distribution and keeps unrelated shared agent configuration', () => {
+    const environment = { DSH_HOME: '/native/distribution/home', DSH_AGENTS_HOME: '/shared/agents' }
     initializeDesktopHome({ dshDesktopProduct: product }, environment)
-    expect(environment).toEqual({ DSH_HOME: '/explicit/home', DSH_AGENTS_HOME: '/shared/agents' })
+    expect(environment).toEqual({
+      DSH_HOME: join(homedir(), '.uwork', 'harness-preview'), DSH_AGENTS_HOME: '/shared/agents',
+    })
+  })
+
+  it('honors only the product-scoped home override and expands its tilde', () => {
+    const environment: NodeJS.ProcessEnv = { DSH_HOME: '/native/distribution/home', DSH_DESKTOP_HOME: '~/uwork-alt' }
+    initializeDesktopHome({ dshDesktopProduct: product }, environment)
+    expect(environment).toEqual({ DSH_HOME: join(homedir(), 'uwork-alt'), DSH_DESKTOP_HOME: '~/uwork-alt' })
+
+    const blank: NodeJS.ProcessEnv = { DSH_HOME: '/native/distribution/home', DSH_DESKTOP_HOME: '   ' }
+    initializeDesktopHome({ dshDesktopProduct: product }, blank)
+    expect(blank.DSH_HOME).toBe(join(homedir(), '.uwork', 'harness-preview'))
+  })
+
+  it('resolves the product default and product-scoped overrides', () => {
+    const decoded = desktopProduct({ dshDesktopProduct: product })
+    if (decoded === undefined) throw new Error('expected product metadata')
+    const expected = join(homedir(), '.uwork', 'harness-preview')
+    expect(productDefaultHome(decoded)).toBe(expected)
+    expect(resolveProductHome(decoded, {})).toBe(expected)
+    expect(resolveProductHome(decoded, { DSH_HOME: '/native/home' })).toBe(expected)
+    expect(resolveProductHome(decoded, { DSH_DESKTOP_HOME: '/products/home' })).toBe(resolve('/products/home'))
+    expect(resolveProductHome(decoded, { [DESKTOP_HOME_ENV]: '  ' })).toBe(expected)
   })
 
   it('retains ordered product bundles without adding them to an ordinary distribution', () => {

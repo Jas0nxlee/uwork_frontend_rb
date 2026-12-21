@@ -34,6 +34,9 @@ it.each([true, false])('owns safe namespace and resource lifetimes (declaration 
   ctx.provide('connection', { generation } as never)
   const providers: Array<ResourceProvider<'uwork-enterprise' | 'uwork-enterprise-models'>> = []
   ctx.provide('resources', { register: (provider: ResourceProvider<'uwork-enterprise' | 'uwork-enterprise-models'>) => { providers.push(provider); return () => {} } } as never)
+  const openSignIn = vi.fn(async () => {})
+  vi.stubGlobal('dshDesktop', { openSignIn })
+  onTestFinished(() => { vi.unstubAllGlobals() })
   const declare = () => ctx.effect(() => slots.register({ name: 'root', children: { 'settings.section': { kind: 'list', scope: 'root' } } } as never, () => null))
   let undeclare = first ? declare() : undefined
   const fiber = ctx.plugin({ inject, apply }); await fiber.await()
@@ -41,6 +44,7 @@ it.each([true, false])('owns safe namespace and resource lifetimes (declaration 
   const entry = slots.entries('settings.section')[0]!
   expect(resolveSlotLabel(entry.options.label)).toBe('Enterprise account')
   const face = entry.inject!() as Partial<EnterpriseFace>
+  await face.openSignIn!(); expect(openSignIn).toHaveBeenCalledOnce()
   const expected = { orgId: 'org-a', userId: 'user-a', generation: 'gen-a' }
   const owner = JSON.stringify([1, expected.orgId, expected.userId, expected.generation])
   await face.createManagedKey!(owner, expected)

@@ -1,0 +1,1 @@
+办公文档交付物生成（Word/Excel/PPT）：先加载 office 技能与 load_workspace_dependencies 提供的 Python 库，按模板定大纲再生成，遵守 run 级编辑/CJK 字体/公式重算/PPT 必须渲染的约束，生成后渲染校验并用 present 交付。

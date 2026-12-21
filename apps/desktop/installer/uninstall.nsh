@@ -1,5 +1,6 @@
 ; Electron user data and updater downloads leave with the application; the Harness home is never touched.
 !include FileFunc.nsh
+!define /ifndef DSH_PRODUCT_HOME ""
 Var UnTarget
 Var UnHome
 Var UnSession
@@ -42,8 +43,9 @@ Function un.BeginCleanup
     SetErrorLevel 2
     Quit
   ${EndIf}
+  ; Product builds also resolve DSH_DESKTOP_HOME in the helper, without the NSIS string length limit.
   ReadEnvStr $UnHome DSH_HOME
-  System::Call '$PLUGINSDIR\window-frame.dll::UninstallPrepare(p $UnSession, w "$INSTDIR", w "$UnHome") i.r0 ?c'
+  System::Call '$PLUGINSDIR\window-frame.dll::UninstallPrepare(p $UnSession, w "$INSTDIR", w "$UnHome", w "${DSH_PRODUCT_HOME}") i.r0 ?c'
   ${If} $0 != 0
     StrCpy $UnMode 4
     StrCpy $UnHeading "$(INSTALLER_UNINSTALL_INCOMPLETE)"
@@ -126,8 +128,6 @@ Function un.CleanData
   ${IfNot} ${Errors}
     Return
   ${EndIf}
-  ; Only a DSH_HOME published as a Windows environment variable is visible here.
-  ReadEnvStr $UnHome DSH_HOME
   ClearErrors
   !ifdef DSH_PRODUCT_USER_DATA
     ${If} $UnHome == ""

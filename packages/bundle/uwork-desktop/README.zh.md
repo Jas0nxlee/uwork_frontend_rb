@@ -33,7 +33,7 @@ UWork 桌面版默认关闭[产品统计](../../client/product-analytics/README.
 
 模型达到单次输出上限后，UWork 会在同一轮最多自动续写三次。可随时在桌面端或已连接的手机上停止。用尽次数后再次截断，可在桌面端点击**继续生成**，或在任一端发送“继续”。每次续写都会再次请求模型并消耗 token。
 
-打开[专家广场](../../client/ui-uwork-experts/README.zh.md)，可以召唤六位预置专家、发起项目对话或获取经过验证的公开更新。主助手可向已召唤的专家委派任务。
+打开[专家广场](../../client/ui-uwork-experts/README.zh.md)，可以召唤六位预置专家或发起项目对话。登录有权限的企业账号后，可从企业专家目录检查更新。主助手可向已召唤的专家委派任务。
 
 本地 profile 必须能解析该 bundle 及其依赖。按以下顺序配置 profile 的 package.json：
 ```json

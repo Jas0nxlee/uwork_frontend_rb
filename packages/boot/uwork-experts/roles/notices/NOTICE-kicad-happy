@@ -1,0 +1,13 @@
+This role's skills ① 原理图与 BOM 交叉审查 (schematic-bom-review), ② 元器件选型与国产化替代 (component-selection-alternates) and ③ 降额与热设计核查 (derating-thermal-check) adapt methodology from the repository below. No source code or script is included in this pack.
+
+Source:
+- Repository: https://github.com/aklofas/kicad-happy
+- Paths: skills/bom/SKILL.md, skills/datasheets/SKILL.md, skills/lcsc/SKILL.md, skills/emc/SKILL.md
+- Copyright (c) 2025 Andrew Klofas
+- Licensed under the MIT License (see LICENSE-kicad-happy in this pack).
+
+Modifications:
+- Rewritten in Chinese as script-free review workflows: steps that relied on the upstream Python scripts are replaced by file reading, grep/read extraction and manual cross-checking.
+- Distributor APIs (LCSC/DigiKey/Mouser) and local script paths were removed; component parameters must come from the internal knowledge base.
+- Derating rules and thermal limits are not reproduced; they must be retrieved from the knowledge base.
+- Added knowledge-base retrieval rules (mcp__ucas-rag-v2__ tools) and scope limits for the hardware design engineer role.

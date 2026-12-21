@@ -9,9 +9,28 @@ import css from './Section.module.css'
 /** Standard settings, localization, resources and mutation shares. */
 export type EnterpriseSectionProps = PropsRuntime<'settings.section'> & PropsLocale<'uworkEnterprise'> & InjectFace<EnterpriseFace>
 
+function SignIn({ t, openSignIn, busy }: PropsLocale<'uworkEnterprise'> & {
+  openSignIn: EnterpriseSectionProps['openSignIn']
+  busy: boolean
+}): ReactNode {
+  const [state, setState] = useState<'idle' | 'opening' | 'failed'>('idle')
+  const signIn = useCallback(() => {
+    if (openSignIn === undefined || busy || state === 'opening') return
+    setState('opening')
+    void openSignIn().then(() => { setState('idle') }, () => { setState('failed') })
+  }, [busy, openSignIn, state])
+  return <>
+    {state === 'failed' ? <p role="alert" className={css.failure}>{t('signInOpenFailed')}</p>
+      : <p className={css.meta}>{t('returnToSignIn')}</p>}
+    {openSignIn !== undefined && <div className={css.actions}>
+      <Button variant="outline" size="sm" disabled={busy || state === 'opening'} onClick={signIn}>{t('signIn')}</Button>
+    </div>}
+  </>
+}
+
 /** Present account, organizations, and explicitly confirmed managed-key creation. */
 export function EnterpriseSection({
-  t, useResource, useMutations, useEnterpriseConnection, signOut, createManagedKey, enterOwner,
+  t, useResource, useMutations, useEnterpriseConnection, signOut, createManagedKey, enterOwner, openSignIn,
 }: EnterpriseSectionProps): ReactNode {
   const [revision, setRevision] = useState(0)
   const [confirmation, setConfirmation] = useState<{ owner: string; binding: ManagedKeyBinding } | null>(null)
@@ -75,7 +94,7 @@ export function EnterpriseSection({
           {mutations.signingOut && <span role="status" className={css.meta}>{t('signingOut')}</span>}
         </div>
       </>}
-      {identity.status === 'signed-out' && <p className={css.meta}>{t('returnToSignIn')}</p>}
+      {identity.status === 'signed-out' && <SignIn key={owner} t={t} openSignIn={openSignIn} busy={busy} />}
     </div>}
     {data !== undefined && <section className={css.card} aria-label={t('organizations')}>
       <h3 className={css.title}>{t('organizations')}</h3>

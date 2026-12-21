@@ -1,0 +1,1 @@
+UCAS 知识库检索守则（Next 桌面版）：确认工具表有 mcp__ucas-rag-v2__ 前缀，list_knowledge_bases 取 kb_id，search→read_passage→read_document_page 带页码引用，查不到就说明并列出关键词，冲突列两处，下载链接绑定申请者密钥。含工具表、参数、错误表与引用约定。

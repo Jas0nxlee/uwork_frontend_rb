@@ -1,5 +1,6 @@
 /** Expert plaza, account-scoped roles and direct task ownership for the UWork desktop profile. */
 import { isAbsolute, join } from 'node:path'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { Service, type Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -9,7 +10,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
-import { bundledExperts, displayCard, ExpertFailure, PublicExperts, type ExpertPack } from './catalog.ts'
+import { bundledExperts, displayCard, ExpertFailure, PublicExperts, type ExpertPack, type ExpertSource } from './catalog.ts'
+import { EnterpriseExperts } from './enterprise.ts'
 import { employeeScope, ExpertStore, libraryScope, presetName } from './ownership.ts'
 import { ExpertRuntime } from './runtime.ts'
 import type { ExpertCard, ExpertCatalog, ExpertId, ExpertOffer, ExpertRequest } from './types.ts'
@@ -20,8 +22,18 @@ export interface Config {
   readonly template: string
   /** Absolute per-profile state folder, defaulting to the active profile's expert directory. */
   readonly directory?: string
-  /** Request deadline for signed catalog and pack downloads. */
+  /** Request deadline for catalog and pack downloads. */
   readonly timeoutMs: number
+  /** Which online source the plaza's online actions read. Defaults to the legacy anonymous OSS catalog. */
+  readonly online?: OnlineSource
+}
+
+/** Selected online catalog channel. The enterprise channel requires a bare HTTPS origin. */
+export interface OnlineSource {
+  /** Legacy anonymous OSS catalog or the authenticated enterprise catalog. */
+  readonly source: 'oss' | 'enterprise'
+  /** Must match the sign-in issuer's HTTPS origin for enterprise. Ignored for OSS. */
+  readonly baseUrl?: string
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -38,9 +50,14 @@ export default class ExpertPlaza extends TypertRemoteService {
     template: z.string().min(1).default('standard'),
     directory: z.string().min(1),
     timeoutMs: z.natural().min(1).max(2147483647).default(30_000),
+    online: z.object({
+      source: z.union(['oss', 'enterprise'] as const).default('oss'),
+      baseUrl: z.string(),
+    }).default({ source: 'oss' }),
   })
   private readonly local = bundledExperts()
-  private readonly online = new PublicExperts(fetch)
+  private readonly oss = new PublicExperts(fetch)
+  private readonly online: ExpertSource
   private readonly store: ExpertStore
   private readonly runtime: ExpertRuntime
   private readonly lifetime = new AbortController()
@@ -55,6 +72,7 @@ export default class ExpertPlaza extends TypertRemoteService {
     const profile = ctx.get('profileContext')
     const root = options.directory ?? (profile ? join(profile.dir, 'experts') : undefined)
     if (root && !isAbsolute(root)) throw new ExpertFailure('storage')
+    this.online = this.selectSource(options.online)
     this.store = new ExpertStore(root)
     this.runtime = new ExpertRuntime(ctx, options.template, () => this.owner())
     ctx.effect(() => async () => {
@@ -62,6 +80,18 @@ export default class ExpertPlaza extends TypertRemoteService {
       await this.tail
       await this.runtime.dispose()
     }, 'uwork-experts.lifetime')
+  }
+
+  /**
+   * Choose the online catalog channel once at construction. An enterprise channel without a valid
+   * HTTPS origin is a configuration error rather than a silent fallback to the anonymous catalog.
+   * @param online - Validated plugin option.
+   * @returns The selected online source.
+   */
+  private selectSource(online: OnlineSource | undefined): ExpertSource {
+    if (online?.source !== 'enterprise') return this.oss
+    if (!online.baseUrl) throw new HarnessError('Enterprise catalog requires an HTTPS baseUrl', 'UWORK_EXPERTS_CONFIG')
+    return new EnterpriseExperts(this.host.uworkIdentity, online.baseUrl)
   }
 
   protected async [Service.init](): Promise<void> {
@@ -124,7 +154,15 @@ export default class ExpertPlaza extends TypertRemoteService {
     const packs: ExpertPack[] = []
     for (const [key, value] of Object.entries(installed.items)) {
       const id = brandString<ExpertId>(key)
-      const pack = value.receipt ? this.online.restore(id, value.receipt) : this.local.get(id)
+      const { receipt } = value
+      let pack: ExpertPack | undefined
+      if (!receipt) pack = this.local.get(id)
+      else if (!('source' in receipt)) pack = this.oss.restore(id, receipt)
+      else {
+        // Keep installations for an inactive issuer on disk without adding them to this roster.
+        if (!(this.online instanceof EnterpriseExperts) || receipt.origin !== this.online.origin) continue
+        pack = this.online.restore(id, receipt, owner)
+      }
       if (!pack || pack.expert.revision < value.revision) throw new ExpertFailure('integrity')
       this.storedRevisions.set(id, value.revision)
       packs.push(pack)
@@ -163,8 +201,8 @@ export default class ExpertPlaza extends TypertRemoteService {
   }
 
   /**
-   * Browse bundled and previously acquired experts offline, or check signed public offers explicitly.
-   * @param online - Read the public directory when true.
+   * Browse bundled and previously acquired experts offline, or check the selected catalog explicitly.
+   * @param online - Read the configured online catalog when true.
    * @param signal - Caller lifetime.
    * @returns Current employee's visible role cards and installed revisions.
    */
@@ -191,6 +229,7 @@ export default class ExpertPlaza extends TypertRemoteService {
       const { pack, receipt } = request.online ? await this.online.acquire(id, revision, active)
         : { pack: this.local.get(id), receipt: undefined }
       if (pack?.expert.revision !== revision) throw new ExpertFailure('changed')
+      if (receipt && 'source' in receipt && receipt.owner !== owner) throw new ExpertFailure('changed')
       active.throwIfAborted()
       await this.runtime.change(owner, id, pack, async () => {
         if (owner !== await this.owner()) throw new ExpertFailure('changed')

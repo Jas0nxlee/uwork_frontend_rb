@@ -80,6 +80,10 @@
             callbackUrl: "https://pivot-sjl.ucas.com.cn/callback"
     - id: uwork-experts
       name: '@deepseek-ai/dsh-uwork-experts'
+      config:
+        online:
+          source: enterprise
+          baseUrl: https://pivot.ucas.com.cn:23090
     - id: ui-uwork-experts
       name: '@deepseek-ai/dsh-client-ui-uwork-experts'
     - id: uwork-mobile

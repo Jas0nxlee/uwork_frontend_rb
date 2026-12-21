@@ -46,8 +46,9 @@ it('locates the archive of an ASAR-contained runtime and leaves a prepared runti
   expect(runtimeArchivePath(join(resources, 'dsh'))).toBeUndefined()
 })
 
-it.each([undefined, join(tmpdir(), 'explicit-uwork-home')])('selects the product home before CLI dispatch with override %s', async (override) => {
-  vi.stubEnv('DSH_HOME', override)
+it.each([undefined, join(tmpdir(), 'explicit-uwork-home')])('selects the product home before CLI dispatch with product override %s', async (override) => {
+  vi.stubEnv('DSH_HOME', join(tmpdir(), 'inherited-native-home'))
+  vi.stubEnv('DSH_DESKTOP_HOME', override)
   const root = await mkdtemp(join(tmpdir(), 'uwork-cli-product-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const runtime = join(root, 'Application 中文 with spaces', 'resources', 'app.asar', 'dsh')
@@ -58,6 +59,24 @@ it.each([undefined, join(tmpdir(), 'explicit-uwork-home')])('selects the product
   })
 
   await runDesktopCli(runtime, join(root, 'runtime'))
+
+  expect(runCli).toHaveBeenCalledOnce()
+})
+
+it('keeps an ordinary CLI home selection when the runtime manifest declares no product', async () => {
+  const inherited = join(tmpdir(), 'ordinary-dsh-home')
+  vi.stubEnv('DSH_HOME', inherited)
+  vi.stubEnv('DSH_DESKTOP_HOME', undefined)
+  const root = await mkdtemp(join(tmpdir(), 'uwork-cli-ordinary-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const runtime = join(root, 'runtime', 'dsh')
+  await mkdir(dirname(runtime), { recursive: true })
+  await writeFile(join(dirname(runtime), 'package.json'), '{}')
+  vi.mocked(runCli).mockImplementationOnce(async () => {
+    expect(process.env.DSH_HOME).toBe(inherited)
+  })
+
+  await runDesktopCli(runtime, join(root, 'support'))
 
   expect(runCli).toHaveBeenCalledOnce()
 })
