@@ -131,14 +131,17 @@ function identity(ctx: Context, state: object = { status: 'authenticated' }) {
   } as never)
   return getState
 }
-function gateway(options: { noKeys?: boolean; unknown?: boolean; fail?: boolean } = {}) {
+function gateway(options: { noKeys?: boolean; unknown?: boolean; fail?: boolean; revealFailures?: number } = {}) {
   const calls = vi.fn(async (target: URL, init: RequestInit) => {
     const path = target.pathname
     if (options.fail) return Response.json({}, { status: 503 })
     if (path === '/api/auth/orgs') return Response.json({ llm_base_url: 'https://models.example/v1' })
     if (path === '/api/usage/models') return Response.json({ models: ['m'], unrestricted: false, hasSubscription: true })
     if (path === '/api/keys') return Response.json({ keys: options.noKeys ? [] : [{ id: 'one', alias: 'existing', masked_key: '***', status: 'active' }] })
-    if (path === '/api/keys/one/reveal') return Response.json({ key: 'private-key' })
+    if (path === '/api/keys/one/reveal') {
+      if ((options.revealFailures ?? 0) > 0) { options.revealFailures!--; return Response.json({}, { status: 503 }) }
+      return Response.json({ key: 'private-key' })
+    }
     if (path === '/api/keys/generate') return options.unknown ? Response.json({}, { status: 503 }) : Response.json({ id: 'two', key: 'created-key', masked_key: '***', status: 'active' })
     expect(path).toBe('/v1/models')
     expect(new Headers(init.headers).get('authorization')).toMatch(/^Bearer (private|created)-key$/)
@@ -270,6 +273,46 @@ it('loads an already authenticated account, keeps a safe preview through transie
   expect(catalog(f.ctx).preview).toBeUndefined()
   expect(calls.mock.calls.filter(([url]) => url.pathname === '/api/keys')).toHaveLength(2)
   expect(changed).toHaveBeenCalledWith('uwork-gen')
+})
+
+it('keeps the committed preview and retries an unreadable active key until the gateway answers', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => { vi.useRealTimers() })
+  const f = await fixture({ gateway: true, retryDelaysMs: [100] })
+  await f.ctx.uworkModelProvisioning.provision(input())
+  const options = { revealFailures: 1 }
+  const calls = gateway(options)
+  await signedIn(f.ctx)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(await f.ctx.uworkModelProvisioning.getState(new AbortController().signal)).toEqual({ status: 'key-unavailable' })
+  expect(catalog(f.ctx).preview?.status).toBe('offline')
+  expect(catalog(f.ctx).hidden).toEqual(new Set(['uwork-gen']))
+  expect(f.records.get('uwork-model-provisioning/route')).not.toEqual({ kind: 'grant', payload: null })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(await f.ctx.uworkModelProvisioning.getState(new AbortController().signal)).toMatchObject({ status: 'ready' })
+  expect(catalog(f.ctx).preview).toBeUndefined()
+  expect(catalog(f.ctx).hidden.size).toBe(0)
+  expect(calls.mock.calls.filter(([url]) => url.pathname === '/api/keys/one/reveal')).toHaveLength(2)
+  expect(calls.mock.calls.some(([url]) => url.pathname === '/api/keys/generate')).toBe(false)
+})
+
+it('withdraws the committed preview after the bounded key-read retries are exhausted', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => { vi.useRealTimers() })
+  const f = await fixture({ gateway: true, retryDelaysMs: [100, 200] })
+  await f.ctx.uworkModelProvisioning.provision(input())
+  gateway({ revealFailures: 10 })
+  await signedIn(f.ctx)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(catalog(f.ctx).preview?.status).toBe('offline')
+  await vi.advanceTimersByTimeAsync(100)
+  expect(catalog(f.ctx).preview?.status).toBe('offline')
+  await vi.advanceTimersByTimeAsync(200)
+  expect(await f.ctx.uworkModelProvisioning.getState(new AbortController().signal)).toEqual({ status: 'key-unavailable' })
+  expect(catalog(f.ctx).preview).toBeUndefined()
+  expect(catalog(f.ctx).hidden).toEqual(new Set(['uwork-gen']))
+  expect(f.secrets.size).toBe(0)
+  expect(f.record).toEqual({ kind: 'grant', payload: null })
 })
 
 it('drops a rejected cached grant without a retry or a key creation', async () => {

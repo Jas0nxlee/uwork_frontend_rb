@@ -62,6 +62,16 @@ it('keeps an unreadable active key and retries it after gateway recovery without
   expect(f.client.generateKey).not.toHaveBeenCalled()
 })
 
+it('propagates a denial while reading an active key without retrying or creating a new key', async () => {
+  const f = fixture()
+  const error = new GatewayRequestError('forbidden', 403)
+  f.client.revealKey.mockRejectedValueOnce(error)
+  await expect(f.sync.sync(false, f.abort.signal)).rejects.toBe(error)
+  expect(f.client.generateKey).not.toHaveBeenCalled()
+  expect(f.provision).not.toHaveBeenCalled()
+  expect(f.client.revealKey).toHaveBeenCalledTimes(1)
+})
+
 it('propagates cancellation during a managed key read', async () => {
   const f = fixture()
   const error = new GatewayRequestError('cancelled')
