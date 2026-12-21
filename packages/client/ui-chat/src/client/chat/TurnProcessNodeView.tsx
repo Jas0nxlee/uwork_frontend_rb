@@ -18,7 +18,7 @@ export const TurnProcessNodeView = memo(function TurnProcessNodeView({
   if (turn?.status !== 'closed') return null
   const canCollapse = turnProcess.foldable && turnProcess.hasContent && !turnProcessAlwaysOpen(node)
   const reason = turn.end?.data.reason.kind
-  const stopped = reason === 'aborted' || reason === 'interrupted'
+  const stopped = reason === 'aborted' || reason === 'interrupted' || reason === 'max-tokens'
   const elapsedMs = turn.start === undefined || turn.end === undefined ? undefined
     : Math.max(1000, turn.end.time - turn.start.time)
   const duration = elapsedMs === undefined || stopped || reason === 'error' ? undefined

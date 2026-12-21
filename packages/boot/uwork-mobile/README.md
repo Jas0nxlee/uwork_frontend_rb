@@ -25,6 +25,8 @@ Connect a phone only after the desktop owner opts in. The desktop checks both or
 
 Mount with the [desktop bundle](../../bundle/uwork-desktop/README.md). `deviceName` optionally replaces the local hostname, `primary` selects the installed main assistant template and `refreshMs` controls the connected task refresh interval. `getState` returns the safe desktop status. `setEnabled` requires the employee generation shown to the user. The setting does not survive a restart.
 
+During automatic continuation, the phone shows progress and keeps the original turn available to stop. The phone joins the completed segments into one reply. If the turn ends at the output limit, send “继续” in the same conversation to request more text.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -55,6 +57,7 @@ An accepted prompt appends to the original Session. Browsing or connecting adds 
 <a id="known-limitations-and-deferred-work"></a>
 
 - Tasks without employee ownership, archived tasks and delegated children are unavailable on the phone. New expert conversations, file attachments and permission decisions require the desktop.
+- Each phone snapshot carries at most 98,304 UTF-16 code units of conversation text, with at most 32,768 per row. For a longer reply the phone marks the omission and shows the end when safe. Read the full reply on the desktop.
 - The phone view filters known credential patterns. It may still contain sensitive business text and project paths.
 
 <a id="dev-note"></a>

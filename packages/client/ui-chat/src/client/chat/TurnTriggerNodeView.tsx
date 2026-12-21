@@ -33,7 +33,7 @@ export function TurnTriggerNodeView({ node, t }: Pick<ChatNodeViewProps<'turn-tr
   const details = turnTriggerDetails(node.data)
   const TriggerIcon = TRIGGER_ICONS[details.icon]
   if (details.compact) return (
-    <div className={css.continuation} data-generation-continuation>
+    <div className={css.continuation} role="status" data-generation-continuation>
       <span className={css.icon} aria-hidden><TriggerIcon size={14} /></span>
       <span>{t(details.title)}</span>
     </div>

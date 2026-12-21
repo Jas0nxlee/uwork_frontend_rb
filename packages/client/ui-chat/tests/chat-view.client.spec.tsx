@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Context } from '@deepseek-ai/cordis'
 import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 
 import { ChatViewport } from '../src/client/chat/use-chat-viewport.ts'
@@ -23,7 +24,7 @@ import type {
   SessionListState, SessionSnapshot,
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {
-  ConversationFocus, ConversationGroupedView,
+  ComposerBlock, ConversationFocus, ConversationGroupedView,
   ConversationSnapshot, ConversationViewSnapshotStore, GroupKey, GroupSnapshot,
   MessageImagesOwnerProps, NodeKey, TurnLocation,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -61,6 +62,7 @@ import { chatSnapshotFixture } from './chat-snapshot-fixture.client.ts'
 import { installTurnNavigatorObserver } from './turn-navigator-fixture.ts'
 import { renderReasoningSlot } from './reasoning-component-fixture.tsx'
 import { createUserContentFixture } from './user-content-component-fixture.tsx'
+import { SessionInputShell } from '../../ui-conversation/src/client/input/facade.ts'
 import { ConversationGroupStore } from '../../ui-conversation/src/client/conversation/group-store.ts'
 
 function installGroupedSnapshot(
@@ -271,7 +273,9 @@ type ImageRenderer = (owner: MessageImagesOwnerProps) => React.ReactNode
 declare const userChainDispatch: PropsRenderSlots<'conversation.chat.user.before'>['renderSlotChain']
 type UserChainRenderer = typeof userChainDispatch<'conversation.chat.user.before'>
 type UserChainState = { readonly renderer: UserChainRenderer | undefined }
-type HarnessStandardProps = ChatViewSlotProps & PropsRenderFactories & Pick<React.ComponentProps<typeof AssistantNodeView>, 'fileMentions'>
+type HarnessStandardProps = ChatViewSlotProps & PropsRenderFactories
+  & Pick<React.ComponentProps<typeof AssistantNodeView>, 'fileMentions'>
+  & Pick<React.ComponentProps<typeof TurnMaxTokensNodeView>, 'useComposerBlock'>
 
 function isImageOwner(owner: object): owner is MessageImagesOwnerProps {
   return 'images' in owner && Array.isArray(owner.images)
@@ -564,10 +568,11 @@ function makeHarness(
     ),
     useWorkspaces: emptyWorkspaces(),
     ...allowAllAccess,
-    useProjection: (key: string) => {
+    useProjection: (key: string, select: (value: unknown) => unknown = value => value) => {
       const inbox = useTestSession(snapshot => snapshot.testInbox)
-      return key === 'inbox' ? inbox : outlineValue
+      return select(key === 'inbox' ? inbox : outlineValue)
     },
+    useComposerBlock: bindSnapshotSelector(createSnapshotStore<ComposerBlock | undefined>(undefined)),
     useInput: (() => { throw new Error('unused') }),
     inputActions: {
       insertQuote: () => false,
@@ -2812,13 +2817,50 @@ describe('ChatView', () => {
     expect(view.queryByRole('button', { name: '去充值' })).toBeNull()
   })
 
-  it('renders the max-tokens notice with localized guidance, distinct from turn errors', () => {
+  it('continues the latest truncated answer through the composer and preserves drafts', async () => {
     const h = makeHarness({ nodes: [user(1, 'try'), assistant(2, 'truncated'), turnMaxTokens(3)] })
+    h.setOutline([{ turn: 1, seq: 1, prompt: 'try', response: 'truncated' }])
+    const blocked = createSnapshotStore<ComposerBlock | undefined>(undefined)
+    const sink = vi.fn(async () => ({ kind: 'success' as const }))
+    const shell = new SessionInputShell({
+      actx: new Context(), defaultSink: sink, composerBlock: () => blocked.getSnapshot(),
+      commandAttachments: { serialize: async () => [], release: () => {}, unsupportedNotice: () => '' },
+    })
+    try {
+      h.props.useInput = bindSnapshotSelector(shell.state)
+      h.props.inputActions = shell.actions
+      h.props.useComposerBlock = bindSnapshotSelector(blocked)
+      const view = render(<h.ChatView {...h.props} />)
+      expect(view.getByRole('status').textContent).toBe('已达到输出上限发送“继续”可让模型接着输出')
+      expect(view.queryByText('本轮运行失败')).toBeNull()
+      const button = view.getByRole('button', { name: '继续生成' }) as HTMLButtonElement
+      act(() => { shell.setDraft('My own request') })
+      expect(button.disabled).toBe(true)
+      fireEvent.click(button)
+      expect(shell.snapshot.draft).toBe('My own request')
+      act(() => { shell.setDraft(''); blocked.set({ reason: 'Select a model', allowDraft: true }) })
+      expect(button.disabled).toBe(true)
+      act(() => { blocked.set(undefined); h.setSession({ running: true }) })
+      expect(button.disabled).toBe(true)
+      act(() => { h.setSession({ running: false }) })
+      expect(button.disabled).toBe(false)
+      fireEvent.click(button)
+      await waitFor(() => { expect(sink).toHaveBeenCalledOnce() })
+      expect(sink).toHaveBeenCalledWith('继续', [], 'queue', expect.any(AbortSignal), expect.any(Function))
+    } finally {
+      shell.dispose()
+    }
+  })
+
+  it.each([
+    { turn: 2, allowed: true }, { turn: 1, allowed: false },
+  ])('keeps an earlier or read-only truncation informative without a continuation action (%j)', ({ turn, allowed }) => {
+    const h = makeHarness({ nodes: [user(1, 'try'), assistant(2, 'truncated'), turnMaxTokens(3)] })
+    h.setOutline([{ turn, seq: 1, prompt: 'try', response: 'truncated' }])
+    h.props.useAccess = () => allowed
     const view = render(<h.ChatView {...h.props} />)
-    const statuses = view.getAllByRole('status')
-    expect(statuses.map(status => status.textContent)).toEqual([
-      '已达到输出 token 上限回答被截断，已有输出保留在对话中。发送“继续”可让模型接着输出。',
-    ])
+    expect(view.getByRole('status').textContent).toBe('已达到输出上限')
+    expect(view.queryByRole('button', { name: '继续生成' })).toBeNull()
     expect(view.queryByText('本轮运行失败')).toBeNull()
   })
 
@@ -3752,6 +3794,21 @@ describe('ChatView', () => {
     expect(view.queryByRole('button', { name: /用量/ })).toBeNull()
     act(() => { h.setPerformanceUsage('detailed') })
     expect(view.getByRole('button', { name: /用量/ })).toBeTruthy()
+  })
+
+  it('shows a stopped summary and keeps copy available when the output limit ends the turn', () => {
+    const h = makeHarness({ chat: chatSnapshotFixture({
+      nodes: [user(1, 'try'), assistant(2, 'truncated'), turnMaxTokens(3)],
+      turnTimings: new Map([[1, { startTime: 1_000, endTime: 20_000 }]]),
+      turnEnds: new Map([[1, 3]]),
+      turnEndReasons: new Map([[1, { kind: 'max-tokens' }]]),
+    }) })
+    const view = render(<h.ChatView {...h.props} />)
+    const control = turnProcessControl(view.container)
+    expect(control?.textContent).toBe('已停止')
+    expect(control?.disabled).toBe(true)
+    const footer = view.container.querySelector<HTMLElement>('[data-turn-tail="1"]')!
+    expect(within(footer).getByRole('button', { name: '复制' })).toBeTruthy()
   })
 
   it('summarizes an interrupted turn as stopped, without elapsed time, and keeps it open', () => {

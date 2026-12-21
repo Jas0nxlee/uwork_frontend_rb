@@ -38,8 +38,15 @@ declare module '../contract/chat-nodes.ts' {
     steering: ReferencedSteeringMessageNode
     /** Non-user context injected into model history. */
     context: ContextMessageNode
-    /** Recorded notification or manual continuation that starts a Turn. */
+    /** Recorded notification or continuation within a Turn. */
     'turn-trigger': ContextMessageNode
+  }
+}
+
+declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
+  interface ConversationStepDataMap {
+    /** This step continues the prior step's truncated answer. */
+    'input-message': 'output-continuation'
   }
 }
 
@@ -134,12 +141,29 @@ export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
       }
   },
   update: context => context.state,
+  buildLocationData: (context, scope) => {
+    const start = context.start
+    if (scope !== 'step' || start?.location.kind !== 'step' || start.event.type !== 'user/message') return null
+    const sourceKind: string = start.event.data.source.kind
+    if (sourceKind !== 'output-continuation') return null
+    const { turn, step } = start.location.step
+    return { kind: 'step', turn, step, key: 'input-message', value: 'output-continuation' }
+  },
   buildViewNode: (context) => {
     if (context.state === undefined) return null
     const location = contextLocation(context)
-    if (context.state.kind === 'context' && context.start?.event.type === 'user/message'
-      && context.start.event.data.source.kind === 'retry' && context.start.event.data.content.length === 0) {
-      return chatNode(context, 'turn-trigger', context.state.seq, context.state, { location, groupTree: 'input' })
+    if (context.state.kind === 'context' && context.start?.event.type === 'user/message') {
+      const message = context.start.event.data
+      const sourceKind: string = message.source.kind
+      if (sourceKind === 'output-continuation') {
+        const active = location.kind === 'step' && location.step.status === 'open' && location.turn.status !== 'closed'
+        return chatNode(context, 'turn-trigger', context.state.seq, context.state, {
+          location, groupTree: 'turn', visibility: active ? 'visible' : 'hidden',
+        })
+      }
+      if (sourceKind === 'retry' && message.content.length === 0) {
+        return chatNode(context, 'turn-trigger', context.state.seq, context.state, { location, groupTree: 'input' })
+      }
     }
     const waking = context.state.kind === 'context'
       && context.start?.event.type === 'user/message'

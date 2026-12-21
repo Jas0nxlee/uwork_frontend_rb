@@ -1,0 +1,14 @@
+# Replay the UWork continuation policy and token limits with the shared headless prompt.
+- id: agent-loop
+  config:
+    maxOutputContinuations: 3
+
+- id: llm-replay
+  config:
+    providers:
+      - id: deepseek-official
+        name: DeepSeek
+        models:
+          - id: deepseek-v4-flash
+            contextWindow: 1048576
+            defaultMaxTokens: 65536

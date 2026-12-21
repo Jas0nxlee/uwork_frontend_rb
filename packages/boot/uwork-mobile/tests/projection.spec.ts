@@ -61,6 +61,8 @@ describe('UWork phone conversation projection', () => {
     const tail = snapshot({ status: Status.Running, messages: [reply], messagesOffset: 6 })
     expect(tail.control).toMatchObject({ canStop: false, activeWorks: [] })
     expect(tail.rows).toMatchObject({ firstRowId: 14, totalCount: 1 })
+    const settled = snapshot({ status: Status.Completed, messages: [user, { ...reply, metadata: { isStreaming: true } }] })
+    expect(settled.rows.window.at(-1)).toMatchObject({ state: 'complete', text: reply.content })
   })
 
   test('matches first and follow-up UUIDv7 submissions without changing the stop target', () => {
@@ -122,7 +124,8 @@ describe('UWork phone conversation projection', () => {
     expect(snapshot({ messages }).rows.totalCount).toBeLessThanOrEqual(160)
     const long = 'x'.repeat(32767) + '🦞'
     const { window } = snapshot({ messages: messages.map(message => ({ ...message, content: long })) }).rows
-    expect(window.at(-1)).toMatchObject({ entityId: '999', text: long.slice(0, -2) })
+    const notice = '手机仅显示部分回复，请在电脑上查看完整内容\n\n'
+    expect(window.at(-1)).toMatchObject({ entityId: '999', text: notice + long.slice(notice.length + 1) })
     const total = window.reduce((sum, row) => sum + ('text' in row ? row.text.length : 0), 0)
     expect(total).toBeLessThanOrEqual(96 * 1024)
   })

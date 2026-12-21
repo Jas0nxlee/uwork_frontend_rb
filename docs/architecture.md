@@ -100,6 +100,7 @@ turn/start
      step/end
      tools owe another request, or next-step input arrived -> claim -> next step
   -> agent/turn-stopping
+     output cap with continuation budget and no steering -> propose reminder at next pre-step
 turn/end
 ```
 

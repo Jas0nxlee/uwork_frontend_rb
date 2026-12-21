@@ -4,6 +4,7 @@
  *
  * @module @deepseek-ai/dsh-agent-loop
  */
+import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 import type { Volatile } from '@deepseek-ai/cosmokit'
 
 import { Context, FiberState, Service } from '@deepseek-ai/cordis'
@@ -150,6 +151,12 @@ interface AgentInitializationOptions {
   readonly signal?: AbortSignal | undefined
 }
 
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {
+    'output-continuation': { kind: 'output-continuation' } & ContextFormed
+  }
+}
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     agentLoop: AgentLoop
@@ -165,6 +172,8 @@ export interface Config {
    * omission defaults to {@link DEFAULT_MAX_PARALLEL_TOOL_CALLS}.
    */
   maxParallelToolCalls: Volatile<number>
+  /** Maximum automatic requests to continue truncated output per turn. Zero disables continuation. */
+  maxOutputContinuations: number
   /**
    * Ignored at startup. Falsy values and empty arrays are silent. Other values produce one warning per load.
    * @deprecated Create and resume Agents through `ctx.agents`.
@@ -173,6 +182,7 @@ export interface Config {
 }
 
 const profileConfig = z.object({
+  maxOutputContinuations: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(0),
   maxParallelToolCalls: z.number().step(1).min(1).default(DEFAULT_MAX_PARALLEL_TOOL_CALLS).volatile(),
   agents: z.any<unknown>().description('Deprecated and ignored. Create and resume Agents through ctx.agents.'),
 })
@@ -181,8 +191,8 @@ const profileConfig = z.object({
 export class AgentLoop extends Service {
   static inject = ['agents', 'sessions', 'llm', 'tools', 'systemPrompt', 'sessionProjections', 'sessionData']
 
-  /** Runtime schema for the parallel-call budget and the deprecated startup configuration. */
-  static Config: z<{ maxParallelToolCalls?: number; agents?: unknown }, Config> = profileConfig
+  /** Runtime schema for tool concurrency, output continuation and legacy startup settings. */
+  static Config: z<{ maxParallelToolCalls?: number; maxOutputContinuations?: number; agents?: unknown }, Config> = profileConfig
 
   /** Validated configuration owned by the agent-loop service. */
   readonly config: Config
@@ -199,13 +209,13 @@ export class AgentLoop extends Service {
   private inboxProjectionHandle!: ProjectionHandle<InboxProjectionState>
 
   constructor(ctx: Context, config: Config)
-  constructor(ctx: Context, { agents, maxParallelToolCalls }: ReturnType<typeof profileConfig>) {
+  constructor(ctx: Context, { agents, maxParallelToolCalls, maxOutputContinuations }: ReturnType<typeof profileConfig>) {
     super(ctx, 'agentLoop')
 
     if (agents && (!Array.isArray(agents) || agents.length > 0)) {
       ctx.logger.warn('agent-loop.agents is deprecated and ignored. Create and resume Agents through ctx.agents.')
     }
-    this.config = { maxParallelToolCalls }
+    this.config = { maxParallelToolCalls, maxOutputContinuations }
     this.ownership = new FactoryOwnership(ctx.fiber)
     this.runtime = { ctx }
   }

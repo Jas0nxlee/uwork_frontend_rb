@@ -3,6 +3,8 @@ import type {
   AssistantBlock, AssistantMessageNode, ConversationLocation, ConversationMatch,
   ConversationNodeContext, ConversationNodeDefinition,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { lastAssistantStreamChunk } from '@deepseek-ai/dsh-llm/assistant-stream'
+import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-llm-retry/types'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
@@ -360,7 +362,13 @@ export const assistantDefinition: ConversationNodeDefinition<AssistantState> = {
     // A successful message retains its live anchor alongside pending Tool calls.
     const anchorSeq = (settled?.interrupted === true ? settled.seq : state.firstVisibleSeq ?? settled?.seq)
       ?? context.matches[0]?.event.seq ?? 0
+    // The first parts of a split answer remain visible even in final-answer-only mode.
+    const event = state.final?.event
+    const truncated = event?.type === 'assistant/message'
+      && lastAssistantStreamChunk(event.data.stream, 'finish')?.reason.kind === 'max-tokens'
+      && hasAssistantReplyContent(data.blocks)
     return chatNode(context, 'assistant-step', anchorSeq, data, {
+      groupTree: truncated ? 'turn' : undefined,
       visibility: settled?.interrupted === true || visible ? 'visible' : 'hidden',
     })
   },

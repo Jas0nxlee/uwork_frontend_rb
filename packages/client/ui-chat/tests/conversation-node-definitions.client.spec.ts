@@ -17,6 +17,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { LlmAttemptId, ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import { hasAssistantReplyContent } from '../src/client/contract/assistant-content.ts'
+import { assistantText } from '../src/client/chat/turn-assistant.ts'
 import { assistantDefinition } from '../src/client/conversation-nodes/assistant.ts'
 import { chatViewDefinition } from '../src/client/conversation-nodes/chat-snapshot-builder.ts'
 import { commandDefinition } from '../src/client/conversation-nodes/command.ts'
@@ -3214,6 +3215,87 @@ describe('built-in conversation node Definitions', () => {
     value.append(at(12, 'turn/end', { turn: 2, reason: { kind: 'error', error: { code: 'SERVER', message: 'unavailable' } } }))
     value.flush()
     expect((node(snapshot(value), 'model-retry')?.data as RetryChatData).failed).toBe(true)
+  })
+
+  it.each(['completed', 'aborted', 'max-tokens'] as const)('keeps split answers outside folded steps, retiring progress on %s', (kind) => {
+    const open = [
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'step/start', { turn: 1, step: 1 }),
+      at(3, 'assistant/message', {
+        turn: 1, step: 1, message: assistantMessage('a1', 'first part'),
+        stream: [{ type: 'chunk', time: 3, chunk: { type: 'finish', reason: { kind: 'max-tokens' } } }],
+      }, { surfaceOp: 'append' }),
+      at(4, 'step/end', { turn: 1, step: 1 }),
+      at(5, 'step/start', { turn: 1, step: 2 }),
+      at(6, 'user/message', {
+        ...textMessage('continuation', 'Internal instruction'), source: { kind: 'output-continuation' },
+      }, { surfaceOp: 'append' }),
+    ]
+    const value = assembler(open)
+    const active = snapshot(value)
+    expect(node(active, 'turn-trigger')).toMatchObject({ groupTree: 'turn', visibility: 'visible', data: { seq: 6 } })
+    expect(node(active, 'user')).toBeUndefined()
+    expect(node(active, 'context')).toBeUndefined()
+    const end = [
+      at(7, 'assistant/message', {
+        turn: 1, step: 2, message: assistantMessage('a2', 'second part'),
+      }, { surfaceOp: 'append' }),
+      at(8, 'step/end', { turn: 1, step: 2 }),
+      at(9, 'turn/end', { turn: 1, reason: kind === 'aborted' ? { kind, reason: { kind: 'user' } } : { kind } }),
+    ]
+    for (const event of end) value.append(event)
+    value.flush()
+    for (const result of [snapshot(value), snapshot(assembler([...open, ...end]))]) {
+      const status = node(result, 'turn-trigger')
+      expect(status?.visibility).toBe('hidden')
+      expect(result.order).not.toContain(status?.key)
+      expect(node(result, 'turn-max-tokens') !== undefined).toBe(kind === 'max-tokens')
+      const turn = result.timeline.turns.get(1)!
+      expect(assistantText(turn, turn.data.get('turn-tail')!.closing!)).toBe('first partsecond part')
+      const replies = result.nodes.values().filter(item => item.kind === 'assistant-step')
+      expect(replies).toMatchObject([
+        { groupTree: 'turn', data: { blocks: [{ text: 'first part' }] } },
+        { data: { blocks: [{ text: 'second part' }] } },
+      ])
+    }
+  })
+
+  it('copies only the contiguous continuation chain after a tool step', () => {
+    const continuedStep = (step: number, text: string) => {
+      const seq = step * 4 + 6
+      return [
+        at(seq, 'step/start', { turn: 2, step }),
+        at(seq + 1, 'user/message', {
+          ...textMessage(`continue-${step}`, 'Internal instruction'), source: { kind: 'output-continuation' },
+        }, { surfaceOp: 'append' }),
+        at(seq + 2, 'assistant/message', {
+          turn: 2, step, message: assistantMessage(`answer-${step}`, text),
+        }, { surfaceOp: 'append' }),
+        at(seq + 3, 'step/end', { turn: 2, step }),
+      ]
+    }
+    const value = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'step/start', { turn: 1, step: 1 }),
+      at(3, 'assistant/message', { turn: 1, step: 1, message: assistantMessage('earlier', 'old') }, { surfaceOp: 'append' }),
+      at(4, 'step/end', { turn: 1, step: 1 }),
+      at(5, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+      at(6, 'turn/start', { turn: 2 }),
+      at(7, 'step/start', { turn: 2, step: 1 }),
+      at(8, 'assistant/message', { turn: 2, step: 1, message: {
+        ...assistantMessage('tool', 'working'),
+        content: [{ type: 'text', text: 'working' }, { type: 'tool-call', id: 'tool', name: 'read', arguments: '{}' }],
+      } }, { surfaceOp: 'append' }),
+      at(9, 'step/end', { turn: 2, step: 1 }),
+      at(10, 'step/start', { turn: 2, step: 2 }),
+      at(11, 'assistant/message', { turn: 2, step: 2, message: assistantMessage('first', 'ab') }, { surfaceOp: 'append' }),
+      at(12, 'step/end', { turn: 2, step: 2 }),
+      ...continuedStep(3, 'cd'),
+      ...continuedStep(4, 'ef'),
+      at(26, 'turn/end', { turn: 2, reason: { kind: 'completed' } }),
+    ])
+    const turn = snapshot(value).timeline.turns.get(2)!
+    expect(assistantText(turn, turn.data.get('turn-tail')!.closing!)).toBe('abcdef')
   })
 
   it('materializes a max-tokens notice and keeps completed and error turns clean', () => {

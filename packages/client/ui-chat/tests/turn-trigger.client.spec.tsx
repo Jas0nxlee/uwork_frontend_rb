@@ -24,6 +24,14 @@ function trigger(source: unknown): ChatNode<'turn-trigger'> {
 }
 
 describe('Turn trigger notices', () => {
+  it('announces automatic continuation without exposing the host prompt', () => {
+    const node = trigger({ kind: 'output-continuation' })
+    const view = render(<TurnTriggerNodeView node={node} t={makeTranslate(zh)} />)
+    expect(view.getByRole('status').textContent).toBe('已达到单次输出上限，正在自动续写…')
+    expect(view.queryByRole('button')).toBeNull()
+    expect(view.queryByText(/Recorded notification/)).toBeNull()
+  })
+
   it.each([
     [en, 'Requested to continue generation'],
     [zh, '已请求继续生成'],

@@ -16,6 +16,9 @@
   config:
     credentialOnboarding: false
     automaticModelMetadata: true
+- id: agent-loop
+  config:
+    maxOutputContinuations: 3
 - id: agent-default-model
   config:
     provider: ''

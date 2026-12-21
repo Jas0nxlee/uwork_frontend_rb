@@ -1,10 +1,10 @@
 import { z } from 'zod'
 
 import {
-  CoworkSessionStatusValue as Status, desktopRequestId, CoworkTurnOutcome as Outcome, UWORK_PROVIDER_ID, type UworkModel,
-  type CoworkMessage, type CoworkSession,
+  CoworkSessionStatusValue as Status, desktopRequestId, CoworkTurnOutcome as Outcome, UWORK_PROVIDER_ID,
+  MOBILE_MESSAGE_CHARS, type UworkModel, type CoworkMessage, type CoworkSession,
 } from './protocol.ts'
-import { truncateRedactedChars } from './redact.ts'
+import { phoneReplyText, truncateRedactedChars } from './redact.ts'
 
 // UWork_frontend 33cede2c, packages/shared/src/zcode-protocol-v4/{rows,snapshot}.ts.
 const Role = { User: 'user', Assistant: 'assistant' } as const
@@ -18,7 +18,6 @@ const absent: null = null
 const NoReasoning = 'none'
 const MAX_ROWS = 160
 const MAX_TEXT = 96 * 1024
-const MAX_MESSAGE = 32 * 1024
 const prefix = desktopRequestId('')
 const commandId = z.uuid()
 
@@ -39,10 +38,8 @@ function outcome(message?: CoworkMessage) {
 
 function replyText(message: CoworkMessage, limit: number) {
   const { type, content, metadata } = message
-  if (type !== Role.Assistant || metadata?.isThinking || metadata?.hidden || metadata?.toolUseId
-    || !content.trim() || content.trim() === 'NO_REPLY') return ''
-  const visible = content.replace(/<think(?:ing)?\b[^>]*>[\s\S]*?(?:<\/think(?:ing)?>|$)/giu, '')
-  return truncateRedactedChars(visible, limit)
+  if (type !== Role.Assistant || metadata?.isThinking || metadata?.hidden || metadata?.toolUseId) return ''
+  return phoneReplyText(content, limit)
 }
 
 function base(message: CoworkMessage, turnId: string, rowId: number) {
@@ -86,17 +83,17 @@ function conversationRows(session: CoworkSession, phase: string) {
     const turnId = user?.id ?? messages[0]?.id
     if (turnId === undefined) break
     const state = end === messages.length ? phase : outcome(user)
-    const input = user ? truncateRedactedChars(user.content, Math.min(MAX_MESSAGE, remaining)) : ''
+    const input = user ? truncateRedactedChars(user.content, Math.min(MOBILE_MESSAGE_CHARS, remaining)) : ''
     remaining -= input.length
     for (let i = end - 1; i > start && remaining && rows.length < MAX_ROWS - 2; i--) {
       const msg = messages[i]
-      if (!msg) continue
-      const text = replyText(msg, Math.min(MAX_MESSAGE, remaining))
+      if (!msg || (msg.metadata?.continuing && state !== Phase.Running)) continue
+      const text = replyText(msg, Math.min(MOBILE_MESSAGE_CHARS, remaining))
       if (!text.trim()) continue
       const failed = msg.metadata?.isError || outcome(msg) === Phase.Error
       let textState: typeof TextState[keyof typeof TextState] = TextState.Done
       if (failed) textState = TextState.Failed
-      else if (state === Phase.Running && msg.metadata?.isStreaming) textState = TextState.Streaming
+      else if (state === Phase.Running && (msg.metadata?.isStreaming || msg.metadata?.continuing)) textState = TextState.Streaming
       else if (outcome(msg) === Phase.Stopped) textState = TextState.Stopped
       rows.push({
         ...base(msg, turnId, (msg.ordinal ?? (messagesOffset + i)) * 2 + 2), kind: Kind.Assistant, text,

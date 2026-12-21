@@ -28,6 +28,15 @@ export type DirectoryFetch = (url: string, init: RequestInit) => Promise<Respons
 
 /** Canonical mobile alias for managed routes only. */
 export const UWORK_PROVIDER_ID = 'uwork-ucas'
+/** UTF-16 limit for one visible phone row. */
+export const MOBILE_MESSAGE_CHARS = 32 * 1024
+/** The WeCom terminal uses the locale advertised by the desktop settings channel. */
+export const phoneCopy = {
+  locale: 'zh-CN',
+  continuing: '已达到单次输出上限，正在自动续写…',
+  outputLimit: '已达到输出上限，发送“继续”可让模型接着输出',
+  partialReply: '手机仅显示部分回复，请在电脑上查看完整内容',
+} as const
 /** Direct chats share one mobile assistant channel, including existing expert chats. */
 export const AgentId = { Main: 'main' } as const
 /** Recognized command admission presets. */
@@ -75,6 +84,8 @@ export interface CoworkMessage {
     toolUseId?: string
     isError?: boolean
     isStreaming?: boolean
+    /** Display-only progress, valid only while the corresponding turn runs. */
+    continuing?: true
   }
 }
 

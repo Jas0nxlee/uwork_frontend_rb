@@ -16,6 +16,7 @@ it('limits enterprise sign-in to ten seconds and defaults each UCAS route to 655
   const patch = load(readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')) as {
     insert?: { id: string; config?: { modelCatalog?: { id: string; maxOutputTokens: number }[] } }[]
   }[]
+  expect(patch).toContainEqual({ id: 'agent-loop', config: { maxOutputContinuations: 3 } })
   const entries = patch.flatMap(row => row.insert ?? [])
   expect(entries.find(row => row.id === 'uwork-enterprise')?.config).toMatchObject({ attemptTimeoutMs: 10_000 })
   const catalog = entries.find(row => row.id === 'uwork-model-provisioning')?.config?.modelCatalog

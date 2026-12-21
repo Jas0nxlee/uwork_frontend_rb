@@ -164,6 +164,17 @@ async function bench(initialSettings?: ChatSettings, withBrowserRegistry = true,
 }
 
 describe('Chat inject API', () => {
+  it('binds the output-limit action to the same restrictions as the session composer', async () => {
+    const b = await bench()
+    try {
+      const entry = b.runtime.slots.entries('conversation.chat.node').find(row => row.options.key === 'turn-max-tokens')!
+      const inject = entry.inject as (id: SessionId) => object
+      expect(inject(ROOT)).toEqual({ hooks: { composerBlock: b.runtime.ctx.conversation.blocks.storeFor(ROOT) } })
+    } finally {
+      await b.runtime.dispose()
+    }
+  })
+
   it('routes text gestures from each Chat view to the registered consumer with its own Session', async () => {
     const b = await bench()
     try {

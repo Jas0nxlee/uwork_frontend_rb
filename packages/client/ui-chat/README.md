@@ -114,6 +114,8 @@ The completed-turn action footer follows the recorded Turn end. Its action row s
 <a id="turn-process-folding"></a>
 ## Turn Process Folding
 
+Chat displays an automatic continuation status during each `output-continuation` Step. Stop remains available in the composer. The footer copies the loaded text from consecutive continuation Steps together with the original reply. If the Turn still ends with `max-tokens`, its summary reads **Stopped**. Only the latest Turn in a writable main Session offers **Continue generating**. It sends “Continue” in the current locale through the ordinary composer. Running work, queued messages, a draft, attachments, or a submission block disable the button.
+
 Empty `user/message` records with `source.kind: 'retry'` remain in Session history while Chat renders a compact continuation-request receipt instead of a user bubble. Ordinary empty user messages and retry messages containing content retain their normal presentation.
 
 During uninterrupted following, local transcript and steering echoes remain mounted through Inbox acceptance and claim until the durable message arrives, without triggering tail following twice. Pending steering follows Inbox order across clients, using matching local echoes in place. Admitted local steering also suppresses matching stale Inbox rows until the claim projection arrives; steering without a locally tracked submission continues to follow the Inbox projection. After reconnect, Host-owned rows replace receipt-confirmed local echoes; a claim awaiting admission may briefly have no bubble.

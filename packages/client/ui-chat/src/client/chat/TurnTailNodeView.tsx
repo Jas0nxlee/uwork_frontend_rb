@@ -63,7 +63,7 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
     >
       {tail}
       <MessageIconActions
-        text={assistantText(closing.blocks)}
+        text={assistantText(turn, closing)}
         time={closing.time}
         clock="end"
         // The branch action owns boundary resolution: it sends the real

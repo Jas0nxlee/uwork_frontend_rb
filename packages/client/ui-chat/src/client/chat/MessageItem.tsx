@@ -1,10 +1,12 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
+import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { InjectFace, PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { UserTextFacts } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { ComposerBlock, UserTextFacts } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  DisclosureRow, IconBranchOutlineRegular, IconWarningOutlineRegular, IconWifiOffOutlineRegular, IconWifiOutlineRegular,
+  Button, DisclosureRow, IconBranchOutlineRegular, IconWarningOutlineRegular, IconWifiOffOutlineRegular, IconWifiOutlineRegular,
   InspectButton, JsonBlock, StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
@@ -171,21 +173,6 @@ function TurnErrorItem({ node, t }: {
         <span className={css.turnErrorMessage}>{failureMessage(node.message, node.code, t)}</span>
       </div>
       {node.code !== undefined && node.code !== 'INTERRUPTED' && <code className={css.turnErrorCode}>{node.code}</code>}
-    </div>
-  )
-}
-
-/** Persistent, turn-positioned notice for a turn ended at the output-token cap. */
-function TurnMaxTokensItem({ t }: {
-  t: ChatViewSlotProps['t']
-}) {
-  return (
-    <div className={css.turnErrorRow} role="status">
-      <StateDot state="warning" className={css.turnErrorDot} />
-      <div className={css.turnErrorCopy}>
-        <span className={css.maxTokensTitle}>{t('message.maxTokens')}</span>
-        <span className={css.turnErrorMessage}>{t('message.maxTokens.hint')}</span>
-      </div>
     </div>
   )
 }
@@ -463,9 +450,49 @@ export const TurnErrorNodeView = memo(function TurnErrorNodeView({ node, t }: Ch
   return <TurnErrorItem node={node.data} t={t} />
 })
 
-/** Max-tokens turn-end notice keyed Chat renderer. */
-export const TurnMaxTokensNodeView = memo(function TurnMaxTokensNodeView({ t }: ChatNodeViewProps<'turn-max-tokens'>) {
-  return <TurnMaxTokensItem t={t} />
+type MaxTokensProps = ChatNodeViewProps<'turn-max-tokens'> & InjectFace<{
+  hooks: { composerBlock: ObservableSnapshot<ComposerBlock | undefined> }
+}>
+
+/** A separate draft or a newer edit must never be sent as a continuation. */
+function ContinueReply({
+  useInput, useComposerBlock, useSession, useProjection, inputActions, t,
+}: MaxTokensProps) {
+  const draftRev = useInput(input => input.phase === 'plain' && input.draft === ''
+    && input.attachmentIds.length === 0 && input.queue.length === 0 ? input.draftRev : undefined)
+  const idle = useSession(session => !session.running && session.pendingSubmissions.length === 0)
+  const blocked = useComposerBlock(block => block !== undefined)
+  const pending = useProjection('inbox', inbox =>
+    (inbox as InboxState | undefined)?.['next-step'].some(message => message.source.kind === 'user'))
+  const send = useCallback(() => {
+    if (draftRev !== undefined && inputActions.insertText(t('message.maxTokens.prompt'), { start: 0, end: 0, draftRev })) {
+      inputActions.submit()
+    }
+  }, [draftRev, inputActions, t])
+  return (
+    <Button variant="outline" size="sm" disabled={!idle || blocked || pending || draftRev === undefined} onClick={send}>
+      {t('message.maxTokens.continue')}
+    </Button>
+  )
+}
+
+/** Only the latest truncated turn of a writable conversation offers another prompt. */
+export const TurnMaxTokensNodeView = memo(function TurnMaxTokensNodeView(props: MaxTokensProps) {
+  const { node, t, useSession, useProjection, useAccess } = props
+  const allowed = useAccess('session/prompt')
+  const writable = useSession(session => session.openState === 'open' && !session.removed && session.subagent === null)
+  const latest = useProjection('turnOutline', turns => turns?.at(-1)?.turn === node.data.turn)
+  const canContinue = latest && allowed && writable
+  return (
+    <div className={css.turnErrorRow}>
+      <StateDot state="warning" className={css.turnErrorDot} />
+      <div className={css.turnErrorCopy} role="status">
+        <span className={css.maxTokensTitle}>{t('message.maxTokens')}</span>
+        {canContinue && <span className={css.turnErrorMessage}>{t('message.maxTokens.hint')}</span>}
+      </div>
+      {canContinue && <ContinueReply {...props} />}
+    </div>
+  )
 })
 
 /** Explicit unknown-surface keyed Chat renderer. */

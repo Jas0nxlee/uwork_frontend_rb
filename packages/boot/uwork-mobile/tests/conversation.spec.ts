@@ -10,6 +10,7 @@ import { Command, createCommands } from '../src/commands.ts'
 import { Conversation, createConversation } from '../src/conversation.ts'
 import { createMobileData, type MobileDesktop } from '../src/data.ts'
 import { DeliveryKind } from '../src/frame.ts'
+import { phoneHistory } from '../src/history.ts'
 
 const Level = { Low: 'low', High: 'high' } as const
 const clientId = 'phone'
@@ -109,6 +110,40 @@ describe('Enterprise phone conversations', () => {
     f.call(Conversation.Unsubscribe, sub.ack)
     close()
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  test('accepts one manual continuation in the same task after an output limit', async () => {
+    const f = setup()
+    await f.send(command(Command.Create, null, initial))
+    const [task] = f.tasks.values()
+    if (!task) throw new Error('Missing task')
+    task.messages = phoneHistory([
+      { type: 'event', event: { seq: 1, time: 1, type: 'user/message', data: {
+        role: 'user', id: 'local-input', source: { kind: 'user' }, content: [{ type: 'text', text: input.text }],
+      } } },
+      { type: 'event', event: { seq: 2, time: 2, type: 'assistant/message', data: { message: {
+        role: 'assistant', id: 'reply', source: { kind: 'model' }, content: [{ type: 'text', text: '正文' }],
+      } } } },
+      { type: 'event', event: { seq: 3, time: 3, type: 'turn/end', data: { reason: { kind: 'max-tokens' } } } },
+    ])
+    task.status = Status.Completed
+    const emit = vi.fn()
+    const close = f.conversation.listen(path, Conversation.Event, target, emit)
+    f.call(Conversation.Subscribe, { ...target, sessionId: task.id })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(emit.mock.lastCall?.[0]).toMatchObject({ frame: { payload: { snapshot: {
+      control: { phase: 'completedInterrupted', canStop: false }, inputRouting: { mode: 'startNow' },
+      rows: { window: [{ kind: 'turnHeader' }, { kind: 'userInput' }, { text: '正文' },
+        { text: '已达到输出上限，发送“继续”可让模型接着输出' }] },
+    } } } })
+    const followup = command(Command.Send, task.id, { text: '继续', requestedDelivery: 'startNow' })
+    const result = await f.send(followup)
+    expect(result).toMatchObject({ status: 'accepted' })
+    expect(await f.send(followup)).toEqual(result)
+    expect(f.resume).toHaveBeenCalledOnce()
+    expect(f.resume.mock.calls[0]?.[0]).toMatchObject({ sessionId: task.id, prompt: '继续', submissionId: followup.commandId })
+    close()
+    f.conversation.dispose()
   })
 
   test('replays the original ACK across reconnect, rejects changed content and credentials', async () => {

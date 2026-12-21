@@ -25,6 +25,8 @@ kind: "package-reference"
 
 通过[桌面组合](../../bundle/uwork-desktop/README.zh.md)加载。`deviceName` 可替换本机名称，`primary` 指定主助手模板，`refreshMs` 控制已连接设备的任务刷新间隔。`getState` 只返回安全状态，`setEnabled` 要求操作时显示的员工登录代次。重启后默认关闭。
 
+自动续写时，手机会显示进度，仍可停止当前任务。手机会将已生成的各段合并为一条回复。如果本轮因达到输出上限而结束，可在原对话发送“继续”，让模型接着输出。
+
 <a id="understand-the-implementation"></a>
 ## 实现说明
 
@@ -55,6 +57,7 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - 无员工归属的任务、已归档任务和委派子任务不在手机展示。新建专家对话、添加附件和处理审批需要使用电脑。
+- 手机每次同步的对话文字最多为 98,304 个 UTF-16 码元，每行最多 32,768 个。超长回复会标明内容有省略，并在能安全显示时保留末尾。完整回复请在电脑上查看。
 - 手机视图会过滤已知的凭据格式，但仍可能包含敏感业务文字和项目路径。
 
 <a id="dev-note"></a>

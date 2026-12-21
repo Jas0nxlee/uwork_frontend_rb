@@ -1,0 +1,10 @@
+version: 1
+scenario: uwork-max-tokens-continue
+profile: headless
+composition: default
+recording: authored
+header:
+  class: uwork-max-tokens-continue
+  pin: true
+  systemPromptSource: text-turn
+  toolSchemasSource: text-turn

@@ -1,4 +1,4 @@
-import { MobileError, CoworkSessionStatusValue as Status } from './protocol.ts'
+import { MobileError, CoworkSessionStatusValue as Status, phoneCopy } from './protocol.ts'
 import { randomUUID } from 'node:crypto'
 
 import { z } from 'zod'
@@ -264,7 +264,7 @@ export function createCatalog(data: MobileData): {
         if (method === Method.Read) return { groups: [], members: [], order: [] }
         break
       case Channel.Setting:
-        if (method === Method.Get) return { recentProjects: all.map(w => w.workspacePath), locale: 'zh-CN' }
+        if (method === Method.Get) return { recentProjects: all.map(w => w.workspacePath), locale: phoneCopy.locale }
         break
       case Channel.Identity:
         // The workbench owns authentication. Desktop identity and tokens never cross this bridge.

@@ -29,6 +29,8 @@ Select an organization and scan the WeCom code, or continue without signing in. 
 
 [Mobile control](../../client/ui-uwork-mobile/README.md) in Settings enables WeCom access for the active employee. Phones can create main-assistant tasks and continue existing expert conversations. Approvals stay on the desktop.
 
+When a model reaches its output limit, UWork automatically continues the reply up to three times in the same turn. Stop from the desktop or a connected phone. After another cutoff, select **Continue generating** on the desktop or send “continue” on either device. Each continuation sends another model request and consumes tokens.
+
 Open [Experts](../../client/ui-uwork-experts/README.md) to summon one of six bundled specialists, start a project conversation or get a verified public update. The main assistant can delegate to a summoned expert.
 
 The local profile must resolve this bundle and its dependencies. Configure its package.json in this order:

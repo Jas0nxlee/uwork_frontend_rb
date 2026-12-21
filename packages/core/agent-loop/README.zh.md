@@ -29,6 +29,8 @@ kind: "package-reference"
 
 `maxParallelToolCalls` 是 volatile 正整数 Config 字段，默认值为 `10`；`1` 表示串行执行。循环在每个批次调用 `execute()` 时传入当前值，其优先级高于根注册表自身的上限。实时修改从下一个批次生效。生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-agent-loop) 列出所有接受的字段。
 
+将 `maxOutputContinuations` 设为非负整数可限制每轮自动续写次数，默认值为 `0`。模型返回 `max-tokens` 且 `agent/turn-stopping` 后没有插话时，下一步可通过 `agent/pre-step` 接纳 `output-continuation` 提示。每接纳一条提示就消耗一次续写机会，后续步骤决定本轮结果。整轮共用同一个取消信号。次数用尽后再次截断，本轮以 `max-tokens` 结束。
+
 循环会忽略旧版 `agents` 设置。省略该字段、传入空数组或传入假值（如 `null`、`false`、`0` 或 `""`）时，循环会静默启动。其他值会在每次加载插件时产生一条警告。请通过 `ctx.agents` 创建和恢复 Agent。
 
 ### 创建或恢复 agent
@@ -172,7 +174,13 @@ loop 在发布工厂前等待必需的注册完成。它对模型选择和 inbox
 
 #### 模型看到什么
 
-已接纳的 user 消息、assistant 消息、工具调用与结果、注入上下文与 steering（中途引导）都会记录，并在后续步骤中发送。原始流分片、生命周期边界与其他仅写入日志的事件会被排除。
+已接纳的 user 消息、assistant 消息、工具调用与结果、注入上下文与 steering（中途引导）都会记录，并在后续步骤中发送。原始流分片、生命周期边界与其他仅写入日志的事件会被排除。自动续写会按用户角色追加以下原文，来源为 `output-continuation`。该提示不会在重启后作为用户请求排队。
+
+##### 自动续写提示
+
+```markdown
+Your previous response reached the output limit. Continue from where it ended without repeating prior text or completed actions. Tool calls from that truncated response did not run. If needed, issue them again with complete arguments in smaller steps.
+```
 
 #### Token 影响
 

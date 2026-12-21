@@ -15,8 +15,8 @@
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /deepseek-ai-dsh-agent-loop/use-this-package:
-  en: 8f9d9f9f06269178
-  zh: d125c4b52252aedf
+  en: 738e536dad7d9ca5
+  zh: 7b1c4de02910e22d
 /deepseek-ai-dsh-agent-loop/use-this-package/create-or-resume-agents:
   en: 1c60807faa31d531
   zh: c6111cc486de9e36
@@ -81,8 +81,11 @@
   en: 50d33d852dec1e28
   zh: ec15695304f25f38
 /deepseek-ai-dsh-agent-loop/model-experience/retained-message-history/what-the-model-sees:
-  en: 0a36273eff0815fd
-  zh: 1aa1e856d8b1afc9
+  en: 1b334ebca8522d59
+  zh: 1132364d458b3576
+/deepseek-ai-dsh-agent-loop/model-experience/retained-message-history/what-the-model-sees/automatic-follow-up:
+  en: 08bc762bea5b886e
+  zh: 97d37997a629b536
 /deepseek-ai-dsh-agent-loop/model-experience/retained-message-history/token-effect:
   en: 91552b9cbef55638
   zh: 6e835a66d984f62d

@@ -34,7 +34,7 @@ function driverDone(agent: Agent): Promise<void> {
   return (agent as Agent & { done: Promise<void> }).done
 }
 
-async function harness(adapter: MockAdapter, persona = '') {
+async function harness(adapter: MockAdapter, persona = '', loop: { maxOutputContinuations?: number } = {}) {
   const ctx = new Context()
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
@@ -44,7 +44,7 @@ async function harness(adapter: MockAdapter, persona = '') {
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(AgentRegistry)
-  await ctx.plugin(AgentLoop, {})
+  await ctx.plugin(AgentLoop, loop)
   ctx.llm.registerAdapter(['mock'], adapter)
   return ctx
 }
@@ -1451,6 +1451,147 @@ describe('agent loop', () => {
       type: 'end',
       index: chunks.length,
       outcome: { kind: 'committed', eventType: 'assistant/message' },
+    })
+  })
+
+  describe('automatic output continuation', () => {
+    async function setup(script: ConstructorParameters<typeof MockAdapter>[0]) {
+      const adapter = new MockAdapter(script)
+      const ctx = await harness(adapter, '', { maxOutputContinuations: 3 })
+      const agent = await ctx.agentLoop.create(brandString<SessionId>('continue'), {
+        provider: 'mock', model: 'mock', maxTokens: 65_536,
+      })
+      const endings: TurnEndReason[] = []
+      ctx.on('session/event', (_session, event) => { if (event.type === 'turn/end') endings.push(event.data.reason) })
+      return { agent, adapter, endings, ctx }
+    }
+
+    it('resumes a limited response in one turn and leaves a full-size normal stop alone', async () => {
+      const { agent, adapter, endings } = await setup([
+        maxTokensResponse('first'), [
+          ...textResponse('last').filter(chunk => chunk.type !== 'usage' && chunk.type !== 'finish'),
+          { type: 'usage', usage: { inputTokens: 32, outputTokens: 65_536 } },
+          { type: 'finish', reason: { kind: 'stop' } },
+        ],
+      ])
+      send(agent, 'start')
+      await agent.whenIdle()
+      expect(endings).toEqual([{ kind: 'completed' }])
+      expect(adapter.requests.map(request => request.maxTokens)).toEqual([65_536, 65_536])
+      expect(adapter.requests[1]?.messages.slice(-2)).toMatchObject([
+        { role: 'assistant', content: [{ text: 'first' }] },
+        { role: 'user', source: { kind: 'output-continuation' } },
+      ])
+      const events = agent.session.snapshotEvents()
+      expect(events.filter(event => event.type === 'turn/start')).toHaveLength(1)
+      expect(events.filter(event => event.type === 'user/message' && event.data.source.kind === 'user')).toHaveLength(1)
+      expect(events.filter(event => event.type === 'user/message' && event.data.source.kind === 'output-continuation')).toHaveLength(1)
+      expect(agent.session.deriveMessages().at(-1)?.content).toEqual([{ type: 'text', text: 'last' }])
+    })
+
+    it('limits consecutive cutoffs, then grants a new budget on a manual follow-up', async () => {
+      const { agent, adapter, endings } = await setup([
+        ...Array.from({ length: 5 }, () => maxTokensResponse('cut')), textResponse('end'),
+      ])
+      send(agent, 'go')
+      await agent.whenIdle()
+      expect(adapter.requests).toHaveLength(4)
+      expect(endings).toEqual([{ kind: 'max-tokens' }])
+      send(agent, 'continue')
+      await agent.whenIdle()
+      expect(adapter.requests).toHaveLength(6)
+      expect(endings).toEqual([{ kind: 'max-tokens' }, { kind: 'completed' }])
+    })
+
+    it('does not continue a normal response to fresh steering after a cutoff', async () => {
+      const { agent, adapter, endings, ctx } = await setup([maxTokensResponse('cut'), textResponse('replacement')])
+      ctx.on('agent/turn-stopping', () => {
+        if (adapter.requests.length === 1) {
+          agent.steer(createUserMessage({ content: [{ type: 'text', text: 'change task' }], source: { kind: 'user' } }))
+        }
+      })
+      send(agent, 'go')
+      await agent.whenIdle()
+      expect(adapter.requests).toHaveLength(2)
+      expect(endings).toEqual([{ kind: 'max-tokens' }])
+      expect(userTexts(agent)).toEqual(['go', 'change task'])
+    })
+
+    it('discards a cancelled proposal before the next request even if the inbox is kept', async () => {
+      const { agent, adapter, endings, ctx } = await setup([maxTokensResponse('cut'), textResponse('fresh')])
+      ctx.on('agent/pre-step', ({ step }, next) => {
+        if (step === 2) agent.cancel({ kind: 'user' }, { keepInbox: true })
+        return next()
+      })
+      send(agent, 'go')
+      await agent.whenIdle()
+      expect(endings).toEqual([{ kind: 'aborted', reason: { kind: 'user' } }])
+      expect(adapter.requests).toHaveLength(1)
+      expect(agent.inbox.nextTurn).toEqual([])
+      expect(agent.inbox.nextStep).toEqual([])
+      send(agent, 'new')
+      await agent.whenIdle()
+      expect(userTexts(agent)).toEqual(['go', 'new'])
+    })
+
+    it('leaves the cutoff unresolved when admission drops the reminder', async () => {
+      const { agent, adapter, endings, ctx } = await setup([maxTokensResponse('cut')])
+      ctx.on('agent/pre-step', ({ step }, next) => step !== 2 ? next() : Promise.resolve({
+        kind: 'enter',
+        messages: [createUserMessage({ source: { kind: 'watcher' }, content: [{ type: 'text', text: 'unrelated' }] })],
+      }))
+      send(agent, 'go')
+      await agent.whenIdle()
+      expect(adapter.requests).toHaveLength(1)
+      expect(endings).toEqual([{ kind: 'max-tokens' }])
+    })
+
+    it('aborts a streaming continuation with its delivered prefix and never restarts it', async () => {
+      const { agent, adapter, endings, ctx } = await setup([maxTokensResponse('first'), 'hang'])
+      ctx.on('agent/assistant-stream', ({ frame }) => {
+        if (adapter.requests.length === 2 && frame.type === 'chunk' && frame.chunk.type === 'text-delta') {
+          agent.cancel({ kind: 'user' })
+        }
+      })
+      send(agent, 'go')
+      await agent.whenIdle()
+      expect(adapter.requests).toHaveLength(2)
+      expect(endings).toEqual([{ kind: 'aborted', reason: { kind: 'user' } }])
+      expect(agent.session.deriveMessages().filter(message => message.role === 'assistant')).toMatchObject([
+        { content: [{ text: 'first' }] }, { content: [{ text: 'partial' }] },
+      ])
+    })
+
+    it('drops the incomplete call and executes only the complete tool request on continuation', async () => {
+      const incomplete = toolCallResponse('skip', 'echo', { text: 'ignored' })
+      incomplete.pop()
+      const { agent, adapter, endings, ctx } = await setup([
+        [...incomplete, { type: 'finish', reason: { kind: 'max-tokens' } }],
+        toolCallResponse('run', 'echo', { text: 'ok' }), textResponse('done'),
+      ])
+      const inputs: string[] = []
+      ctx.tools.register(defineContentToolFixture({
+        name: 'echo', description: '', parameters: { text: { type: 'string' } },
+        async execute(args) {
+          inputs.push(String(args.text))
+          return [{ type: 'text', text: 'ok' }]
+        },
+      }))
+      send(agent, 'go')
+      await agent.whenIdle()
+      expect(inputs).toEqual(['ok'])
+      expect(adapter.requests).toHaveLength(3)
+      expect(endings).toEqual([{ kind: 'completed' }])
+    })
+
+    it('reports a failed continuation as an error without replaying the cutoff', async () => {
+      const { agent, adapter, endings } = await setup([maxTokensResponse('first'), [
+        { type: 'finish', reason: { kind: 'error', failure: { code: 'AUTH', message: 'denied' } } },
+      ]])
+      send(agent, 'go')
+      await agent.whenIdle()
+      expect(adapter.requests).toHaveLength(2)
+      expect(endings).toMatchObject([{ kind: 'error', error: { code: 'AUTH' } }])
     })
   })
 

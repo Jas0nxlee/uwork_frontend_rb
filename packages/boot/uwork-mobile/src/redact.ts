@@ -1,3 +1,5 @@
+import { phoneCopy } from './protocol.ts'
+
 const field = /(?:api[_-]?key|access[_-]?token|refresh[_-]?token|(?:proxy[_-]?)?authorization|password|passwd|secret|token)/u
 const additionalField = /(?:client[_-]?secret|cookie|set[_-]?cookie|access[_-]?key[_-]?secret|private[_-]?key)/u
 const name = '(?:' + field.source + '|' + additionalField.source + ')'
@@ -100,4 +102,23 @@ export function truncateRedactedChars(text: string, maxChars: number): string {
   const redacted = redactReplyText(text)
   if (redacted.length <= maxChars) return redacted.replace(/[\uD800-\uDBFF]$/u, '')
   return trimTrailingUnsafeReplyText(redacted.slice(0, maxChars))
+}
+
+/**
+ * Remove thoughts and credentials from the whole reply before selecting a suffix.
+ * @param text - Joined model text, including any automatic continuations.
+ * @param maxChars - UTF-16 limit for the preview including the omission notice.
+ * @returns Visible text or an empty string when a safe preview cannot fit.
+ */
+export function phoneReplyText(text: string, maxChars: number): string {
+  const visible = text.replace(/<think(?:ing)?\b[^>]*>[\s\S]*?(?:<\/think(?:ing)?>|$)/giu, '')
+  if (!visible.trim() || visible.trim() === 'NO_REPLY') return ''
+  const redacted = redactReplyText(visible).replace(/[\uD800-\uDBFF]$/u, '')
+  if (redacted.length <= maxChars) return redacted
+  const notice = phoneCopy.partialReply
+  if (maxChars < notice.length) return ''
+  // A suffix can lose the JSON key or assignment that identifies an unsafe value.
+  if (hasUnmaskedReplyText(redacted) || maxChars <= notice.length + 2) return notice
+  const tail = redacted.slice(notice.length + 2 - maxChars).replace(/^[\uDC00-\uDFFF]/u, '')
+  return notice + '\n\n' + trimTrailingUnsafeReplyText(tail)
 }

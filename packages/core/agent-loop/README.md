@@ -29,6 +29,8 @@ Mount `dsh-agent-loop` in any composition that should run agents. It registers t
 
 `maxParallelToolCalls` is a volatile positive-integer Config field with default `10`; `1` selects serial execution. The loop passes its current value to each batch's `execute()` call, taking precedence over the root registry's own limit. Live edits apply to the next batch. The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-agent-loop) lists every accepted field.
 
+Set `maxOutputContinuations` to a nonnegative integer to limit automatic follow-ups per turn. The default is `0`. When a provider returns `max-tokens` and no steering is pending after `agent/turn-stopping`, the next step can admit an `output-continuation` reminder through `agent/pre-step`. Each admitted reminder spends one follow-up and lets the new step determine the outcome. The turn keeps its cancellation signal. Exhausting the budget leaves the last cutoff visible as `max-tokens`.
+
 The loop ignores the legacy `agents` setting. Omitting it or supplying an empty array or a falsy value (such as `null`, `false`, `0`, or `""`) is silent. Other values produce one warning per plugin load. Use `ctx.agents` to create and resume Agents.
 
 ### Create or resume agents
@@ -172,7 +174,13 @@ Runtime reminders, including a legacy refresh, append after existing messages an
 
 #### What the model sees
 
-Accepted user messages, assistant messages, tool calls and results, injected context, and steering are logged and sent on later steps. Raw stream chunks, lifecycle boundaries, and other log-only events are excluded.
+Accepted user messages, assistant messages, tool calls and results, injected context, and steering are logged and sent on later steps. Raw stream chunks, lifecycle boundaries, and other log-only events are excluded. An automatic follow-up appends this text under the user role with source `output-continuation` and never queues a human prompt for restart.
+
+##### Automatic follow-up
+
+```markdown
+Your previous response reached the output limit. Continue from where it ended without repeating prior text or completed actions. Tool calls from that truncated response did not run. If needed, issue them again with complete arguments in smaller steps.
+```
 
 #### Token effect
 

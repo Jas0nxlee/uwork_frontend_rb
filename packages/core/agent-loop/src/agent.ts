@@ -40,6 +40,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { ReactLoopInbox, type InboxProjectionState } from './inbox.ts'
 import { RuntimeContextProjection } from './runtime-context.ts'
 import { AssistantStreamAttempt } from './assistant-stream.ts'
+import { outputContinuation } from './output-continuation.ts'
 
 /** Projected facts consumed by this driver; registration stays with the factory. */
 interface LoopProjections {
@@ -283,11 +284,16 @@ export class ReactLoopAgent implements Agent {
     }
   }
 
-  private async preStep(target: InboxTarget, position: { turn: number; step: number }): Promise<PreparedStep> {
+  private async preStep(
+    target: InboxTarget,
+    position: { turn: number; step: number },
+    continuation: UserMessage | undefined,
+  ): Promise<PreparedStep> {
     /* v8 ignore next -- private callers establish the running phase before proposing a step */
     if (this.phase.kind !== 'running') throw new Error(`agent "${this.id}": pre-step outside running phase`)
     const signal = this.phase.abort.signal
     const claimed = this.inbox.claim(target, position.turn)
+    if (continuation !== undefined) claimed.push(continuation)
     const selection = this.model.current()
     if (selection === undefined) {
       throw new Error(`agent "${this.id}" has no provider/model: set AgentOptions.provider and AgentOptions.model or record a model selection`)
@@ -328,16 +334,27 @@ export class ReactLoopAgent implements Agent {
     phase.turn = turn
     let turnEnds: TurnEndReason | null = null
     let target: InboxTarget = 'next-turn'
+    let continuation: UserMessage | undefined
+    let remaining = this.loopCtx.agentLoop.config.maxOutputContinuations
     try {
       while (true) {
         signal.throwIfAborted()
         const step = phase.step + 1
-        const decision = await this.preStep(target, { turn, step })
+        const decision = await this.preStep(target, { turn, step }, continuation)
         if (decision.kind === 'reject') {
           turnEnds = { kind: 'blocked' }
           return false
         }
         if (turnEnds && decision.messages.length === 0) break
+        if (continuation !== undefined) {
+          // A pre-step policy can remove the proposal. Never retry the original
+          // request with only incidental runtime context in place of the reminder.
+          const { id } = continuation
+          if (!decision.messages.some(message => message.id === id)) break
+          remaining--
+          continuation = undefined
+          turnEnds = null
+        }
         // A removed waking message or an enter decision rewritten to empty
         // still owns the initial turn boundary, but it spends no model call.
         if (phase.step === 0 && decision.messages.length === 0) {
@@ -351,13 +368,11 @@ export class ReactLoopAgent implements Agent {
         const stopRecovery = this.ctx.on('session/event', (session, event) => {
           if (session === this.session) toolRecovery.observe(event)
         })
+        let stepEnd: StepEndReason | null
         try {
-          // max-tokens is sticky: once any step hits the ceiling, later steps
-          // that complete normally must not downgrade the turn outcome.
-          const stepEnd = await this.step(decision)
-          // max-tokens stays sticky: a later completed step must not
-          // downgrade the turn outcome.
-          if (turnEnds === null || turnEnds.kind !== 'max-tokens') turnEnds = stepEnd
+          stepEnd = await this.step(decision)
+          // Ordinary steering cannot resolve a prior truncation.
+          if (turnEnds?.kind !== 'max-tokens') turnEnds = stepEnd
         } catch (error: unknown) {
           try {
             for (const event of toolRecovery.results()) {
@@ -379,7 +394,10 @@ export class ReactLoopAgent implements Agent {
           await this.dispatch.serial('agent/turn-stopping', { turn, signal })
           signal.throwIfAborted()
         }
-        if (turnEnds && this.inbox.nextStep.length === 0) break
+        if (turnEnds && this.inbox.nextStep.length === 0) {
+          if (stepEnd?.kind !== 'max-tokens' || remaining === 0) break
+          continuation = outputContinuation()
+        }
         target = 'next-step'
       }
     } catch (error: unknown) {
