@@ -73,6 +73,11 @@
             agentId: "1000003"
             label: "天津"
             callbackUrl: "https://pivot-tj.ucas.com.cn/callback"
+          - orgId: org_e19a2f45
+            corpId: "wwc691f708bf0ca7d0"
+            agentId: "1000002"
+            label: "数聚联"
+            callbackUrl: "https://pivot-sjl.ucas.com.cn/callback"
     - id: uwork-experts
       name: '@deepseek-ai/dsh-uwork-experts'
     - id: ui-uwork-experts

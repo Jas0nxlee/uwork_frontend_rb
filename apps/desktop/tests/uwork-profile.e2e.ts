@@ -128,7 +128,9 @@ it('boots the configured UWork layer and preserves it after external-plugin reco
     const ready = await resources.host.start()
     const identity = await resources.host.nativeAuthorizationState()
     expect(identity).toMatchObject({ status: 'signed-out' })
-    expect(identity?.choices.map(choice => choice.label)).toEqual(['北京', '南京', '厦门', '天津'])
+    expect(identity?.choices.map(choice => choice.label)).toEqual(['北京', '南京', '厦门', '天津', '数聚联'])
+    expect(identity?.selectedChoiceId).toBe(identity?.choices[0]?.id)
+    expect(identity?.choices.at(-1)?.id).toBe('org_e19a2f45')
     expect(identity).not.toHaveProperty('authorizationUrl')
     expect(identity).not.toHaveProperty('token')
     if (process.env.DSH_WECOM_LIVE === '1' && !liveChecked) {
