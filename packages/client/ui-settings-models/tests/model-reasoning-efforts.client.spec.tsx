@@ -8,6 +8,7 @@ import { validateDeepSeekModels } from '../src/client/DeepSeekModelsEditor.tsx'
 import { ModelListEditor } from '../src/client/ModelListEditor.tsx'
 import { ModelReasoningEfforts, validateReasoningEfforts } from '../src/client/ModelReasoningEfforts.tsx'
 import type { ModelsOperations } from '../src/client/operations.ts'
+import { protocolReasoningLevels } from '../src/client/protocol-rules.ts'
 import { en } from '../src/client/locales.ts'
 
 afterEach(cleanup)
@@ -60,7 +61,7 @@ describe('ModelReasoningEfforts', () => {
     expect(levels()).toEqual(['off', 'max', 'high'])
     expect(value('off').value).toBe('')
     expect(value('off').placeholder).toBe(en.modelReasoningOffValuePlaceholder)
-    expect(value('off').disabled).toBe(true)
+    expect(value('off').disabled).toBe(false)
     expect(value('max').value).toBe('ultra')
     expect(value('high').value).toBe('high')
     // Each select offers its own level and the levels no other row uses.
@@ -127,6 +128,17 @@ describe('ModelReasoningEfforts', () => {
     expect(value('high').value).toBe('high')
   })
 
+  it('edits the Off value, storing no value for a cleared field', () => {
+    const { efforts } = renderGroup({ id: 'gateway', reasoningEfforts: { off: null, high: 'high' } })
+    fireEvent.change(value('off'), { target: { value: ' none ' } })
+    expect(efforts()).toEqual({ off: 'none', high: 'high' })
+    fireEvent.change(value('off'), { target: { value: '' } })
+    expect(efforts()).toEqual({ off: null, high: 'high' })
+    fireEvent.blur(value('off'))
+    expect(value('off').value).toBe('')
+    expect(value('off').getAttribute('aria-invalid')).toBe('false')
+  })
+
   it.each([
     ['a level besides off without a value', { off: null, high: null }, 'high'],
     ['an empty value', { off: null, high: '' }, 'high'],
@@ -144,6 +156,14 @@ describe('ModelReasoningEfforts', () => {
     fireEvent.blur(value('high'))
     expect(efforts()).toEqual({ off: null, high: 'high' })
     expect(value('high').getAttribute('aria-invalid')).toBe('false')
+    expect(screen.queryByText(en.modelReasoningValueRequired)).toBeNull()
+  })
+
+  it('repairs an empty Off value by removing it once its field is left', () => {
+    const { efforts } = renderGroup({ id: 'chat', reasoningEfforts: { off: '', high: 'high' } })
+    fireEvent.focus(value('off'))
+    fireEvent.blur(value('off'))
+    expect(efforts()).toEqual({ off: null, high: 'high' })
     expect(screen.queryByText(en.modelReasoningValueRequired)).toBeNull()
   })
 
@@ -209,13 +229,13 @@ describe('ModelReasoningEfforts', () => {
 })
 
 describe('levels a protocol fixes', () => {
-  const GEMINI = ['minimal', 'low', 'medium', 'high']
+  const GEMINI = protocolReasoningLevels('google-generative-ai', LEVELS).levels
 
   it('starts without off, offers only its levels, and fixes each value to the level name', () => {
     const { efforts } = renderGroup({ id: 'gemini' }, { levels: GEMINI, levelsOnly: true })
     fireEvent.click(toggle())
     expect(efforts()).toEqual({ low: 'low', medium: 'medium', high: 'high' })
-    expect([...select(1).options].map(option => option.value)).toEqual(['minimal', 'low'])
+    expect([...select(1).options].map(option => option.value)).toEqual(['minimal', 'low', 'xhigh'])
     expect(value('low').disabled).toBe(true)
     expect(screen.queryByText(en.modelReasoningLevelsOnly)).toBeNull()
   })
@@ -229,19 +249,20 @@ describe('levels a protocol fixes', () => {
   it('names a stored level or value outside the fixed levels', () => {
     renderGroup({ id: 'gemini', reasoningEfforts: { off: null, high: 'ultra' } }, { levels: GEMINI, levelsOnly: true })
     expect(screen.getByText(en.modelReasoningLevelsOnly)).toBeTruthy()
+    expect(value('off').disabled).toBe(true)
   })
 
   it.each([
     [{ off: null, high: 'high' }],
     [{ high: 'ultra' }],
-    [{ xhigh: 'xhigh' }],
+    [{ max: 'max' }],
   ])('refuses %j on a protocol accepting only its own level names', (stored) => {
     expect(validateReasoningEfforts([{ id: 'ok' }, { id: 'gemini', reasoningEfforts: stored }], GEMINI))
       .toEqual({ index: 1, key: 'modelReasoningLevelsOnly' })
   })
 
   it('accepts its own level names', () => {
-    expect(validateReasoningEfforts([{ id: 'gemini', reasoningEfforts: { minimal: 'minimal', high: 'high' } }], GEMINI))
+    expect(validateReasoningEfforts([{ id: 'gemini', reasoningEfforts: { minimal: 'minimal', high: 'high', xhigh: 'xhigh' } }], GEMINI))
       .toBeUndefined()
   })
 })

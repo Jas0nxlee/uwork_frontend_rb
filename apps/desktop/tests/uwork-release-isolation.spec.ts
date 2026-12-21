@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { uploadDesktopTarget } from '../scripts/upload-target.ts'
 import { createDesktopUploadPlan } from '../scripts/desktop-upload-plan.ts'
 import { describe, expect, it } from 'vitest'
-import { resolveDesktopAutoUpdateConfig } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
+import { desktopUpdatePayloadFilename } from '@deepseek-ai/dsh-desktop-publisher/desktop-publish-targets.ts'
+import { resolveDesktopAutoUpdateConfig, resolveDesktopUploadConfig } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 
 const product = { artifactStem: 'uwork-next' }
 const environment = {
@@ -45,6 +46,16 @@ describe('UWork Preview release isolation', () => {
         appRoot: '/absent-retained-checkout', packagedProductVersion: '0.2.2',
         packagedDistribution: product, environment: updateEnvironment,
       })).rejects.toThrow(/legacy production|independent update origin/u)
+    }
+  })
+  it('keeps the UWork Linux AppImage filename and restricts publisher uploads to test nightly', () => {
+    const settings = { ...environment, DOWNLOAD_TEST_COS_BUCKET: 'fixture' }
+    expect(desktopUpdatePayloadFilename('1.0.0', 'linux-x64', product.artifactStem)).toBe('uwork-next-1.0.0-linux-x64.AppImage')
+    expect(resolveDesktopUploadConfig({ ...settings, DSH_DESKTOP_UPDATE_CHANNEL: 'nightly' }, 'linux', 'x64', product))
+      .toMatchObject({ keyPrefix: `uwork-next/${environment.DOWNLOAD_TEST_RELEASE_ID}/feeds/linux-x64` })
+    for (const channel of ['stable', 'develop']) {
+      expect(() => resolveDesktopUploadConfig({ ...settings, DSH_DESKTOP_UPDATE_CHANNEL: channel }, 'linux', 'x64', product))
+        .toThrow('test nightly')
     }
   })
   it('rejects a retained Linux package against the legacy production bucket', async () => {

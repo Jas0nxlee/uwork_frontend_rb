@@ -79,13 +79,14 @@ it('lets the user complete an unknown API model and submit it while the public d
   fireEvent.click(screen.getByRole('checkbox', { name: en.modelInputText }))
   fireEvent.click(screen.getByRole('checkbox', { name: en.modelInputImage }))
   fireEvent.click(reasoning())
+  expect(screen.queryByLabelText(`off ${en.modelReasoningValue}`)).toBeNull()
   fireEvent.change(screen.getByLabelText(`high ${en.modelReasoningValue}`), { target: { value: 'deep' } })
   fireEvent.click(screen.getByRole('button', { name: en.create }))
   await waitFor(() => { expect(storeCredential).toHaveBeenCalledOnce() })
   expect(discoverModels).toHaveBeenCalledTimes(2)
   expect(writeSettings.mock.calls[0]?.[1]).toMatchObject([{ value: { models: [{
     id: 'vision', contextWindow: 32768, maxTokens: 4096, input: ['text', 'image'],
-    reasoningEfforts: { off: null, low: 'low', medium: 'medium', high: 'deep' },
+    reasoningEfforts: { low: 'low', medium: 'medium', high: 'deep' },
   }] } }])
 })
 

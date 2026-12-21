@@ -27,6 +27,8 @@ The desktop bundle defaults conversation text and drafts to 16px with a 26px lin
 
 Select an organization and scan the WeCom code, or continue without signing in. UWork allows ten seconds from the start of sign-in for verification. On timeout, choose whether to retry or continue without an enterprise account.
 
+UWork Desktop disables [product analytics](../../client/product-analytics/README.md) by default. It does not report interactions or Session compaction events unless the profile explicitly sets `product-analytics` to `enabled: true` and the launch policy permits collection. This setting leaves user-initiated feedback and enterprise usage queries unchanged.
+
 [Mobile control](../../client/ui-uwork-mobile/README.md) in Settings enables WeCom access for the active employee. Phones can create main-assistant tasks and continue existing expert conversations. Approvals stay on the desktop.
 
 When a model reaches its output limit, UWork automatically continues the reply up to three times in the same turn. Stop from the desktop or a connected phone. After another cutoff, select **Continue generating** on the desktop or send “continue” on either device. Each continuation sends another model request and consumes tokens.

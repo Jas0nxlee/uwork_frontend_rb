@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-uwork-distribution",
   "description": "Signed UWork Next releases and public expert catalogs on Aliyun OSS",
-  "version": "0.3.0-rc.2",
+  "version": "0.3.0-rc.4",
   "publishConfig": {
     "access": "public"
   },

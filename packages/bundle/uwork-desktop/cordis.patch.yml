@@ -9,6 +9,9 @@
   disabled: true
 - id: llm-deepseek-account
   disabled: true
+- id: product-analytics
+  config:
+    enabled: false
 - id: ui-theme
   config:
     fontSize: 16

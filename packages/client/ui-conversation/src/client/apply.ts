@@ -345,6 +345,13 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
     },
   }, ConversationRoot)
 
+  // One source for every occurrence: the workspace control renders the mark list only while it holds an entry, so
+  // a composition without one keeps the control's markup.
+  const workspaceMark: ConversationInjected['hooks']['workspaceMark'] = {
+    getSnapshot: () => slots.entries('conversation.hero.workspace.mark').length > 0,
+    subscribe: listener => slots.subscribe('conversation.hero.workspace.mark', listener),
+  }
+
   const registerConversationContent = () => slots.registerFactory({
     name: 'conversation.content',
     scope: 'session-maybe',
@@ -360,6 +367,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       'conversation.hero.brand.title': { kind: 'single', scope: 'root' },
       'conversation.hero.headline': { kind: 'hoc', scope: 'root', inline: true },
       'conversation.hero.workspace': { kind: 'single', scope: 'root' },
+      'conversation.hero.workspace.mark': { kind: 'list', scope: 'session', inline: true },
       'conversation.hero.agentPreset': { kind: 'single', scope: 'session-maybe' },
       'conversation.hero.options': { kind: 'list', scope: 'session' },
     },
@@ -370,6 +378,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
     inject: (sessionId: SessionId | undefined): ConversationInjected => ({
       hooks: {
         composerBlock: sessionId === undefined ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId),
+        workspaceMark,
       },
       moveDraft: (nextId) => {
         if (sessionId !== undefined) inputHub.moveDraft(sessionId, nextId)

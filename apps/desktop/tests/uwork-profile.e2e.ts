@@ -2,6 +2,8 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { promisify } from 'node:util'
 import { createRequire } from 'node:module'
 import { rm } from 'node:fs/promises'
@@ -17,6 +19,7 @@ import { DesktopHostProcess } from '../src/host-process.ts'
 import { resolveDesktopPaths } from '../src/paths.ts'
 import { resolveDesktopProfileBundles } from '../src/profile-bundles.ts'
 import { DesktopProjectManager } from '../src/project-manager.ts'
+import { connectDesktopWelcome } from '../src/welcome-backend.ts'
 
 const repository = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -90,7 +93,21 @@ it('boots the configured UWork layer and preserves it after external-plugin reco
       /^(?:https?_proxy|all_proxy|no_proxy|node_extra_ca_certs)$/iu.test(name))),
     ...proxy, NODE_USE_ENV_PROXY: '1' }
     : {}
-  const hostEnvironment = { ...environment, ...liveNetwork, DSH_HOME: home }
+  let reports = 0
+  const collector = createServer((req, res) => {
+    reports++
+    req.resume()
+    res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
+  })
+  collector.listen(0, '127.0.0.1')
+  await once(collector, 'listening')
+  onTestFinished(async () => { await collector[Symbol.asyncDispose]() })
+  const address = collector.address()
+  if (!address || typeof address === 'string') throw new Error('missing local collector address')
+  const hostEnvironment = {
+    ...environment, ...liveNetwork, DSH_HOME: home, DSH_CLIENT_VERSION: manifest.version,
+    DSH_TELEMETRY_MODE: 'PRODUCT', DSH_PRODUCT_ANALYTICS_OTLP_URL: `http://127.0.0.1:${address.port}/logs`,
+  }
   const pnpmDir = join(root, 'runtime/primary-runtime/dependencies/pnpm')
   cpSync(realpathSync(join(repository, 'apps/desktop/node_modules/pnpm')), pnpmDir, { recursive: true })
   const runCli = (launchEnvironment: NodeJS.ProcessEnv) =>
@@ -137,10 +154,14 @@ it('boots the configured UWork layer and preserves it after external-plugin reco
     expect(JSON.stringify(ready.injections)).toContain('@deepseek-ai/dsh-client-ui-uwork')
     expect(JSON.stringify(ready.injections)).not.toContain('@deepseek-ai/dsh-client-ui-brand-official')
     const cookie = ready.authenticationCookie
+    const welcome = connectDesktopWelcome(ready.url, cookie)
+    expect(await welcome.analyticsEnabled()).toBe(false)
+    await welcome.report({ eventName: 'auth_page_view', timestamp: Date.now(), attributes: {} })
     const response = await fetch(new URL('/', ready.url), { headers: { cookie } })
     expect(response.status).toBe(200)
     expect(await response.text()).toContain('@deepseek-ai/dsh-client-ui-uwork')
     await resources.host.stop()
+    expect(reports).toBe(0)
   }
   await boot()
   writeFileSync(join(paths.profile, 'cordis.patch.yml'), ': broken profile patch')

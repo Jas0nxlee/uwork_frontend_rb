@@ -1,4 +1,8 @@
-/** Plugins restrict composer actions independently. The Host owns prompt authorization. */
+/**
+ * Plugins can block sending independently while allowing drafts. Disabling input is a visual cue.
+ * The Host must still reject unroutable prompts.
+ * @see [Shell and standard props](../../../README.md#shell-and-standard-props)
+ */
 
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'

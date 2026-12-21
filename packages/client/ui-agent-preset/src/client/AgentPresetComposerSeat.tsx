@@ -1,20 +1,8 @@
 /**
- * The agent-preset chip in the composer tool row of a started Session.
- *
- * A Session normally fixes its preset before its first turn, on the
- * new-session screen ({@link AgentPresetSeat}). A Session whose turns were
- * written without a preset, such as an imported conversation, opens with
- * turns and no recorded preset. This chip offers the choice there until a
- * turn starts under the recorded preset; the session header names the preset
- * afterwards ({@link AgentPresetLabel}). A recorded expert keeps its label
- * and offers a new conversation when the user picks another role.
- *
- * Nothing else on the screen says that such a Session can change its preset,
- * so a notice above the chip says it (`ComposerPresetNotice`). The
- * notice shows in every such Session until the user closes it or picks a
- * preset from this chip; from then on it stays away in this browser. A click
- * on the notice, or typing in the editor it covers, hides it in that Session
- * only, until the page reloads.
+ * Imported Sessions can choose a preset until a turn runs under it. Closing the notice or choosing
+ * a preset dismisses it browser-wide. Typing hides it for that Session until reload. A recorded
+ * expert keeps its label and offers a new conversation when the user picks another role.
+ * @see [Use this package](../../README.md#use-this-package)
  */
 
 import { useCallback, useEffect } from 'react'

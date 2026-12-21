@@ -130,6 +130,7 @@ export function createElectronBuilderConfig(
       ...(distribution == null ? {} : {
         dshDesktopProduct: { ...distribution, appId },
         name: distribution.artifactStem,
+        desktopName: `${distribution.artifactStem}.desktop`,
         author: { name: productName },
         description: productName,
       }),
@@ -281,6 +282,7 @@ export function createElectronBuilderConfig(
     // The static AppImage runtime avoids libfuse2. Recheck first launch as a regular user after upgrades.
     ...(resolvedPlatform === 'linux' ? { toolsets: { appimage: '1.0.3' } } : {}),
     linux: {
+      syncDesktopName: true,
       ...(distribution?.artifactStem === 'uwork-next'
         ? { artifactName: 'uwork-next-${version}-linux-x64' + output.suffix + '.${ext}' } : {}),
       executableName: distribution?.artifactStem ?? 'deepseek-harness',

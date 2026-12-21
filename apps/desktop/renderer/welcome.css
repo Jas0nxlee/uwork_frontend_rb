@@ -366,3 +366,8 @@ body {
 .native-authorization[data-scanning="false"] .native-authorization-browser { display: none; }
 .native-authorization-actions { display: flex; justify-content: center; gap: 12px; }
 .native-authorization-actions button { width: 100%; min-height: 44px; }
+
+/* Linux has no native translucent material beneath the welcome tint. */
+body:has([data-window-controls]) {
+  background-color: light-dark(#fff, #18191c);
+}

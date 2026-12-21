@@ -20,9 +20,21 @@ export const desktopPublishTargetSchema = z.enum(['mac-arm64', 'mac-x64', 'win-x
  * @returns Versioned payload basename.
  */
 export function desktopUpdatePayloadFilename(version: string, target: keyof typeof desktopPackageWorkflows, artifactStem = 'deepseek-harness'): string {
+  if (target === 'linux-x64' && artifactStem === 'uwork-next') return `${artifactStem}-${version}-linux-x64.AppImage`
   if (target === 'linux-x64') return `${artifactStem}-${version}-linux-x86_64.AppImage`
   const suffix = `${target}.${target === 'win-x64' ? 'exe' : 'zip'}`
   return `${artifactStem}-${version}-${suffix}`
+}
+
+/**
+ * @param version Retained build version.
+ * @param target Original package platform and architecture.
+ * @param artifactStem Product filename prefix.
+ * @returns Versioned installer for the fixed website download.
+ */
+export function desktopInstallerFilename(version: string, target: keyof typeof desktopPackageWorkflows, artifactStem = 'deepseek-harness'): string {
+  if (target === 'mac-arm64' || target === 'mac-x64') return `${artifactStem}-${version}-${target}.dmg`
+  return desktopUpdatePayloadFilename(version, target, artifactStem)
 }
 
 /**
