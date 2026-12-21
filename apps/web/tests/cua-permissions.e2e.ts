@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import { chromium, type Browser } from 'playwright'
 import { expect, it, onTestFailed, onTestFinished, vi } from 'vitest'
 import { captureStableAria, compareOrRefreshGolden, launchWebScaffold, webSnapshotMode, watchConsole, type WebScaffold } from './scaffold.ts'
-import { connectFreshWorkspace, newEnglishPage, PLUGIN_TOGGLE_SETTLE_MS, saveFailureShot } from './support.ts'
+import { connectFreshWorkspace, newEnglishPage, PLUGIN_TOGGLE_SETTLE_MS, saveFailureShot, waitForNavigationLayout } from './support.ts'
 import { installNativeFixture, startFixtureHost } from '../../../packages/computer-use/cua-macos/tests/native-fixture.ts'
 
 const expected = fileURLToPath(new URL('./expected/cua-permissions/missing.expected.md', import.meta.url))
@@ -244,6 +244,7 @@ it.skipIf(process.platform !== 'darwin')('keeps system requests pending until fr
   try {
     for (const width of [1680, 390]) {
       await page.setViewportSize({ width, height: 1000 })
+      await waitForNavigationLayout(page)
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme })
         await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(colorScheme === 'dark')
@@ -270,6 +271,9 @@ it.skipIf(process.platform !== 'darwin')('keeps system requests pending until fr
     await page.emulateMedia({ colorScheme: null })
     await page.setViewportSize({ width: 1680, height: 1000 })
   }
+  await waitForNavigationLayout(page)
+  await page.locator('[data-animating]').waitFor({ state: 'detached' })
+  await expect.poll(() => panel.getAttribute('aria-busy')).toBe('false')
   await accessibility.getByRole('button', { name: 'Request permission', exact: true }).click()
   await expect.poll(() => panel.getAttribute('aria-busy')).toBe('false')
   expect(await accessibility.getByRole('button', { name: 'Request permission', exact: true }).count()).toBe(1)
@@ -295,14 +299,18 @@ it.skipIf(process.platform !== 'darwin')('keeps system requests pending until fr
   expect((await requestApp('cua-app-after-ask-again-same-session')).results).toMatchObject([{ result: { isError: false } }])
   const events = (await readFile(audit, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { event: string; method: string; params: object })
     .filter(record => record.event === 'call').map(({ method, params }) => ({ method, params }))
-  expect(events).toContainEqual({ method: 'requestPermission', params: { permission: 'accessibility',
-    instruction: 'Drag {application} to the list in System Settings to allow Accessibility',
-    backLabel: 'Back', finderLabel: 'Show in Finder',
-    unavailableMessage: 'Application unavailable. Enable Computer Use again and retry.',
-    settingsMessage: 'Open System Settings > Privacy & Security > Accessibility manually.', pollIntervalMs: 1000 } })
-  expect(events.filter(event => event.method === 'openPermissionSettings')).toEqual([
-    { method: 'openPermissionSettings', params: { permission: 'accessibility',
-      settingsMessage: 'Open System Settings > Privacy & Security > Accessibility manually.' } },
+  const settingsMessage = 'Open System Settings > Privacy & Security > System & App Protection Override (Accessibility before macOS 27.3) manually.'
+  expect(events.filter(({ method }) => method === 'requestPermission' || method === 'openPermissionSettings')).toEqual([
+    { method: 'requestPermission', params: {
+      permission: 'accessibility', settingsMessage, pollIntervalMs: 1000,
+      instruction: 'In macOS 27.3 or later, click + under System & App Protection Override and choose {application} from Recently Requested. To browse, copy its path, click + and press ⇧⌘G in the file picker.',
+      backLabel: 'Back', finderLabel: 'Show in Finder',
+      copyPathLabel: 'Copy path', copiedLabel: 'Copied',
+      copyFailureMessage: 'Could not copy the path. Use Show in Finder.',
+      dropFailureMessage: 'Drop not accepted. Use + to select the app.',
+      unavailableMessage: 'Application unavailable. Enable Computer Use again and retry.',
+    } },
+    { method: 'openPermissionSettings', params: { permission: 'accessibility', settingsMessage } },
   ])
   expect(events.every(event => ['permissionStatus', 'requestPermission', 'openPermissionSettings', 'applicationIcons', 'getApp'].includes(event.method))).toBe(true)
   const cuaDetail = plugins.locator('[data-plugin-item-detail="ui-cua"]')
@@ -339,6 +347,7 @@ it.skipIf(process.platform !== 'darwin')('keeps system requests pending until fr
     const toggle = cuaDetail.getByRole('switch', { name: 'Enable computer use', exact: true })
     for (const width of [1680, 390]) {
       await page.setViewportSize({ width, height: 1000 })
+      await waitForNavigationLayout(page)
       if (width === 390) await page.locator('[data-sidebar-collapsed]').waitFor({ state: 'attached' })
       await page.locator('[data-animating]').waitFor({ state: 'hidden' })
       await trace.evaluate((value) => { value.layouts.length = 0 })
