@@ -9,6 +9,7 @@
   ],
   "references": [
     { "path": "../../packages/boot/uwork-mobile" },
+    { "path": "../../packages/boot/uwork-feedback" },
     { "path": "../../packages/boot/remote-config" },
     { "path": "../../packages/host/authentication-desktop" },
     { "path": "../../vendor/cordis" },

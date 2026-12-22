@@ -31,6 +31,8 @@ UWork Desktop disables [product analytics](../../client/product-analytics/README
 
 [Mobile control](../../client/ui-uwork-mobile/README.md) in Settings enables WeCom access for the active employee. Phones can create main-assistant tasks and continue existing expert conversations. Approvals stay on the desktop.
 
+[Help & feedback](../../client/ui-uwork-feedback/README.md) in Settings sends a problem report with optional diagnostics to the organization's UWork console and shows the ticket number. The [feedback service](../../boot/uwork-feedback/README.md) posts it under the signed-in employee.
+
 When a model reaches its output limit, UWork automatically continues the reply up to three times in the same turn. Stop from the desktop or a connected phone. After another cutoff, select **Continue generating** on the desktop or send “continue” on either device. Each continuation sends another model request and consumes tokens.
 
 Open [Experts](../../client/ui-uwork-experts/README.md) to summon one of six bundled specialists or start a project conversation. Sign in with an eligible employee account to check the company catalog for updates. The main assistant can delegate to a summoned expert.
@@ -70,6 +72,8 @@ The bundled [DSH Market](https://dshmarket.com/zh/) appears only under **Plugins
 - [Profiles](../../boot/app-boot/README.md)
 - [UWork](../../client/ui-uwork/README.md)
 - [Enterprise identity](../../credentials/uwork-enterprise/README.md)
+- [Feedback service](../../boot/uwork-feedback/README.md)
+- [Feedback settings](../../client/ui-uwork-feedback/README.md)
 - [Native authorization](../../credentials/native-authorization/README.md)
 - [Gateway service](../../boot/uwork-gateway-service/README.md)
 - [Managed model provisioning](../../llm/uwork-model-provisioning/README.md)

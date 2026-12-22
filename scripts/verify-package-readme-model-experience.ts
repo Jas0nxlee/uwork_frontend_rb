@@ -128,6 +128,8 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/credentials/native-authorization': { kind: 'none', reason: 'Native sign-in registration and token-free state add no model context, tools or request rendering.' },
   'packages/credentials/uwork-enterprise': { kind: 'none', reason: 'Enterprise session verification and Host credential storage affect authentication without constructing model input.' },
   'packages/boot/uwork-gateway': { kind: 'none', reason: 'Host-only gateway protocol requests exchange identity and accounting data without contributing model context.' },
+  'packages/boot/uwork-feedback': { kind: 'none', reason: 'Host feedback submission posts a user-written ticket and contributes no model context or tools.' },
+  'packages/client/ui-uwork-feedback': { kind: 'none', reason: 'Feedback settings panel sends a form to the Host Remote and contributes no model context or tools.' },
   'packages/boot/uwork-gateway-service': { kind: 'none', reason: 'Host gateway orchestration and safe Client account projections contribute no model context or tools.' },
   'packages/llm/uwork-model-provisioning': { kind: 'indirect', reason: 'Managed ModelSelection and credential routes delegate model requests to native llm-pi-ai and its consumers.' },
   'packages/account/deepseek-auth': { kind: 'none', reason: 'Request authentication releases HTTP headers to Host plugins and registers no model context or tools.' },

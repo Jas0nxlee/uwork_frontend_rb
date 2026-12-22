@@ -237,7 +237,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'uwork-enterprise',
     title: 'Enterprise identity and Host session capability',
     mode: 'service',
-    consumers: ['uwork-gateway-service', 'uwork-model-provisioning', 'uwork-experts', 'uwork-mobile', 'client-ui-uwork-enterprise'],
+    consumers: ['uwork-gateway-service', 'uwork-model-provisioning', 'uwork-experts', 'uwork-mobile', 'uwork-feedback', 'client-ui-uwork-enterprise'],
     note: 'Owns native enterprise sign-in, generation-scoped credential grants and cancellable Host sessions; Clients receive token-free identity projections.',
   },
   {
@@ -257,6 +257,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     consumers: ['client-ui-uwork-enterprise', 'uwork-mobile'],
     companions: ['llm-pi-ai', 'uwork-gateway'],
     note: 'Coordinates generation-owned credential routes and recovery through native model settings; Remote methods project safe state and explicit user actions.',
+  },
+  {
+    key: 'uworkFeedback',
+    pkg: 'uwork-feedback',
+    title: 'Employee feedback submission',
+    mode: 'service',
+    consumers: ['client-ui-uwork-feedback'],
+    note: 'Validates a feedback draft and posts one ticket under the signed-in employee; the account token stays inside the Host.',
   },
   {
     key: 'uworkMobile',
