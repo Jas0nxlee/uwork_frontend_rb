@@ -59,7 +59,7 @@ test('the download page links to local release notes, all three installers and t
   assert.doesNotMatch(html, /<script|\{\{/iu)
   assert.match(html, /2026年12月15日/u)
   assert.ok(html.includes('href="./release-notes.html">版本说明</a>'))
-  assert.ok(html.includes('/releases/tag/uwork-v' + version + '">GitHub 备用下载'))
+  assert.doesNotMatch(html, /github\.(com|io)/iu)
   assert.match(html, /<strong>安装须知<\/strong>\s*<p>本版本不支持老版本（zcode内核）对话记录迁移。如需迁移请在新版本中让AI帮你完成。<\/p><\/div>/u)
   for (const asset of packages) {
     const url = 'https://' + distribution.host + '/' + distribution.releases + version + '/' + asset.filename
@@ -74,9 +74,10 @@ test('both pages follow the signed version and only the release notes show the u
   assert.deepEqual(objects.get(notesKey), notes)
   assert.equal(createHash('sha256').update(notes).digest('hex'), notesHash)
   const html = notes.toString()
-  assert.ok(html.includes('预览版 · ' + version) && html.includes('/releases/tag/uwork-v' + version))
+  assert.ok(html.includes('预览版 · ' + version))
+  assert.doesNotMatch(html, /github\.(com|io)/iu)
   assert.match(html, /2026年12月15日/u)
-  assert.ok(html.includes('href="./">← 返回下载页'))
+  assert.ok(html.includes('href="./index.html">← 返回下载页'))
   assert.match(html, /<ul><li>.*新增企业登录.*<code>DSH_HOME<\/code>.*<\/li><\/ul>/u)
   assert.doesNotMatch(html, /安装与校验|构建信息|<script|\{\{/iu)
   assert.doesNotMatch(page.toString(), /新增企业登录/u)
@@ -114,7 +115,8 @@ test('release prose cannot embed HTML, images or unsafe links in the site', asyn
   const html = notes.toString()
   assert.doesNotMatch(html, /<script|javascript:|example\.org|本次更新/iu)
   assert.ok(html.includes('<strong>A &amp; B</strong> <code>&lt;img&gt;</code> 查看'))
-  assert.ok(html.includes('<a href="https://github.com/owner/repo/pull/1">PR</a>'))
+  assert.doesNotMatch(html, /github\.com/iu)
+  assert.match(html, /PR<\/p>/u)
   record.body = null
   assert.match((await publishPage(options)).notes.toString(), /此版本尚未提供更新说明/u)
 })

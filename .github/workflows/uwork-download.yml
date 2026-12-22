@@ -16,7 +16,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: github-pages
+  group: uwork-next-oss-releases
+  queue: max
   cancel-in-progress: false
 
 jobs:
@@ -27,10 +28,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    outputs:
-      page: ${{ steps.generate.outputs.page }}
-      notes: ${{ steps.generate.outputs.notes }}
-      manifest: ${{ steps.generate.outputs.manifest }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -60,45 +57,34 @@ jobs:
           ALIYUN_SECURITY_TOKEN: ${{ steps.sts.outputs.aliyun-security-token }}
           UWORK_NEXT_UPDATE_PUBLIC_KEY: ${{ vars.UWORK_NEXT_UPDATE_PUBLIC_KEY }}
         run: node --import tsx/esm .github/scripts/uwork-oss/download.mjs
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
-        with:
-          path: ${{ runner.temp }}/next-download
+      - name: Verify anonymous HTML access and the current OSS release
+        env:
+          PAGE: ${{ steps.generate.outputs.page }}
+          NOTES: ${{ steps.generate.outputs.notes }}
+          MANIFEST: ${{ steps.generate.outputs.manifest }}
+        run: |
+          node --import tsx/esm --input-type=module <<'JS'
+          import { appendFile } from 'node:fs/promises'
+          import { distribution, downloadPublic } from './packages/util/uwork-distribution/src/index.ts'
 
-  deploy:
-    needs: generate
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Reject a stale release
-        env:
-          EXPECTED: ${{ needs.generate.outputs.manifest }}
-        run: |
-          curl -fsS --retry 3 --max-time 30 https://uwork-enterprise-updates-bj.oss-cn-beijing.aliyuncs.com/uwork-next/releases/latest.json -o latest.json
-          echo "$EXPECTED  latest.json" | sha256sum -c -
-      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
-        id: deployment
-      - name: Verify downloads and release notes against the OSS copies
-        env:
-          EXPECTED: ${{ needs.generate.outputs.page }}
-          NOTES: ${{ needs.generate.outputs.notes }}
-          PAGE: ${{ steps.deployment.outputs.page_url }}
-        run: |
-          notes_url="${PAGE%/}/release-notes.html"
-          for attempt in {1..15}; do
-            if curl -fsS --max-time 20 "$PAGE?rev=$EXPECTED" -o index.html &&
-              echo "$EXPECTED  index.html" | sha256sum -c - &&
-              curl -fsS --max-time 20 "$notes_url?rev=$NOTES" -o release-notes.html &&
-              echo "$NOTES  release-notes.html" | sha256sum -c -; then
-              echo "Verified download page $PAGE" >> "$GITHUB_STEP_SUMMARY"
-              echo "Verified release notes $notes_url" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            sleep 10
-          done
-          exit 1
+          const base = 'https://uwork.ucas.com.cn/' + distribution.releases
+          const pages = [['index.html', process.env.PAGE], ['release-notes.html', process.env.NOTES]]
+          async function fetchHtml(url, options) {
+            const response = await fetch(url, options)
+            const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+            const disposition = response.headers.get('content-disposition')?.split(';')[0].trim().toLowerCase()
+            if (type !== 'text/html' || (disposition && disposition !== 'inline')) {
+              await response.body?.cancel()
+              throw Error('Expected inline HTML at ' + url)
+            }
+            return response
+          }
+          for (const [filename, expected] of pages) {
+            const file = await downloadPublic(fetchHtml, base + filename, 1024 * 1024, AbortSignal.timeout(30_000))
+            if (file.sha256 !== expected) throw Error('Public page digest mismatch for ' + filename)
+          }
+          const latest = 'https://' + distribution.host + '/' + distribution.releases + 'latest.json'
+          const manifest = await downloadPublic(fetch, latest, distribution.manifestLimit, AbortSignal.timeout(30_000))
+          if (manifest.sha256 !== process.env.MANIFEST) throw Error('Release changed during page publication')
+          await appendFile(process.env.GITHUB_STEP_SUMMARY, pages.map(([name]) => 'Verified ' + base + name + '\n').join(''))
+          JS

@@ -28,7 +28,9 @@ UWork Next 的 [GitHub 预览发布工作流](../../../.github/workflows/uwork-p
 
 OSS 任务要求标签指向的提交在 `master` 的提交历史中。它从已发布的 GitHub 版本下载并校验全部 10 个附件，包括三份安装包、三份 JSON 构建清单、三个 `.sha256` 文件和 `SHA256SUMS`，再为更新清单签名。安装包和对应校验文件全部通过匿名回读校验后，任务才更新 `latest.json`，并在回读验证签名清单后刷新下载页。
 
-[Next 下载页](https://jas0nxlee.github.io/uwork_frontend_rb/)提供三端安装包和校验文件的 OSS 直链。预览发布时可在 `release_notes` 填写 Markdown 更新说明，留空时默认列出构建版本和上游版本。每次同步成功后，[下载页工作流](../../../.github/workflows/uwork-download.yml)核对签名清单与已发布的版本标签，取对应 GitHub Release 正文中「安装与校验」标题前的内容生成[版本说明](https://jas0nxlee.github.io/uwork_frontend_rb/release-notes.html)。工作流回读校验 OSS 中 `uwork-next/releases/` 下的两个 HTML 文件，再将两页一起部署到 GitHub Pages。如需刷新两页而不重新打包，将 Pages 发布源设为 GitHub Actions，在 `master` 手动运行该工作流即可。
+[Next 下载页](https://uwork.ucas.com.cn/uwork-next/releases/index.html)提供三端安装包和校验文件的 OSS 直链。预览发布时可在 `release_notes` 填写 Markdown 更新说明，留空时默认列出构建版本和上游版本。每次同步成功后，[下载页工作流](../../../.github/workflows/uwork-download.yml)核对签名清单与已发布的版本标签，取对应 GitHub Release 正文中「安装与校验」标题前的内容生成[版本说明](https://uwork.ucas.com.cn/uwork-next/releases/release-notes.html)。
+
+工作流将两个页面发布到 OSS 的 `uwork-next/releases/` 目录并回读校验文件内容。随后，工作流通过 HTTPS 匿名访问 `uwork.ucas.com.cn` 上的两个页面，逐一确认响应类型为 `text/html`、响应头未要求浏览器下载附件，且响应内容的 SHA-256 与生成的文件一致。如需刷新两页而不重新打包，在 `master` 手动运行下载页工作流即可。
 
 [公开专家发布工作流](../../../.github/workflows/uwork-next-experts.yml)独立运行。逐包审查内容、公开分发许可和依赖技能，将新版本与 SHA-256 摘要写入[公开清单](../../../.github/scripts/uwork-oss/public-experts.json)。单独分发的专家包保存在 `.github/scripts/uwork-oss/public/<id>.json`。发布前运行 `node --import tsx/esm .github/scripts/uwork-oss/experts.mjs check`。发布程序不上传用户配置目录。主运行环境提供 Playwright Core 和无头 Chromium 用于浏览器任务，并提供 Python 表格处理库。
 

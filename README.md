@@ -15,7 +15,7 @@ UWork Next is a desktop AI workspace for enterprise users. Sign in with Enterpri
 
 ## Download and install
 
-Download the installer for your platform from [GitHub Releases](https://github.com/Jas0nxlee/uwork_frontend_rb/releases).
+Choose the installer for your platform on the [UWork Next download page](https://uwork.ucas.com.cn/uwork-next/releases/index.html).
 
 | Platform | Installer |
 | --- | --- |

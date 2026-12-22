@@ -15,7 +15,7 @@ UWork Next 是面向企业用户的桌面 AI 工作空间。通过企业微信�
 
 ## 下载与安装
 
-在 [GitHub Releases](https://github.com/Jas0nxlee/uwork_frontend_rb/releases) 下载适合当前系统的安装包。
+在 [UWork Next 下载页](https://uwork.ucas.com.cn/uwork-next/releases/index.html)选择适合当前系统的安装包。
 
 | 平台 | 安装包 |
 | --- | --- |

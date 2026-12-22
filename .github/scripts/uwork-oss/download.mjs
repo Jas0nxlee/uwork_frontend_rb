@@ -1,7 +1,6 @@
 /** Publish static downloads and release notes for the same signed Next version. */
 import { createHash } from 'node:crypto'
-import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { appendFile, readFile } from 'node:fs/promises'
 import { distribution, downloadPublic, selectInstaller, verifyRelease } from '../../../packages/util/uwork-distribution/src/index.ts'
 import { parseMarkdown } from '../../../scripts/markdown.ts'
 import { createPublisher } from './publisher.mjs'
@@ -41,7 +40,7 @@ function escapeHtml(text) {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 }
 
-/** Only fixed tags and GitHub links are allowed in release prose. Raw HTML and embeds are omitted. */
+/** Keep link labels in release prose and omit external destinations, raw HTML and embeds. */
 function renderNode(node) {
   const content = node.children?.map(renderNode).join('') ?? ''
   switch (node.type) {
@@ -56,9 +55,6 @@ function renderNode(node) {
     case 'strong': return '<strong>' + content + '</strong>'
     case 'emphasis': return '<em>' + content + '</em>'
     case 'delete': return '<del>' + content + '</del>'
-    case 'link':
-      if (node.url.startsWith('https://github.com/')) return '<a href="' + escapeHtml(node.url) + '">' + content + '</a>'
-      return content
     default: return content
   }
 }
@@ -93,9 +89,9 @@ async function storePage(client, filename, page) {
 }
 
 /**
- * Verify the release tag, installers and both OSS copies before deploying either page.
+ * Verify the signed release and installers, then publish and read back both OSS pages.
  * @param options - OSS client, pinned public key and optional download transport.
- * @returns Static HTML and SHA-256 digests for GitHub Pages verification.
+ * @returns Static HTML and SHA-256 digests for public HTTPS verification.
  */
 export async function publishPage({ client, publicKey, fetcher = fetch }) {
   const raw = await download(fetcher, base + 'latest.json', distribution.manifestLimit)
@@ -110,7 +106,6 @@ export async function publishPage({ client, publicKey, fetcher = fetch }) {
   const values = {
     version: release.version,
     date: new Date(record.published_at).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'long' }),
-    release: 'https://github.com/' + repository + '/releases/tag/' + tag,
     icon: (await readFile(new URL('../../../apps/desktop/resources/uwork/icon.svg', import.meta.url))).toString('base64'),
     styles: await readFile(new URL('./site.css', import.meta.url), 'utf8'),
   }
@@ -132,13 +127,9 @@ export async function publishPage({ client, publicKey, fetcher = fetch }) {
 
 if (import.meta.main) {
   try {
-    const { page, notes, manifestHash, pageHash, notesHash } = await publishPage({
+    const { manifestHash, pageHash, notesHash } = await publishPage({
       client: createPublisher(process.env), publicKey: process.env.UWORK_NEXT_UPDATE_PUBLIC_KEY,
     })
-    const directory = join(process.env.RUNNER_TEMP, 'next-download')
-    await mkdir(directory)
-    await writeFile(join(directory, 'index.html'), page, { flag: 'wx' })
-    await writeFile(join(directory, 'release-notes.html'), notes, { flag: 'wx' })
     await appendFile(process.env.GITHUB_OUTPUT, 'manifest=' + manifestHash + '\npage=' + pageHash + '\nnotes=' + notesHash + '\n')
     console.log('Verified the signed Next release, three downloads and both OSS page copies', pageHash, notesHash)
   } catch (error) {
