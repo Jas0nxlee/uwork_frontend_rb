@@ -7,6 +7,10 @@ on:
         description: 'Preview version extending the product version, e.g. 0.3.0-rc.2.20261215.1'
         required: true
         type: string
+      release_notes:
+        description: 'Update summary in Markdown for GitHub and the release notes page (optional)'
+        type: string
+        required: false
       build_only:
         description: 'Verify all three installers without a release, OSS transfer or WeCom sync'
         type: boolean
@@ -244,19 +248,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
         shell: bash
         run: |
           set -euo pipefail
           tag="uwork-v${BUILD_VERSION}"
           product_version="$(node -p 'require("./package.json").version')"
+          if [[ -z "${RELEASE_NOTES//[[:space:]]/}" ]]; then
+            RELEASE_NOTES="- UWork Next ${BUILD_VERSION} 基于[上游 DSH ${product_version}](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v${product_version})，保留企微登录、企业托管模型、公司技能市场及独立数据目录。"
+          fi
           printf '%s\n' \
-            'UWork Next 未签名预览版，支持 Mac ARM64、Windows x64 和 Linux x64。' \
+            '### 本版更新' \
             '' \
-            "合并上游 DSH ${product_version}，保留企微登录、企业托管模型、公司技能市场及独立数据目录。" \
-            "上游更新说明：https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v${product_version}" \
-            '自定义 API 获取模型后，可以直接在设置页修改上下文窗口、最大输出 token 数、输入类型和推理档位。再次获取模型会保留手填值。' \
+            "$RELEASE_NOTES" \
             '' \
-            '此版本为未签名预览版，沿用现有独立安装标识。首次使用 OSS 升级需要手动安装带有 Next 验签公钥的版本。' \
+            '### 安装与校验' \
+            '' \
+            'UWork Next 未签名预览版支持 Mac ARM64、Windows x64 和 Linux x64，沿用现有独立安装标识。首次使用 OSS 升级需要手动安装带有 Next 验签公钥的版本。' \
             '' \
             "源码提交：${GITHUB_SHA}" \
             "构建记录：https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \

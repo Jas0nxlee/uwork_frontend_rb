@@ -7,10 +7,9 @@ import { publishPage } from './download.mjs'
 import { fakeBucket, keys } from './fixtures.mjs'
 import { signDocument } from './publisher.mjs'
 
-function fixture() {
+function fixture(version = '0.3.0-rc.2.20261215.2') {
   const { publicKey, privateKey } = keys()
   const { client, objects, fetcher } = fakeBucket()
-  const version = '0.3.0-rc.2.20261215.2'
   const commit = '1'.repeat(40)
   const packages = distribution.targets.map(({ platform, arch, suffix }) => {
     const filename = 'uwork-next-' + version + '-' + suffix
@@ -26,10 +25,12 @@ function fixture() {
   objects.set(latest, manifest)
   const record = {
     tag_name: 'uwork-v' + version, target_commitish: commit, draft: false, published_at: '2026-12-14T23:30:00Z',
+    body: '### 本版更新\n\n- 新增企业登录。\n- 支持 `DSH_HOME`。\n\n### 安装与校验\n\n构建信息',
     assets: packages.map(item => ({ name: item.filename, size: item.size, digest: 'sha256:' + item.sha256, state: 'uploaded' })),
   }
   const ref = { type: 'commit', sha: commit }
   const pageKey = distribution.releases + 'index.html'
+  const notesKey = distribution.releases + 'release-notes.html'
   const options = {
     publicKey, client,
     async fetcher(url, init) {
@@ -45,10 +46,10 @@ function fixture() {
       return fetcher(url, init)
     },
   }
-  return { options, record, ref, objects, pageKey, latest, version, packages }
+  return { options, record, ref, objects, pageKey, notesKey, latest, version, packages }
 }
 
-test('the single-file page links all three Next downloads and checksums and uses the Beijing release date', async () => {
+test('the download page links to local release notes, all three installers and their checksums', async () => {
   const { options, objects, pageKey, packages, version } = fixture()
   const { page, pageHash } = await publishPage(options)
   assert.deepEqual(objects.get(pageKey), page)
@@ -56,11 +57,53 @@ test('the single-file page links all three Next downloads and checksums and uses
   const html = page.toString()
   assert.doesNotMatch(html, /<script|\{\{/iu)
   assert.match(html, /2026年12月15日/u)
+  assert.ok(html.includes('href="./release-notes.html">版本说明</a>'))
+  assert.ok(html.includes('/releases/tag/uwork-v' + version + '">GitHub 备用下载'))
+  assert.match(html, /<strong>安装须知<\/strong>\s*<p>本版本不支持老版本（zcode内核）对话记录迁移。如需迁移请在新版本中让AI帮你完成。<\/p><\/div>/u)
   for (const asset of packages) {
     const url = 'https://' + distribution.host + '/' + distribution.releases + version + '/' + asset.filename
     assert.ok(html.includes('href="' + url + '"') && html.includes('href="' + url + '.sha256"'))
     assert.ok(html.includes(asset.sha256))
   }
+})
+
+test('both pages follow the signed version and only the release notes show the update list', async () => {
+  const { options, objects, version, notesKey } = fixture()
+  const { notes, notesHash, page } = await publishPage(options)
+  assert.deepEqual(objects.get(notesKey), notes)
+  assert.equal(createHash('sha256').update(notes).digest('hex'), notesHash)
+  const html = notes.toString()
+  assert.ok(html.includes('预览版 · ' + version) && html.includes('/releases/tag/uwork-v' + version))
+  assert.match(html, /2026年12月15日/u)
+  assert.ok(html.includes('href="./">← 返回下载页'))
+  assert.match(html, /<ul><li>.*新增企业登录.*<code>DSH_HOME<\/code>.*<\/li><\/ul>/u)
+  assert.doesNotMatch(html, /安装与校验|构建信息|<script|\{\{/iu)
+  assert.doesNotMatch(page.toString(), /新增企业登录/u)
+
+  const next = fixture('0.3.0-rc.2.20261216.1')
+  next.record.body = '改进了模型选择。'
+  next.record.published_at = '2026-12-16T01:00:00Z'
+  next.options.client = options.client
+  await publishPage(next.options)
+  for (const key of [next.pageKey, notesKey]) {
+    const updated = objects.get(key).toString()
+    assert.ok(updated.includes(next.version) && !updated.includes(version))
+    assert.match(updated, /2026年12月16日/u)
+    assert.doesNotMatch(updated, /新增企业登录/u)
+  }
+  assert.match(objects.get(notesKey).toString(), /改进了模型选择/u)
+})
+
+test('release prose cannot embed HTML, images or unsafe links in the site', async () => {
+  const { options, record } = fixture()
+  record.body = '### 本次更新\n\n<script>alert(1)</script>\n\n**A & B** `<img>` [查看](javascript:alert(1)) ![图](https://example.org/pixel) [PR](https://github.com/owner/repo/pull/1)'
+  const { notes } = await publishPage(options)
+  const html = notes.toString()
+  assert.doesNotMatch(html, /<script|javascript:|example\.org|本次更新/iu)
+  assert.ok(html.includes('<strong>A &amp; B</strong> <code>&lt;img&gt;</code> 查看'))
+  assert.ok(html.includes('<a href="https://github.com/owner/repo/pull/1">PR</a>'))
+  record.body = null
+  assert.match((await publishPage(options)).notes.toString(), /此版本尚未提供更新说明/u)
 })
 
 test('a published release targeting master must resolve to the signed commit', async () => {
@@ -96,11 +139,14 @@ test('untrusted, stale, missing or mismatched inputs never overwrite the page', 
     change(state)
     await assert.rejects(publishPage(state.options))
     assert.equal(state.objects.has(state.pageKey), false)
+    assert.equal(state.objects.has(state.notesKey), false)
   }
 })
 
-test('a changed OSS copy stops deployment', async () => {
-  const { options } = fixture()
-  options.client.get = async () => ({ content: Buffer.from('different') })
-  await assert.rejects(publishPage(options), /read-back mismatch/u)
+test('a changed OSS copy of either page stops deployment', async () => {
+  for (const filename of ['index.html', 'release-notes.html']) {
+    const { options, objects } = fixture()
+    options.client.get = async key => ({ content: key.endsWith(filename) ? Buffer.from('different') : objects.get(key) })
+    await assert.rejects(publishPage(options), /read-back mismatch/u)
+  }
 })

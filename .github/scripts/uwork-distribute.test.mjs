@@ -11,6 +11,7 @@ function workflow(name) {
 
 const preview = workflow('uwork-preview-release')
 const pipeline = workflow('uwork-distribute')
+const pages = workflow('uwork-download')
 const wecom = workflow('wecom-release-sync')
 const mirror = pipeline.jobs['mirror-next']
 const drive = pipeline.jobs['sync-wecom']
@@ -45,6 +46,22 @@ test('WeCom and OSS run independently with separate credentials, Pages waits for
   assert.equal(wecom.jobs.sync.env.RELEASE_TAG, '${{ inputs.tag }}')
   assert.equal(pipeline.jobs['download-page'].needs, 'mirror-next')
   assert.equal(pipeline.jobs['download-page'].uses, './.github/workflows/uwork-download.yml')
+})
+
+test('preview release prose is passed as data and both public pages are verified on deployment', () => {
+  const publish = preview.jobs.publish.steps.at(-1)
+  assert.equal(preview.on.workflow_dispatch.inputs.release_notes.required, false)
+  assert.equal(publish.env.RELEASE_NOTES, '${{ inputs.release_notes }}')
+  assert.doesNotMatch(publish.run, /\$\{\{.*inputs\.release_notes/u)
+  assert.match(publish.run, /### 本版更新[\s\S]*"\$RELEASE_NOTES"[\s\S]*### 安装与校验/u)
+  execFileSync('bash', ['-n'], { input: publish.run })
+  assert.ok(pages.on.push.paths.includes('.github/scripts/uwork-oss/release-notes.html'))
+  const verify = pages.jobs.deploy.steps.at(-1)
+  assert.equal(pages.jobs.generate.outputs.notes, '${{ steps.generate.outputs.notes }}')
+  assert.equal(verify.env.NOTES, '${{ needs.generate.outputs.notes }}')
+  assert.match(verify.run, /\$EXPECTED  index\.html.*sha256sum -c -/u)
+  assert.match(verify.run, /\$NOTES  release-notes\.html.*sha256sum -c -/u)
+  execFileSync('bash', ['-n'], { input: verify.run })
 })
 
 test('OSS verifies a released tag before signing and uses its commit independently of the workflow commit', () => {
