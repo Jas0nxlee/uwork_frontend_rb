@@ -69,7 +69,7 @@ Desktop Host 的 Platform API 请求与更新策略请求用相同的 Platform �
 
 产品可注册[原生授权提供者](../../packages/credentials/native-authorization/README.zh.md)，将首次账号 Welcome 替换为组织选择及原生登录载体。应用和 Welcome 预载公开 `dshNativeAuthorization.state`、`start`、`poll` 和 `cancel`，只返回安全状态。Main 仅接受所属窗口的精确主框架，通过 Host IPC 获取私有导航，并拦截回调 URL，不向渲染进程返回。每次尝试使用独立非持久分区，启用沙箱与上下文隔离，禁用 Node 集成、预载及开发工具。新窗口、webview、下载、权限及提供者 HTTPS 源之外的导航均被拒绝。关闭、替换、取消或退出会销毁文档，并等待连接、存储、缓存和认证清理。
 
-欢迎页提供组织选择、扫码登录和本次不登录直接进入工作区的选项。即使轮询没有响应，欢迎页也会在登录时限到达时关闭二维码。登录失败后，页面保留所选组织并重新显示两种进入方式。设置中的未登录企业账户页提供**登录企业账号**，无需重启应用即可重新打开登录窗口；关闭该窗口会回到工作区。
+欢迎页提供组织选择、扫码登录和本次不登录直接进入工作区的选项。未检测到本机已登录的企业微信桌面端时，原生视图只居中显示二维码、不出现滚动，并隐藏提供者的标题、说明和页脚。已登录时，提供者的账号确认卡片仍可见、可点击，并缩放至完整显示在视图内，不出现滚动。即使轮询没有响应，欢迎页也会在登录时限到达时关闭二维码。登录失败后，页面保留所选组织并重新显示两种进入方式。设置中的未登录企业账户页提供**登录企业账号**，无需重启应用即可重新打开登录窗口；关闭该窗口会回到工作区。
 
 构建 Desktop Host 产物后，可运行 `node_modules/.bin/vitest run --config vitest.e2e.config.ts apps/desktop/tests/native-authorization.e2e.ts`；Linux 需要可用显示服务器。真实 Electron 夹具在内存中提供合成 HTTPS 签发页，检查隔离、取消清理、私有回调传递、所属窗口强制销毁，以及轮询过期后读取状态时的存储删除。测试不使用员工账号，也不证明 Windows x64、Mac ARM 或签名验收通过。[授权决策](../../.agents/notes/implemented/architecture/2026-11-10-native-product-authorization.zh.md)记录拥有者与平台限制。
 

@@ -13,8 +13,10 @@ class MockView {
     close: vi.fn(() => { this.webContents.emit('destroyed') }),
     loadURL: vi.fn(async (_url: string) => { await state.load?.(this) }),
     setWindowOpenHandler: vi.fn((_handler: () => { action: string }) => {}),
+    insertCSS: vi.fn(async (_css: string, _options?: { cssOrigin?: 'user' | 'author' }) => 'surface-css'),
   })
   setBounds = vi.fn()
+  setBackgroundColor = vi.fn()
   constructor(readonly options: { webPreferences: { session: MockSession } }) {
     this.webContents.session = options.webPreferences.session
     state.views.push(this)
@@ -243,4 +245,37 @@ it('does not access BrowserWindow webContents after its native window is destroy
   await manager.dispose()
   expect(view().webContents.close).toHaveBeenCalledOnce()
   expect(view().webContents.session!.clearStorageData).toHaveBeenCalledOnce()
+})
+
+it('applies the WeCom sign-in presentation override at the user origin once per loaded document', async () => {
+  const { manager, owner, sender } = setup()
+  await manager.open(owner, sender, navigation, bounds, vi.fn(), vi.fn())
+  expect(view().setBackgroundColor).toHaveBeenCalledWith('#00000000')
+  const contents = view().webContents
+  expect(contents.insertCSS).not.toHaveBeenCalled()
+  contents.emit('dom-ready')
+  contents.emit('dom-ready')
+  await vi.waitFor(() => { expect(contents.insertCSS).toHaveBeenCalledTimes(2) })
+  const [css, options] = contents.insertCSS.mock.calls[0]!
+  expect(options).toEqual({ cssOrigin: 'user' })
+  expect(css).toContain('body.wwLogin_standalone')
+  expect(css).toContain(':has(.wwLogin_qrcode_box)')
+  expect(css).toContain('.wwLogin_frame_footer { display: none !important; }')
+  expect(css).toContain(':has(.wwLogin_qrcode_box) .wwLogin_panel_header')
+  expect(css).toContain('scale(0.76)')
+  expect(css).not.toMatch(/wwLogin_quick_confirm[^{]*\{[^}]*display:\s*none/)
+  contents.insertCSS.mockClear()
+  await manager.dispose()
+  contents.emit('dom-ready')
+  expect(contents.insertCSS).not.toHaveBeenCalled()
+})
+
+it('keeps the provider page usable when the presentation override cannot be inserted', async () => {
+  const { manager, owner, sender } = setup()
+  await manager.open(owner, sender, navigation, bounds, vi.fn(), vi.fn())
+  const contents = view().webContents
+  contents.insertCSS.mockRejectedValueOnce(new Error('document not ready'))
+  contents.emit('dom-ready')
+  await vi.waitFor(() => { expect(contents.insertCSS).toHaveBeenCalledOnce() })
+  await manager.dispose()
 })

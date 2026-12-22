@@ -25,7 +25,7 @@ The desktop bundle defaults conversation text and drafts to 16px with a 26px lin
 <a id="use-this-package"></a>
 ## Use this package
 
-Select your organization (北京, 南京, 厦门, 天津 or 数聚联) and scan the code with WeCom, or continue without signing in. The default is 北京. UWork allows ten seconds from the start of sign-in for verification. On timeout, choose whether to retry or continue without an enterprise account.
+Select your organization (北京, 南京, 厦门, 天津 or 数聚联) and scan the code with WeCom, or continue without signing in. The default is 北京. UWork allows five minutes from the start of sign-in for verification. On timeout, choose whether to retry or continue without an enterprise account.
 
 UWork Desktop disables [product analytics](../../client/product-analytics/README.md) by default. It does not report interactions or Session compaction events unless the profile explicitly sets `product-analytics` to `enabled: true` and the launch policy permits collection. This setting leaves user-initiated feedback and enterprise usage queries unchanged.
 
