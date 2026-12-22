@@ -112,6 +112,7 @@ export async function publishPage({ client, publicKey, fetcher = fetch }) {
     date: new Date(record.published_at).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'long' }),
     release: 'https://github.com/' + repository + '/releases/tag/' + tag,
     icon: (await readFile(new URL('../../../apps/desktop/resources/uwork/icon.svg', import.meta.url))).toString('base64'),
+    styles: await readFile(new URL('./site.css', import.meta.url), 'utf8'),
   }
   await Promise.all(distribution.targets.map(async ({ platform, arch }) => {
     const installer = selectInstaller(release, platform, arch)

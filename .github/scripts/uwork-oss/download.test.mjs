@@ -1,6 +1,7 @@
 /** The public page uses only signed, cross-checked Next assets. */
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { distribution } from '../../../packages/util/uwork-distribution/src/index.ts'
 import { publishPage } from './download.mjs'
@@ -92,6 +93,18 @@ test('both pages follow the signed version and only the release notes show the u
     assert.doesNotMatch(updated, /新增企业登录/u)
   }
   assert.match(objects.get(notesKey).toString(), /改进了模型选择/u)
+})
+
+test('both static pages embed the desktop icon in the header and hero and share the same styles', async () => {
+  const { page, notes } = await publishPage(fixture().options)
+  const svg = await readFile(new URL('../../../apps/desktop/resources/uwork/icon.svg', import.meta.url))
+  const icon = '<img src="data:image/svg+xml;base64,' + svg.toString('base64') + '"'
+  const styles = await readFile(new URL('./site.css', import.meta.url), 'utf8')
+  for (const html of [page.toString(), notes.toString()]) {
+    assert.ok(html.slice(html.indexOf('<header>'), html.indexOf('</header>')).includes(icon))
+    assert.ok(html.slice(html.indexOf('<section class="hero">'), html.indexOf('</section>')).includes(icon))
+    assert.ok(html.includes('<style>\n' + styles + '\n</style>'))
+  }
 })
 
 test('release prose cannot embed HTML, images or unsafe links in the site', async () => {

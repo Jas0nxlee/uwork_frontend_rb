@@ -55,7 +55,10 @@ test('preview release prose is passed as data and both public pages are verified
   assert.doesNotMatch(publish.run, /\$\{\{.*inputs\.release_notes/u)
   assert.match(publish.run, /### 本版更新[\s\S]*"\$RELEASE_NOTES"[\s\S]*### 安装与校验/u)
   execFileSync('bash', ['-n'], { input: publish.run })
-  assert.ok(pages.on.push.paths.includes('.github/scripts/uwork-oss/release-notes.html'))
+  for (const file of ['download.html', 'release-notes.html', 'site.css']) {
+    assert.ok(pages.on.push.paths.includes('.github/scripts/uwork-oss/' + file))
+  }
+  assert.ok(pages.on.push.paths.includes('apps/desktop/resources/uwork/icon.svg'))
   const verify = pages.jobs.deploy.steps.at(-1)
   assert.equal(pages.jobs.generate.outputs.notes, '${{ steps.generate.outputs.notes }}')
   assert.equal(verify.env.NOTES, '${{ needs.generate.outputs.notes }}')

@@ -9,69 +9,7 @@
 <meta name="description" content="获取 UWork Next 的 macOS、Windows 和 Linux 安装包，查看安装说明和 SHA-256 校验值。">
 <link rel="icon" href="data:image/svg+xml;base64,{{icon}}">
 <style>
-*{box-sizing:border-box}
-:root{--bg:#f8f9fc;--paper:#fff;--ink:#151e35;--muted:#57637b;--line:#dfe4ef;--accent:#2853d4;--button:#2955d8;}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
-header,main,footer{width:min(1092px,92%);margin:auto}
-header,nav,.brand,.meta,footer,.download,summary,.platform{display:flex;align-items:center}
-header,footer,summary{justify-content:space-between}
-header{height:86px}
-.brand{gap:9px;font-size:21px;letter-spacing:-.7px;font-weight:700}
-.brand img{width:40px;height:40px}
-nav{gap:30px;font-size:14px}
-a{color:var(--accent);text-decoration:none}
-nav a{color:var(--muted);font-weight:500}
-a:hover{text-decoration:underline;text-underline-offset:4px}
-a:focus-visible,summary:focus-visible{outline:3px solid #648fff;outline-offset:4px}
-.hero{isolation:isolate;position:relative;overflow:hidden;padding:54px 5%;border:1px solid #dae3fc;border-radius:26px;background:linear-gradient(106deg,#f1f5ff 15%,#e7efff 61%,#d8e4ff)}
-.art{position:absolute;z-index:-1;right:-20px;top:50%;transform:translateY(-50%);width:55%;height:auto}
-.meta{gap:14px;flex-wrap:wrap;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
-.version{font-weight:600;color:#224ab5;background:#dfe8ff;border-radius:30px;padding:4px 13px}
-h1,h2,p{margin:0}
-h1{font-size:clamp(37px,5.3vw,64px);line-height:1.24;letter-spacing:-.045em;margin:20px 0 10px}
-.hero p{color:var(--muted);font-size:17px;max-width:62%}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin:26px 0 22px;align-items:start}
-article{border:1px solid var(--line);background:var(--paper);border-radius:20px;padding:29px 28px 0;box-shadow:0 4px 14px #15265004}
-.platform{gap:16px}
-.platform svg{width:46px;height:46px;flex:none}
-h2{font-size:25px;line-height:1.3;letter-spacing:-.6px}
-.platform p{color:var(--muted);font-size:14px;margin-top:4px}
-.download{justify-content:center;gap:9px;margin:24px 0 14px;background:var(--button);border-radius:11px;color:white;font-weight:600;min-height:48px;font-size:16px}
-.download:hover{background:#1b43b6;text-decoration:none}
-.download svg{height:20px;width:20px}
-summary{cursor:pointer;list-style:none;color:var(--muted);min-height:54px;font-size:14px;border-top:1px solid var(--line)}
-summary::-webkit-details-marker{display:none}
-summary:hover{color:var(--accent)}
-summary:after{content:"";width:7px;height:7px;border-right:1.6px solid;border-bottom:1.6px solid;transform:rotate(45deg);margin:0 5px 3px}
-details[open] summary:after{transform:rotate(225deg);margin-top:7px}
-details p{margin-bottom:12px;font-size:14px}
-code{font:13px/1.7 ui-monospace,monospace;overflow-wrap:anywhere}
-.hash{display:block;background:var(--bg);padding:12px;border-radius:8px;user-select:all;margin:8px 0 23px}
-aside{display:flex;gap:12px;padding:16px 20px;color:var(--muted);font-size:14px}
-aside svg{flex:none;color:var(--accent);margin-top:2px}
-aside strong{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}
-footer{border-top:1px solid var(--line);color:var(--muted);font-size:13px;margin-top:22px;padding:20px 0 30px}
-@media(prefers-color-scheme:dark){
-:root{--bg:#0e1422;--paper:#171f30;--ink:#f4f6ff;--muted:#b4bfd6;--line:#303c52;--accent:#95b2ff;--button:#345fdb}
-.hero{background:linear-gradient(106deg,#18243b,#1d2f54 62%,#253d74);border-color:#344c76}
-.version{color:#ccdcff;background:#274079}
-}
-@media(max-width:940px){
-article{padding:23px 19px 0}.grid{gap:13px}.platform{gap:10px}.platform svg{width:36px}.hero{padding:42px 4%}.art{right:-48px}h2{font-size:22px}.hero p{font-size:15px}
-}
-@media(max-width:780px){
-header,main,footer{width:min(92%,590px)}header{height:72px}nav{gap:17px}.hero{padding:30px 24px}.art{width:59%;right:-7%;opacity:.65}.hero p{max-width:68%}.meta{display:grid;gap:7px;justify-items:start;font-size:13px}
-h1{margin:12px 0 7px;font-size:clamp(31px,6.6vw,38px)}.grid{grid-template-columns:1fr;gap:14px;margin:18px 0}
-article{padding:20px 21px 0;display:grid;grid-template-columns:1fr auto;align-items:center;gap:16px 8px}.download{padding:0 16px;min-height:44px;margin:0;font-size:14px;gap:6px}
-details{grid-column:1/-1}summary{min-height:48px}.platform{gap:13px}.platform svg{width:38px;height:40px}.platform p{font-size:13px}aside{padding:8px 4px}footer{gap:12px;flex-wrap:wrap}
-}
-@media(max-width:530px){
-nav a:first-child{display:none}.hero{padding:24px 20px}.art{width:220px;right:-29px;top:32%;opacity:.8}.hero p{max-width:none;font-size:14px}.brand{font-size:19px;gap:5px}.brand img{width:34px;height:34px}h1{font-size:clamp(26px,7.6vw,35px)}
-}
-@media(max-width:399px){
-article{padding:17px 15px 0}.platform{gap:8px}.platform svg{width:30px}h2{font-size:20px}.download{padding:0 12px}.art{width:175px;right:-24px;top:26%}
-}
-@media(max-width:359px){article{grid-template-columns:1fr;gap:12px}.art{display:none}.brand{font-size:17px}}
+{{styles}}
 </style>
 </head>
 <body>
@@ -82,28 +20,10 @@ article{padding:17px 15px 0}.platform{gap:8px}.platform svg{width:30px}h2{font-s
 </header>
 <main>
 <section class="hero">
-<svg class="art" aria-hidden="true" viewBox="0 0 600 360" fill="none">
-<defs>
-<linearGradient id="side"><stop stop-color="#6da0ff"/><stop offset=".49" stop-color="#426ff8"/><stop offset=".52" stop-color="#2c55d6"/><stop offset="1" stop-color="#112e96"/></linearGradient>
-<linearGradient id="blue" x2=".7" y2="1"><stop stop-color="#b3deff"/><stop offset=".43" stop-color="#588fff"/><stop offset="1" stop-color="#2c56e8"/></linearGradient>
-<linearGradient id="glass" x2="1" y2=".5"><stop stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#83afff" stop-opacity=".47"/></linearGradient>
-<pattern id="grid" width="96" height="52" patternUnits="userSpaceOnUse"><path d="M0 0 96 52M0 52 96 0" stroke="#789dea" stroke-width=".65" opacity=".4"/></pattern>
-<linearGradient id="fade"><stop/><stop offset=".5" stop-color="#fff"/></linearGradient>
-<mask id="mask"><path fill="url(#fade)" d="M0 0H600V360H0z"/></mask>
-<filter id="blur" x="-50%" y="-100%" width="200%" height="300%"><feGaussianBlur stdDeviation="16"/></filter>
-<path id="layer" d="M-124-14-27-67Q0-81 27-67L124-14Q149 0 124 14L27 67Q0 81-27 67L-124 14Q-149 0-124-14Z"/>
-<path id="depth" d="M-136 0V13Q-136 21-124 27L-27 80Q0 94 27 80L124 27Q136 21 136 13V0Z"/>
-</defs>
-<path d="M0 0H600V360H0z" fill="url(#grid)" mask="url(#mask)"/>
-<g stroke="#6697ff" stroke-width="1.4"><path d="M96 208 192 156 384 260 576 156"/><path d="M192 52 384 156 576 52" stroke-dasharray="5 5"/></g>
-<g fill="#5087ff" stroke="#fff" stroke-width="2"><circle cx="96" cy="208" r="5"/><circle cx="528" cy="182" r="5"/><circle cx="192" cy="52" r="4"/><circle cx="528" cy="78" r="4"/></g>
-<g transform="translate(360 132) scale(.88)">
-<use href="#layer" transform="translate(0 128)" fill="#214edc" opacity=".32" filter="url(#blur)"/>
-<g transform="translate(0 100)"><use href="#depth" fill="url(#side)" opacity=".4"/><use href="#layer" fill="url(#glass)" stroke="#fff" stroke-width="1.8"/></g>
-<g transform="translate(0 50)"><use href="#depth" fill="url(#side)" opacity=".65"/><use href="#layer" fill="url(#glass)" stroke="#fff" stroke-width="1.8"/></g>
-<use href="#depth" fill="url(#side)"/><use href="#layer" fill="url(#blue)" stroke="#cde7ff" stroke-width="1.8"/>
-<path transform="matrix(.73 .4 -.73 .4 0 -4)" stroke="white" stroke-width="24" stroke-linecap="round" d="M-40-35V5A40 40 0 0 0 40 5V-35"/>
-</g></svg>
+<div class="art" aria-hidden="true">
+<span class="orbit"></span><span class="orbit"></span><span class="orbit"></span>
+<img src="data:image/svg+xml;base64,{{icon}}" alt="">
+</div>
 <div class="meta"><span class="version">预览版 · {{version}}</span><span>{{date}} 发布</span></div>
 <h1>下载 UWork Next</h1>
 <p>在电脑上与专家协作，用手机继续任务。</p>
@@ -124,7 +44,7 @@ article{padding:17px 15px 0}.platform{gap:8px}.platform svg{width:30px}h2{font-s
 </article>
 <article>
 <div class="platform">
-<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#1684e7" d="M4 4H23V23H4ZM25 4H44V23H25ZM4 25H23V44H4ZM25 25H44V44H25Z"/></svg>
+<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M4 4H23V23H4ZM25 4H44V23H25ZM4 25H23V44H4ZM25 25H44V44H25Z"/></svg>
 <div><h2>Windows</h2><p>Intel / AMD · x64</p></div>
 </div>
 <a class="download" href="{{win32Url}}" aria-label="下载 Windows EXE"><svg aria-hidden="true"><use href="#arrow"/></svg>下载 EXE</a>
@@ -137,7 +57,7 @@ article{padding:17px 15px 0}.platform{gap:8px}.platform svg{width:30px}h2{font-s
 </article>
 <article>
 <div class="platform">
-<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#172033" stroke="#8191a9" stroke-width=".6" d="M11 39Q4 36 12 24C18 16 11 3 24 2S32 17 37 24Q46 37 37 40Q23 47 11 39Z"/><path fill="#fff" d="M15 39Q11 34 16 25T24 18Q29 17 33 27T32 40Q23 44 15 39"/><g fill="#fff"><ellipse cx="20" cy="14" rx="3.2" ry="5"/><ellipse cx="28" cy="14" rx="3.3" ry="5"/></g><g fill="#172033"><ellipse cx="21" cy="15" rx="1.6" ry="2.7"/><ellipse cx="27" cy="15" rx="1.6" ry="2.7"/></g><path fill="#ffb617" d="M17 19Q24 13 31 19L24 23Z M6 34Q11 30 14 34L21 42Q22 48 4 42Z M42 34Q37 30 34 34L27 42Q26 48 44 42Z"/></svg>
+<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M11 39Q4 36 12 24C18 16 11 3 24 2S32 17 37 24Q46 37 37 40Q23 47 11 39Z"/><path fill="var(--paper)" d="M15 39Q11 34 16 25T24 18Q29 17 33 27T32 40Q23 44 15 39"/><g fill="var(--paper)"><ellipse cx="20" cy="14" rx="3.2" ry="5"/><ellipse cx="28" cy="14" rx="3.3" ry="5"/></g><g fill="currentColor"><ellipse cx="21" cy="15" rx="1.6" ry="2.7"/><ellipse cx="27" cy="15" rx="1.6" ry="2.7"/></g><path fill="currentColor" stroke="var(--paper)" stroke-width="1.1" d="M17 19Q24 13 31 19L24 23Z M6 34Q11 30 14 34L21 42Q22 48 4 42Z M42 34Q37 30 34 34L27 42Q26 48 44 42Z"/></svg>
 <div><h2>Linux</h2><p>Intel / AMD · x64</p></div>
 </div>
 <a class="download" href="{{linuxUrl}}" aria-label="下载 Linux AppImage"><svg aria-hidden="true"><use href="#arrow"/></svg>下载 AppImage</a>

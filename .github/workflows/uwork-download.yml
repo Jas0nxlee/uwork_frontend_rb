@@ -6,6 +6,8 @@ on:
       - .github/workflows/uwork-download.yml
       - .github/scripts/uwork-oss/download.html
       - .github/scripts/uwork-oss/release-notes.html
+      - .github/scripts/uwork-oss/site.css
+      - apps/desktop/resources/uwork/icon.svg
       - .github/scripts/uwork-oss/download.mjs
   workflow_dispatch:
   workflow_call:
