@@ -27,6 +27,8 @@ const configuration = z.object({
   organizations: z.array(organization).min(1).max(128),
   defaultOrgId: text,
   requestTimeoutMs: z.number().int().min(1).max(120000).default(15000),
+  restoreTimeoutMs: z.number().int().min(1).max(120000).default(3000),
+  restoreRetryMs: z.number().int().min(1).max(3600000).default(10000),
   attemptTimeoutMs: z.number().int().min(1).max(3600000).default(300000),
   pollIntervalMs: z.number().int().min(1).max(60000).default(1500),
   observationIntervalMs: z.number().int().min(1).max(60000).default(1000),

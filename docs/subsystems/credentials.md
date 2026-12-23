@@ -335,15 +335,15 @@ issuerOrigin(): string
 
 /**
  * Observes revocation and verifies stored grants before publishing an authenticated state.
- * @returns token-free state, or restoring while another verification is in progress.
- * @throws IdentityError when storage or issuer verification fails.
+ * @returns Token-free state, including offline while a saved session awaits automatic verification.
+ * @throws IdentityError for invalid grants or non-retryable verification failures.
  */
 @Remote async getState(): Promise<IdentityState>
 
 /**
  * Publishes safe state initially and after identity changes; intermediate updates may coalesce.
  * @param signal - subscriber cancellation, combined with plugin lifetime.
- * @returns issuer-verified current state followed by safe changes; ends on cancellation.
+ * @returns Current safe state and changes, including recovery from offline. Ends on cancellation.
  */
 @Remote({ mode: 'stream' }) async *watchState(signal: AbortSignal): AsyncIterable<IdentityState>
 
@@ -386,8 +386,8 @@ async cancelSignIn(attemptId: string): Promise<void>
 /**
  * Restores after issuer refresh, preserving stored user and organization. Network errors never authenticate.
  * @param signal - optional caller cancellation; concurrent callers join the first verification.
- * @returns verified safe state, or signed-out for an empty or issuer-revoked grant.
- * @throws IdentityError for invalid grants, stale generations or issuer failure.
+ * @returns Verified state, signed-out for empty or revoked grants, or offline during automatic recovery.
+ * @throws IdentityError for invalid grants, stale generations or unrecoverable verification failures.
  */
 restoreSession(signal?: AbortSignal): Promise<IdentityState>
 

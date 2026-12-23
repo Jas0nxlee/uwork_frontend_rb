@@ -18,11 +18,11 @@ import { dictionaries } from '../src/client/locales.ts'
 import { openAccount, openModels } from '../src/client/resource.ts'
 
 function Settings({ renderSlot }: PropsRenderSlots<'settings.section'>) { return renderSlot('settings.section', { close: () => {} }) }
-it('clears old account and models on logout or Host replacement, and confirms key creation exactly once', async () => {
+it('waits for offline recovery before loading models, confirms key creation once, and clears data on logout or Host replacement', async () => {
   const runtime = await SlotTestRuntime.create(); onTestFinished(() => runtime.dispose())
   const locale = new LocaleRuntime(runtime.ctx); locale.setLocale('en'); runtime.ctx.provide('locale', locale); runtime.ctx.slots.installLocale(locale)
   await runtime.mount({ inject: resourcesInject, apply: resourcesApply })
-  let identity = { status: 'authenticated', orgId: 'org-a', name: 'First Host User', userId: 'user-a', generation: 'generation-a', expiresAt: 2000 } as IdentityState
+  let identity: IdentityState = { status: 'offline' }
   const listeners = new Set<() => void>()
   const remote = {
     listOrganizations: vi.fn().mockResolvedValue({ ok: true, value: { organizations: [{ orgId: 'org-a', label: 'Organization A with a long name for wrapping' }] } }),
@@ -70,7 +70,15 @@ it('clears old account and models on logout or Host replacement, and confirms ke
     },
   })
   const view = runtime.renderRoot()
+  await view.findByText(dictionaries.en.offline)
+  expect(models.refresh).not.toHaveBeenCalled()
+  expect(view.queryByText('First Host User')).toBeNull()
+  act(() => {
+    identity = { status: 'authenticated', orgId: 'org-a', name: 'First Host User', userId: 'user-a', generation: 'generation-a', expiresAt: 2000 } as IdentityState
+    for (const listener of [...listeners]) listener()
+  })
   await view.findByText('First Host User')
+  expect(view.queryByText(dictionaries.en.offline)).toBeNull()
   fireEvent.click(await view.findByRole('button', { name: 'Create managed key' }))
   expect(models.createManagedKey).not.toHaveBeenCalled()
   fireEvent.click(within(view.getByRole('dialog', { name: 'Create a managed key?' })).getByRole('button', { name: 'Create key on server' }))

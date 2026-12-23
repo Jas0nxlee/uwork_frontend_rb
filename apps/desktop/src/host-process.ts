@@ -87,7 +87,7 @@ export const QUIT_INSPECTION_DEADLINE_MS = 2_000
 const MAX_HOST_DIAGNOSTIC_CHARS = 64 * 1024
 const runIdSchema = z.uuid()
 const nativeStateSchema = z.object({
-  status: z.enum(['signed-out', 'pending', 'signed-in']),
+  status: z.enum(['signed-out', 'pending', 'signed-in', 'offline']),
   choices: z.array(z.object({ id: z.string().max(256), label: z.string().max(1024) }).strict()).max(256),
   selectedChoiceId: z.string().max(256).optional(),
   attempt: z.object({ id: z.string().max(256), expiresAt: z.number() }).strict().optional(),

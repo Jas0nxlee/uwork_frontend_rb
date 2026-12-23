@@ -63,13 +63,15 @@ export type WelcomeApi = DesktopLocale & WelcomeOperations & {
 export interface WelcomeAuthentication {
   readonly loggedIn: boolean
   readonly hasApiKey: boolean
+  /** A native provider can allow local entry during an outage. Standard accounts omit this flag. */
+  readonly offline?: boolean
 }
 
 /**
  * Decide whether a startup or sign-out requires the welcome entry.
- * @param authentication - current account and independently stored API-key facts.
- * @returns true only when neither authentication route is configured.
+ * @param authentication - current account, API key and offline entry policy.
+ * @returns true when the workspace needs an explicit sign-in or skip decision.
  */
 export function needsWelcome(authentication: WelcomeAuthentication): boolean {
-  return !authentication.loggedIn && !authentication.hasApiKey
+  return !authentication.loggedIn && !authentication.hasApiKey && !authentication.offline
 }

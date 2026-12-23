@@ -21,8 +21,8 @@ export interface Organization {
   callbackUrl: string
 }
 
-/** Safe renderer projection; stored credentials alone never imply authentication. */
-export type IdentityState = { status: 'signed-out' | 'restoring' } | {
+/** An offline grant awaits verification and carries no account data or authority. */
+export type IdentityState = { status: 'signed-out' | 'restoring' | 'offline' } | {
   status: 'authenticated'
   orgId: OrganizationId
   userId: string

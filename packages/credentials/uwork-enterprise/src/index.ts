@@ -27,6 +27,10 @@ export interface Config {
   defaultOrgId: string
   /** Per-request deadline in milliseconds; defaults to 15000. */
   requestTimeoutMs?: number
+  /** First saved-session request deadline in milliseconds, capped by requestTimeoutMs. Defaults to 3000. */
+  restoreTimeoutMs?: number
+  /** Delay in milliseconds after each transient restoration failure. Defaults to 10000. */
+  restoreRetryMs?: number
   /** Maximum local sign-in lifetime in milliseconds; defaults to 300000. */
   attemptTimeoutMs?: number
   /** Authorization-flow handoff polling interval in milliseconds; defaults to 1500. */
@@ -63,6 +67,12 @@ function grant(record: CredentialRecord | undefined): Grant | undefined {
   return result.data
 }
 function isAborted(signal: AbortSignal): boolean { return signal.aborted }
+function retryableRefresh(error: unknown): boolean {
+  if (!(error instanceof IdentityError)) return false
+  if (error.reason === 'NETWORK') return true
+  const status = error.details.status
+  return error.reason === 'HTTP' && status !== undefined && (status === 408 || status === 429 || (status >= 500 && status < 600))
+}
 function generation(): IdentityGeneration { return brandString<IdentityGeneration>(randomUUID()) }
 function tombstone(id: string): CredentialRecord { return { kind: 'grant', payload: { version: 1, state: 'empty', generation: id } satisfies Grant } }
 
@@ -89,6 +99,8 @@ export default class EnterpriseIdentity extends TypertRemoteService {
     })).required(),
     defaultOrgId: Schema.string().required(),
     requestTimeoutMs: Schema.natural().min(1).max(120000).default(15000),
+    restoreTimeoutMs: Schema.natural().min(1).max(120000).default(3000),
+    restoreRetryMs: Schema.natural().min(1).max(3600000).default(10000),
     attemptTimeoutMs: Schema.natural().min(1).max(3600000).default(300000),
     pollIntervalMs: Schema.natural().min(1).max(60000).default(1500),
     observationIntervalMs: Schema.natural().min(1).max(60000).default(1000),
@@ -104,12 +116,17 @@ export default class EnterpriseIdentity extends TypertRemoteService {
   private restoring = false
   private restoration: Promise<IdentityState> | undefined
   private restoreController: AbortController | undefined
+  private recovery: { generation: string; timer: NodeJS.Timeout } | undefined
 
   constructor(ctx: Context, config: Config) {
     super(ctx, 'uworkIdentity')
     this.options = parseConfiguration(config)
     ctx.effect(() => ctx.nativeAuthorization.register({
-      getState: async () => { await this.getState(); return this.nativeState() },
+      getState: async () => {
+        const state = await this.getState()
+        if (state.status === 'restoring') await this.restoration
+        return this.nativeState()
+      },
       start: async (choice, signal) => {
         const value = await this.startSignIn(choice, signal)
         return { ...value, id: brandString<NativeAuthorizationAttemptId>(value.id) }
@@ -177,12 +194,13 @@ export default class EnterpriseIdentity extends TypertRemoteService {
 
   /**
    * Observes revocation and verifies stored grants before publishing an authenticated state.
-   * @returns token-free state, or restoring while another verification is in progress.
-   * @throws IdentityError when storage or issuer verification fails.
+   * @returns Token-free state, including offline while a saved session awaits automatic verification.
+   * @throws IdentityError for invalid grants or non-retryable verification failures.
    */
   @Remote async getState(): Promise<IdentityState> {
     this.lifetime.signal.throwIfAborted()
     await this.track(this.observe())
+    if (this.recovery !== undefined) return { status: 'offline' }
     if (this.restoration !== undefined) return this.state()
     if (this.active === undefined && this.attempt === undefined) return this.restoreSession()
     return this.state()
@@ -191,7 +209,7 @@ export default class EnterpriseIdentity extends TypertRemoteService {
   /**
    * Publishes safe state initially and after identity changes; intermediate updates may coalesce.
    * @param signal - subscriber cancellation, combined with plugin lifetime.
-   * @returns issuer-verified current state followed by safe changes; ends on cancellation.
+   * @returns Current safe state and changes, including recovery from offline. Ends on cancellation.
    */
   @Remote({ mode: 'stream' })
   async *watchState(signal: AbortSignal): AsyncIterable<IdentityState> {
@@ -392,8 +410,8 @@ export default class EnterpriseIdentity extends TypertRemoteService {
   /**
    * Restores after issuer refresh, preserving stored user and organization. Network errors never authenticate.
    * @param signal - optional caller cancellation; concurrent callers join the first verification.
-   * @returns verified safe state, or signed-out for an empty or issuer-revoked grant.
-   * @throws IdentityError for invalid grants, stale generations or issuer failure.
+   * @returns Verified state, signed-out for empty or revoked grants, or offline during automatic recovery.
+   * @throws IdentityError for invalid grants, stale generations or unrecoverable verification failures.
    */
   restoreSession(signal?: AbortSignal): Promise<IdentityState> {
     if (this.restoration !== undefined) return this.restoration
@@ -408,10 +426,17 @@ export default class EnterpriseIdentity extends TypertRemoteService {
     this.restoring = true
     const controller = new AbortController()
     this.restoreController = controller
+    const recovery = this.recovery
+    let stored: Grant | undefined
     try {
-      const stored = grant(await this.ctx.credentials.readRecord(key))
-      if (stored === undefined || stored.state === 'empty') return this.stateWithoutRestoring()
-      if (!this.options.organizations.some(org => org.orgId === stored.orgId)) throw new IdentityError('CONFIG', 'Stored organization is not allowed')
+      stored = grant(await this.ctx.credentials.readRecord(key))
+      controller.signal.throwIfAborted()
+      if (stored?.state !== 'session' || (recovery && stored.generation !== recovery.generation)) {
+        if (recovery) { this.clearRecovery(); this.publish() }
+        return this.stateWithoutRestoring()
+      }
+      const { generation: expected, orgId } = stored
+      if (!this.options.organizations.some(org => org.orgId === orgId)) throw new IdentityError('CONFIG', 'Stored organization is not allowed')
       const combined = AbortSignal.any([controller.signal, this.lifetime.signal, ...(signal === undefined ? [] : [signal])])
       let verified!: VerifiedIdentity
       const outcome = { denied: false }
@@ -419,8 +444,16 @@ export default class EnterpriseIdentity extends TypertRemoteService {
       await this.ctx.credentials.modifyRecord(key, async (current) => {
         combined.throwIfAborted()
         const latest = grant(current)
-        if (latest?.state !== 'session' || latest.generation !== stored.generation) throw new IdentityError('STALE', 'Enterprise identity changed during verification')
-        const response = await request(this.options, '/api/auth/refresh', {}, combined, latest.token)
+        if (latest?.state !== 'session' || latest.generation !== expected) {
+          if (!recovery) throw new IdentityError('STALE', 'Enterprise identity changed during verification')
+          outcome.denied = true
+          return undefined
+        }
+        const options = recovery || this.active ? this.options : {
+          ...this.options, requestTimeoutMs: Math.min(this.options.restoreTimeoutMs, this.options.requestTimeoutMs),
+        }
+        const response = await request(options, '/api/auth/refresh', {}, combined, latest.token)
+        combined.throwIfAborted()
         if (response.status === 401 || response.status === 403) {
           outcome.denied = true
           return tombstone(generation())
@@ -438,9 +471,35 @@ export default class EnterpriseIdentity extends TypertRemoteService {
         this.publish()
         return this.stateWithoutRestoring()
       }
-      await this.activate(stored.generation, verified, combined)
+      await this.activate(expected, verified, combined)
       return this.stateWithoutRestoring()
+    } catch (error) {
+      if (stored?.state !== 'session' || controller.signal.aborted || signal?.aborted ||
+        this.active || this.attempt || !retryableRefresh(error)) throw error
+      this.scheduleRecovery(stored.generation)
+      return { status: 'offline' }
     } finally { this.restoring = false; this.restoreController = undefined }
+  }
+
+  private scheduleRecovery(generation: string): void {
+    const previous = this.recovery
+    clearTimeout(previous?.timer)
+    const timer = setTimeout(() => {
+      void this.restoreSession().catch(() => {
+        if (this.recovery?.timer !== timer) return
+        this.clearRecovery()
+        this.publish()
+        this.ctx.logger.warn('Enterprise session could not be verified. Check the account settings and sign in again.')
+      })
+    }, this.options.restoreRetryMs)
+    timer.unref()
+    this.recovery = { generation, timer }
+    if (!previous) this.publish()
+  }
+
+  private clearRecovery(): void {
+    clearTimeout(this.recovery?.timer)
+    this.recovery = undefined
   }
 
   /**
@@ -455,7 +514,8 @@ export default class EnterpriseIdentity extends TypertRemoteService {
       this.lifetime.signal.throwIfAborted()
       signal?.throwIfAborted()
       await this.observe(true)
-      if (this.active === undefined && this.attempt === undefined) await this.restoreSession(signal)
+      if (this.active === undefined && this.attempt === undefined && !this.recovery) await this.restoreSession(signal)
+      if (this.recovery) throw new IdentityError('NETWORK', 'Enterprise session awaits online verification')
       const active = this.active
       if (active === undefined) throw new IdentityError('UNAUTHORIZED', 'Sign in to an enterprise organization first')
       const combined = AbortSignal.any([active.controller.signal, this.lifetime.signal, ...(signal === undefined ? [] : [signal])])
@@ -498,6 +558,7 @@ export default class EnterpriseIdentity extends TypertRemoteService {
     signal.throwIfAborted()
     if (latest?.state !== 'session' || latest.generation !== expected || latest.token !== identity.token) throw new IdentityError('STALE', 'Enterprise identity changed during sign-in')
     if (identity.expiresAt <= Date.now()) throw new IdentityError('EXPIRED', 'Enterprise session has expired')
+    this.clearRecovery()
     this.active?.controller.abort(new IdentityError('STALE', 'Enterprise identity changed'))
     this.active = { value: identity, generation: brandString<IdentityGeneration>(expected), controller: new AbortController() }
     this.publish()
@@ -540,19 +601,24 @@ export default class EnterpriseIdentity extends TypertRemoteService {
     this.attempt = undefined
   }
   private invalidate(): void {
+    this.clearRecovery()
     this.restoreController?.abort(new IdentityError('STALE', 'Enterprise identity changed'))
     this.retireAttempt()
     this.active?.controller.abort(new IdentityError('STALE', 'Enterprise identity changed'))
     this.active = undefined
   }
   private stateWithoutRestoring(): IdentityState {
+    if (this.recovery) return { status: 'offline' }
     const active = this.active
     return active === undefined ? { status: 'signed-out' } : { status: 'authenticated', orgId: active.value.orgId, userId: active.value.userId, name: active.value.name, expiresAt: active.value.expiresAt, generation: active.generation }
   }
   private nativeState(): NativeAuthorizationState {
-    const inactive = this.attempt !== undefined ? 'pending' : 'signed-out'
+    let status: NativeAuthorizationState['status'] = 'signed-out'
+    if (this.active) status = 'signed-in'
+    else if (this.attempt) status = 'pending'
+    else if (this.recovery) status = 'offline'
     return {
-      status: this.active !== undefined ? 'signed-in' : inactive,
+      status,
       choices: this.listOrganizations().organizations.map(org => ({ id: org.orgId, label: org.label })),
       selectedChoiceId: this.active?.value.orgId ?? this.attempt?.org.orgId ?? this.nativeFailure?.orgId ?? this.options.defaultOrgId,
       ...(this.nativeFailure === undefined ? {} : { error: this.nativeFailure.reason }),

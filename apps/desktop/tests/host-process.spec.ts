@@ -123,6 +123,28 @@ afterEach(async () => {
 })
 
 describe('desktop host process', () => {
+  it('accepts offline authorization over request and event IPC and rejects credentials in the projection', async () => {
+    const state = { status: 'offline', choices: [] }
+    const source = HTTP_HOST.replace("if (message.type === 'native-authorization') {", `
+      if (message.type === 'native-authorization' && message.action === 'state') {
+        const state = ${JSON.stringify(state)}
+        process.send({ type: 'native-authorization-state', state })
+        const value = message.requestId === 1 ? state : { ...state, token: 'must-reject' }
+        process.send({ type: 'native-authorization', requestId: message.requestId, value })
+        return
+      }
+      if (message.type === 'native-authorization') {
+    `)
+    const host = hostProcess(projectWithHost(source))
+    await host.start()
+    const changed = vi.fn()
+    const dispose = host.onNativeAuthorizationState(changed)
+    expect(await host.nativeAuthorizationState()).toEqual(state)
+    expect(changed).toHaveBeenCalledWith(state)
+    await expect(host.nativeAuthorizationState()).rejects.toThrow('Invalid native authorization response')
+    dispose()
+  })
+
   it('keeps native descriptors on private correlated IPC and validates safe responses', async () => {
     const runtime = projectWithHost()
     const host = hostProcess(runtime)

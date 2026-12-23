@@ -10,9 +10,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import Enterprise from '../src/index.ts'
+import Enterprise, { IdentityError } from '../src/index.ts'
 
-it('boots from a test-only cordis.yml, verifies recovery with the issuer and durably revokes on logout', async () => {
+async function savedSession(restoreRetryMs?: number) {
   const directory = await mkdtemp(join(tmpdir(), 'uwork-identity-composition-'))
   const contexts: Context[] = []
   onTestFinished(async () => {
@@ -26,7 +26,7 @@ it('boots from a test-only cordis.yml, verifies recovery with the issuer and dur
     { id: 'credentials', name: 'cordis:credentials', config: { path: credentialPath, watch: false } },
     { id: 'authorization', name: 'cordis:authorization' },
     { id: 'native', name: 'cordis:native' },
-    { id: 'identity', name: 'cordis:enterprise', config: { apiBaseUrl: 'https://issuer.example', organizations: [{ orgId: 'org', corpId: 'corporation', agentId: '1', callbackUrl: 'https://issuer.example/callback' }], defaultOrgId: 'org' } },
+    { id: 'identity', name: 'cordis:enterprise', config: { apiBaseUrl: 'https://issuer.example', organizations: [{ orgId: 'org', corpId: 'corporation', agentId: '1', callbackUrl: 'https://issuer.example/callback' }], defaultOrgId: 'org', restoreRetryMs } },
   ]))
   const token = `e30.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')}.synthetic`
   const external = vi.fn<typeof fetch>(async (input) => {
@@ -54,6 +54,11 @@ it('boots from a test-only cordis.yml, verifies recovery with the issuer and dur
   expect((await native.complete(attempt.id, callback.href, new AbortController().signal)).status).toBe('signed-in')
   expect(await readFile(credentialPath, 'utf8')).toContain('uwork-enterprise/identity')
   await first.fiber.dispose()
+  return { boot, credentialPath, external, token }
+}
+
+it('boots from a test-only cordis.yml, verifies recovery with the issuer and durably revokes on logout', async () => {
+  const { boot, credentialPath, external, token } = await savedSession()
   const calls = external.mock.calls.length
   const second = await boot()
   expect((await second.uworkIdentity.getState()).status).toBe('authenticated')
@@ -74,4 +79,56 @@ it('boots from a test-only cordis.yml, verifies recovery with the issuer and dur
   const third = await boot()
   expect(await third.uworkIdentity.getState()).toEqual({ status: 'signed-out' })
   expect((await readFile(credentialPath, 'utf8')).includes(token)).toBe(false)
+})
+
+async function restartOffline() {
+  const session = await savedSession(25)
+  session.external.mockClear().mockRejectedValue(new TypeError('fetch failed'))
+  const ctx = await session.boot()
+  const changes: string[] = []
+  ctx.on('native-authorization/changed', (state) => { changes.push(state.status) })
+  expect(await ctx.nativeAuthorization.getProvider()!.getState()).toEqual({
+    status: 'offline', choices: [{ id: 'org', label: 'org' }], selectedChoiceId: 'org',
+  })
+  return { ...session, ctx, changes }
+}
+
+it('keeps the saved grant offline and notifies open clients when the issuer verifies it again', async () => {
+  const { ctx, credentialPath, external, token, changes } = await restartOffline()
+  const identity = ctx.uworkIdentity
+  expect(await identity.getState()).toEqual({ status: 'offline' })
+  expect(identity.verifiedAccount).toBeUndefined()
+  const forbidden = vi.fn(async () => 'must not execute')
+  await expect(identity.withSession(forbidden)).rejects.toBeInstanceOf(IdentityError)
+  expect(forbidden).not.toHaveBeenCalled()
+  expect(await readFile(credentialPath, 'utf8')).toContain(token)
+  expect(changes).not.toContain('signed-in')
+
+  const caller = new AbortController()
+  const stream = identity.watchState(caller.signal)[Symbol.asyncIterator]()
+  try {
+    expect(await stream.next()).toEqual({ done: false, value: { status: 'offline' } })
+    external.mockReset()
+    await vi.waitFor(() => { expect(changes).toContain('signed-in') })
+    expect(await stream.next()).toMatchObject({ done: false, value: { status: 'authenticated', userId: 'employee', orgId: 'org' } })
+    const [url, init] = external.mock.calls[0]!
+    expect(url).toEqual(new URL('https://issuer.example/api/auth/refresh'))
+    expect(init?.headers).toMatchObject({ authorization: `Bearer ${token}` })
+    expect(await identity.withSession(async session => session.userId)).toBe('employee')
+  } finally {
+    caller.abort()
+    await stream.return?.()
+  }
+})
+
+it('honors another Host signing out before an offline retry can restore the saved grant', async () => {
+  const { boot, ctx, changes, credentialPath, external, token } = await restartOffline()
+  const peer = await boot()
+  await peer.uworkIdentity.signOut()
+  external.mockReset()
+  await vi.waitFor(() => { expect(changes).toContain('signed-out') })
+  expect(changes).not.toContain('signed-in')
+  expect(await ctx.uworkIdentity.getState()).toEqual({ status: 'signed-out' })
+  expect(external).not.toHaveBeenCalled()
+  expect(await readFile(credentialPath, 'utf8')).not.toContain(token)
 })

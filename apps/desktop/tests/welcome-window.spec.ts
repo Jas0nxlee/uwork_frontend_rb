@@ -191,10 +191,11 @@ describe('desktop welcome window', () => {
 
   it.each<{ status: NativeAuthorizationState['status']; expected: boolean }>([
     { status: 'signed-in', expected: false },
+    { status: 'offline', expected: false },
     { status: 'signed-out', expected: true },
     { status: 'pending', expected: true },
   ])('applies the native $status startup projection without claiming an API key', ({ status, expected }) => {
-    const projection = { loggedIn: status === 'signed-in', hasApiKey: false }
+    const projection = { loggedIn: status === 'signed-in', offline: status === 'offline', hasApiKey: false }
     expect(needsWelcome(projection)).toBe(expected)
     expect(projection.hasApiKey).toBe(false)
   })

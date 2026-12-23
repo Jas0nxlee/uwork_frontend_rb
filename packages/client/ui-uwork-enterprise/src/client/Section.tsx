@@ -28,7 +28,11 @@ function SignIn({ t, openSignIn, busy }: PropsLocale<'uworkEnterprise'> & {
   </>
 }
 
-/** Present account, organizations, and explicitly confirmed managed-key creation. */
+/**
+ * @param props - Localized account resources and actions for the current connection.
+ * @returns Account and organization settings with sign-out during offline recovery.
+ * Only a verified account can view models or confirm key creation.
+ */
 export function EnterpriseSection({
   t, useResource, useMutations, useEnterpriseConnection, signOut, createManagedKey, enterOwner, openSignIn,
 }: EnterpriseSectionProps): ReactNode {
@@ -52,7 +56,6 @@ export function EnterpriseSection({
   const loading = resource.status === 'loading'
   const busy = loading || mutations.signingOut || mutations.creating
   const failed = resource.status === 'failed' || resource.status === 'none'
-  const signedOut = identity?.status === 'restoring' ? 'restoring' : 'signedOut'
   let modelMessageKey: 'keyRequired' | 'keyUnavailable' | 'capabilitiesRequired' | 'modelsFailed' | 'modelsLoading' = 'modelsLoading'
   if (model?.status === 'key-required') modelMessageKey = 'keyRequired'
   else if (model?.status === 'key-unavailable') modelMessageKey = 'keyUnavailable'
@@ -82,18 +85,18 @@ export function EnterpriseSection({
     {loading && data === undefined && <div role="status" aria-label={t('loading')} className={css.loading}><StateDot state="ongoing" size={20} /></div>}
     {identity !== undefined && <div className={css.card}>
       {failed && <p className={css.meta}>{t('retained')}</p>}
-      {!failed && !mutations.signOutFailed && <p className={css.status} role="status">{t(authenticated ? 'authenticated' : signedOut)}</p>}
-      {identity.status === 'authenticated' && <>
-        <dl className={css.details}>
-          <dt>{t('name')}</dt><dd>{identity.name}</dd>
-          <dt>{t('userId')}</dt><dd>{identity.userId}</dd>
-          <dt>{t('organization')}</dt><dd>{data?.organizations.find(org => org.orgId === identity.orgId)?.label ?? identity.orgId}</dd>
-        </dl>
-        <div className={css.actions}>
-          <Button variant="outline" size="sm" disabled={busy || !authenticated} onClick={disconnect}>{t('signOut')}</Button>
-          {mutations.signingOut && <span role="status" className={css.meta}>{t('signingOut')}</span>}
-        </div>
-      </>}
+      {resource.status === 'live' && !mutations.signOutFailed && <p className={css.status} role="status">
+        {t(identity.status === 'signed-out' ? 'signedOut' : identity.status)}
+      </p>}
+      {identity.status === 'authenticated' && <dl className={css.details}>
+        <dt>{t('name')}</dt><dd>{identity.name}</dd>
+        <dt>{t('userId')}</dt><dd>{identity.userId}</dd>
+        <dt>{t('organization')}</dt><dd>{data?.organizations.find(org => org.orgId === identity.orgId)?.label ?? identity.orgId}</dd>
+      </dl>}
+      {(identity.status === 'authenticated' || identity.status === 'offline') && <div className={css.actions}>
+        <Button variant="outline" size="sm" disabled={busy || resource.status !== 'live'} onClick={disconnect}>{t('signOut')}</Button>
+        {mutations.signingOut && <span role="status" className={css.meta}>{t('signingOut')}</span>}
+      </div>}
       {identity.status === 'signed-out' && <SignIn key={owner} t={t} openSignIn={openSignIn} busy={busy} />}
     </div>}
     {data !== undefined && <section className={css.card} aria-label={t('organizations')}>

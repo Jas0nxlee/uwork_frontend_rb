@@ -6378,6 +6378,10 @@ export interface Config {
   defaultOrgId: string
   /** Per-request deadline in milliseconds; defaults to 15000. */
   requestTimeoutMs?: number
+  /** First saved-session request deadline in milliseconds, capped by requestTimeoutMs. Defaults to 3000. */
+  restoreTimeoutMs?: number
+  /** Delay in milliseconds after each transient restoration failure. Defaults to 10000. */
+  restoreRetryMs?: number
   /** Maximum local sign-in lifetime in milliseconds; defaults to 300000. */
   attemptTimeoutMs?: number
   /** Authorization-flow handoff polling interval in milliseconds; defaults to 1500. */
