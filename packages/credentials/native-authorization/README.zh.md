@@ -29,6 +29,8 @@ kind: "package-reference"
 
 提供者负责凭据存储、会话验证、尝试代际、过期与取消。`getState`、`poll`、`cancel` 及成功的 `complete` 只返回不含令牌的显示状态。`start` 的私有导航数据仅交给 Desktop Host/Main 桥接。回调 URL 和授权码不会经过应用渲染进程 IPC。取消必须等待其拥有的工作结束，并阻止迟到结果恢复已撤销的凭据。
 
+只有 `signed-in` 表示身份已通过验证。若服务暂时不可用，导致已保存的会话无法验证，提供者可返回 `offline`。此时用户可以进入本地工作区，需授权的操作仍不可用。验证通过后，提供者发布 `signed-in`，验证被拒绝后则发布 `signed-out`。
+
 <a id="understand-the-implementation"></a>
 
 ## 理解实现

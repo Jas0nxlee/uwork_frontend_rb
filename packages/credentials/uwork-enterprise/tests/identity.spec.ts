@@ -52,6 +52,7 @@ async function harness(overrides: { pollIntervalMs?: number; attemptTimeoutMs?: 
 }
 afterEach(async () => {
   await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose()))
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -72,6 +73,9 @@ function issuer() {
 
 it('strictly validates configuration and callback allowlists', () => {
   expect(parseConfiguration(config).apiBaseUrl).toBe('https://issuer.example/')
+  for (const invalid of [{ restoreTimeoutMs: 0 }, { restoreRetryMs: -1 }]) {
+    expect(() => parseConfiguration({ ...config, ...invalid })).toThrow()
+  }
   for (const invalid of [ { ...config, extra: 1 }, { ...config, apiBaseUrl: 'http://issuer.example' }, { ...config, apiBaseUrl: 'https://issuer.example/path' }, { ...config, defaultOrgId: 'other' }, { ...config, organizations: [...config.organizations, ...config.organizations] }, { ...config, organizations: [{ ...config.organizations[0], callbackUrl: 'https://callback.example/path?injected=1' }] }, { ...config, requestTimeoutMs: 0 } ]) expect(() => parseConfiguration(invalid)).toThrow()
 })
 it('validates issuer organization, JWT expiry and handoff bounds', () => {
@@ -177,6 +181,99 @@ it('restores stored grants only after server verification and matching user', as
   vi.stubGlobal('fetch', vi.fn(async () => reply(null, 401)))
   expect(await ctx.uworkIdentity.restoreSession()).toEqual({ status: 'signed-out' })
 })
+async function savedIdentity() {
+  const ctx = await harness()
+  const record = await ctx.credentials.modifyRecord(key, async () => ({ kind: 'grant', payload: {
+    version: 1, state: 'session', generation: '38ee29a6-768c-42ab-8ff6-b069429d7fb3', orgId: 'org', userId: 'user', token: token(),
+  } }))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  return { ctx, record, identity: ctx.uworkIdentity, native: ctx.nativeAuthorization.getProvider()!, fetcher: issuer() }
+}
+
+it('limits the first refresh, shares offline state and recovers after successive outages', async () => {
+  const { ctx, identity, native, fetcher, record } = await savedIdentity()
+  const deadline = new AbortController()
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal)
+  const started = Promise.withResolvers<undefined>()
+  fetcher.mockImplementationOnce((_input, init) => new Promise<Response>((_resolve, reject) => {
+    init!.signal!.addEventListener('abort', () => { reject(new Error('timeout')) }, { once: true })
+    started.resolve(undefined)
+  })).mockResolvedValueOnce(reply(null, 503))
+  const events: string[] = []
+  ctx.on('native-authorization/changed', (state) => { events.push(state.status) })
+  const initial = identity.getState()
+  await started.promise
+  const concurrent = native.getState()
+  expect(timeout).toHaveBeenCalledWith(3000)
+  deadline.abort()
+  expect(await initial).toEqual({ status: 'offline' })
+  expect(await concurrent).toMatchObject({ status: 'offline' })
+  await expect(identity.withSession(async () => 1)).rejects.toMatchObject({ reason: 'NETWORK' })
+  await vi.advanceTimersByTimeAsync(9999)
+  expect(fetcher).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(timeout).toHaveBeenLastCalledWith(15000)
+  expect(await ctx.credentials.readRecord(key)).toEqual(record)
+  expect(await identity.getState()).toEqual({ status: 'offline' })
+  expect(events).toEqual(['offline'])
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(identity.verifiedAccount?.userId).toBe('user')
+  expect(events).toEqual(['offline', 'signed-in'])
+  await vi.advanceTimersByTimeAsync(20000)
+  expect(fetcher).toHaveBeenCalledTimes(3)
+})
+
+it.each([401, 403])('stops automatic restoration on HTTP %i and forgets the rejected grant', async (status) => {
+  const { ctx, identity, fetcher } = await savedIdentity()
+  fetcher.mockResolvedValueOnce(reply(null, 429)).mockResolvedValueOnce(reply(null, status))
+  expect(await identity.getState()).toEqual({ status: 'offline' })
+  await vi.advanceTimersByTimeAsync(30000)
+  expect(await ctx.credentials.readRecord(key)).toMatchObject({ payload: { state: 'empty' } })
+  expect(await identity.getState()).toEqual({ status: 'signed-out' })
+  expect(fetcher).toHaveBeenCalledTimes(2)
+})
+
+it.each(['logout', 'dispose'] as const)('cancels a pending retry on %s and ignores a late success', async (action) => {
+  const { ctx, identity, fetcher } = await savedIdentity()
+  const pending = Promise.withResolvers<Response>()
+  fetcher.mockRejectedValueOnce(new TypeError('offline')).mockReturnValueOnce(pending.promise)
+  const events: string[] = []
+  ctx.on('uwork-identity/changed', (state) => { events.push(state.status) })
+  expect(await identity.getState()).toEqual({ status: 'offline' })
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(await identity.getState()).toEqual({ status: 'offline' })
+  const signal = fetcher.mock.calls[1]![1]!.signal!
+  const stop = action === 'logout' ? identity.signOut() : ctx.fiber.dispose()
+  pending.resolve(reply(auth()))
+  await stop
+  expect(signal.aborted).toBe(true)
+  await vi.advanceTimersByTimeAsync(20000)
+  expect(identity.verifiedAccount).toBeUndefined()
+  expect(events).not.toContain('authenticated')
+  expect(fetcher).toHaveBeenCalledTimes(2)
+})
+
+it('withdraws automatic recovery when a new login takes ownership', async () => {
+  const { identity, native, fetcher } = await savedIdentity()
+  fetcher.mockResolvedValueOnce(reply(null, 408))
+  expect(await identity.getState()).toEqual({ status: 'offline' })
+  const attempt = await identity.startSignIn('org')
+  await vi.advanceTimersByTimeAsync(20000)
+  expect(await native.getState()).toMatchObject({ status: 'pending' })
+  expect(fetcher).toHaveBeenCalledTimes(2)
+  await identity.cancelSignIn(attempt.id)
+})
+
+it('reports mismatched identities and permanent HTTP failures without retrying', async () => {
+  const { ctx, native, record, fetcher } = await savedIdentity()
+  fetcher.mockResolvedValueOnce(reply(auth('someone-else'))).mockResolvedValueOnce(reply(null, 400))
+  await expect(native.getState()).rejects.toMatchObject({ reason: 'PROTOCOL' })
+  await expect(native.getState()).rejects.toMatchObject({ reason: 'HTTP' })
+  await vi.advanceTimersByTimeAsync(30000)
+  expect(await ctx.credentials.readRecord(key)).toEqual(record)
+  expect(fetcher).toHaveBeenCalledTimes(2)
+})
+
 it('observes cross-process tombstones and revokes old capabilities', async () => {
   issuer()
   const ctx = await harness()

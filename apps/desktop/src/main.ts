@@ -630,9 +630,9 @@ async function main(): Promise<void> {
         if (ready.injections === undefined) throw new Error('Desktop Host did not provide boot injections')
         injections = ready.injections
         welcomeBackend = connectDesktopWelcome(ready.url, cookie)
+        await nativeAuthorization.dispose()
         const nativeState = await host.nativeAuthorizationState()
         readNativeAuthorization = () => host.nativeAuthorizationState()
-        await nativeAuthorization.dispose()
         nativeAuthorization = new NativeAuthorizationController(nativeState === null ? undefined : host.nativeAuthorizationProvider(),
           () => enterWorkspace(), owner => isMandatory() || updateOverlays.input(owner).blocked)
         if (mainWindow !== undefined && !mainWindow.isDestroyed()) nativeAuthorization.attach(mainWindow)
@@ -780,7 +780,8 @@ async function main(): Promise<void> {
     const state = await welcomeBackend.read()
     const nativeState = await readNativeAuthorization?.()
     return nativeState === undefined || nativeState === null ? state : {
-      ...state, loggedIn: nativeState.status === 'signed-in', hasApiKey: false, writable: false,
+      ...state, loggedIn: nativeState.status === 'signed-in', offline: nativeState.status === 'offline',
+      hasApiKey: false, writable: false,
     }
   }
   stopForRecovery = async () => {
@@ -1790,7 +1791,7 @@ async function main(): Promise<void> {
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
-    if (!enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey })) {
+    if (!enteredWorkspace && needsWelcome(state)) {
       // A later login must retain its own activation policy instead of replaying startup focus.
       raiseAfterUpdate = false
       await showWelcome()

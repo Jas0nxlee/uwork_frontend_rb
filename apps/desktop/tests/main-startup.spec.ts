@@ -1,6 +1,7 @@
 import { parsePluginOperationRecord } from '@deepseek-ai/dsh-plugin-manager/diagnostic'
 import type { DesktopHostProcessOptions } from '../src/host-process.ts'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { NativeAuthorizationState } from '@deepseek-ai/dsh-native-authorization/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from '../src/windows-layout.ts'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
@@ -10,6 +11,7 @@ import { homedir, tmpdir } from 'node:os'
 import type { MenuItemConstructorOptions, MessageBoxOptions } from 'electron'
 import { DESKTOP_IPC, type DesktopUpdateState } from '../src/ipc.ts'
 import { WELCOME_IPC } from '../src/welcome-api.ts'
+import { NATIVE_AUTHORIZATION_IPC } from '../src/native-authorization-api.ts'
 import { MANDATORY_IPC } from '../src/mandatory-update-ipc.ts'
 import { DesktopHostFatalError, DesktopHostUncleanExitError } from '../src/host-process.ts'
 import { en, zh } from '../src/locale.ts'
@@ -174,8 +176,18 @@ const harness = await vi.hoisted(async () => {
     }
   }
   class FakeHost {
-    readonly nativeAuthorizationState = vi.fn(async () => null)
-    readonly onNativeAuthorizationState = vi.fn(() => () => {})
+    private nativeState: NativeAuthorizationState | null = null
+    private nativeListener: ((state: NativeAuthorizationState) => void) | undefined
+    readonly nativeAuthorizationState = vi.fn(async () => this.nativeState)
+    nativeAuthorizationProvider() { return { getState: this.nativeAuthorizationState } }
+    onNativeAuthorizationState(listener: (state: NativeAuthorizationState) => void) {
+      this.nativeListener = listener
+      return () => { this.nativeListener = undefined }
+    }
+    publishNative(status: NativeAuthorizationState['status']) {
+      this.nativeState = { status, choices: [] }
+      this.nativeListener?.(this.nativeState)
+    }
     readonly updateTasks = vi.fn(async (_action: 'inspect' | 'lock' | 'unlock') => false)
     readonly inspectQuit = vi.fn(async () => ({ activeTasks: false, scheduledTasks: false }))
     url = 'http://127.0.0.1:3080/'
@@ -557,6 +569,57 @@ afterEach(async () => {
 })
 
 describe('desktop main startup', () => {
+  async function startNative(status: NativeAuthorizationState['status']) {
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    const host = harness.hosts[0]!
+    host.publishNative(status)
+    host.ready.resolve()
+    await invoke(DESKTOP_IPC.boot)
+    return host
+  }
+
+  it.each(['win32', 'darwin', 'linux'] as const)('opens the local workspace offline and restores sign-in in place on %s', async (platform) => {
+    vi.stubGlobal('process', { ...process, platform })
+    const host = await startNative('offline')
+    const main = harness.windows[0]!
+    expect(main.show).toHaveBeenCalledOnce()
+    expect(await invoke(NATIVE_AUTHORIZATION_IPC.state, 'app')).toEqual({ status: 'offline', choices: [] })
+    expect(await invoke(DESKTOP_IPC.onboardingApiKey, 'app')).toBe(false)
+    host.publishNative('signed-in')
+    expect(await invoke(NATIVE_AUTHORIZATION_IPC.state, 'app')).toMatchObject({ status: 'signed-in' })
+    expect(harness.windows).toHaveLength(1)
+    expect(main.hide).not.toHaveBeenCalled()
+    expect(main.show).toHaveBeenCalledOnce()
+    expect(main.urls).toEqual(['dsh-app://app/'])
+    expect(writeCrashReport).not.toHaveBeenCalled()
+
+    host.publishNative('signed-out')
+    await vi.waitFor(() => { expect(main.hide).toHaveBeenCalledOnce() })
+    expect(harness.windows[1]!.show).toHaveBeenCalledOnce()
+  })
+
+  it('keeps local work open when the issuer rejects a session after offline entry', async () => {
+    const host = await startNative('offline')
+    const main = harness.windows[0]!
+    host.publishNative('signed-out')
+    expect(await invoke(NATIVE_AUTHORIZATION_IPC.state, 'app')).toMatchObject({ status: 'signed-out' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(harness.windows).toHaveLength(1)
+    expect(main.hide).not.toHaveBeenCalled()
+    expect(main.focus).not.toHaveBeenCalled()
+    expect(main.show).toHaveBeenCalledOnce()
+    expect(main.destroyed).toBe(false)
+  })
+
+  it('presents native sign-in at startup for a signed-out account even with an API key', async () => {
+    await startNative('signed-out')
+    expect(harness.windows[0]!.show).not.toHaveBeenCalled()
+    expect(harness.windows[1]!.show).toHaveBeenCalledOnce()
+  })
+
   it('starts the packaged Linux Host with Electron Node mode and the archived dsh directory', async () => {
     vi.stubGlobal('process', { ...process, platform: 'linux' })
     harness.app.isPackaged = true

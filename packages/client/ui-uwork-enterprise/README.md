@@ -28,6 +28,8 @@ Opening Settings reuses the current verified model route when ready. Use **Refre
 
 Compose the [UWork desktop bundle](../../bundle/uwork-desktop/README.md). Open Enterprise account in Settings. To switch organizations, sign out and select the organization in the native sign-in window. On Desktop, a signed-out account page offers **Sign in to enterprise account** to reopen that window without restarting the application. This package has no configuration fields.
 
+If UWork cannot reach the enterprise service to verify a saved account, the page explains that verification will resume automatically when the connection returns. Account details and managed models stay hidden until verification succeeds. Select **Sign out** to stop automatic recovery.
+
 <a id="implementation"></a>
 ## Implementation
 

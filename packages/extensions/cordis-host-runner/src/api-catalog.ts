@@ -6323,14 +6323,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: '@Remote async getState(): Promise<IdentityState>',
         description: 'Observes revocation and verifies stored grants before publishing an authenticated state.',
         parameters: [],
-        returns: 'token-free state, or restoring while another verification is in progress.',
-        throws: ['IdentityError when storage or issuer verification fails.'],
+        returns: 'Token-free state, including offline while a saved session awaits automatic verification.',
+        throws: ['IdentityError for invalid grants or non-retryable verification failures.'],
       },
       {
         signature: '@Remote({ mode: \'stream\' }) async *watchState(signal: AbortSignal): AsyncIterable<IdentityState>',
         description: 'Publishes safe state initially and after identity changes; intermediate updates may coalesce.',
         parameters: [{ name: 'signal', description: 'subscriber cancellation, combined with plugin lifetime.' }],
-        returns: 'issuer-verified current state followed by safe changes; ends on cancellation.',
+        returns: 'Current safe state and changes, including recovery from offline. Ends on cancellation.',
       },
       {
         signature: '@Remote async signOut(): Promise<void>',
@@ -6366,8 +6366,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'restoreSession(signal?: AbortSignal): Promise<IdentityState>',
         description: 'Restores after issuer refresh, preserving stored user and organization. Network errors never authenticate.',
         parameters: [{ name: 'signal', description: 'optional caller cancellation; concurrent callers join the first verification.' }],
-        returns: 'verified safe state, or signed-out for an empty or issuer-revoked grant.',
-        throws: ['IdentityError for invalid grants, stale generations or issuer failure.'],
+        returns: 'Verified state, signed-out for empty or revoked grants, or offline during automatic recovery.',
+        throws: ['IdentityError for invalid grants, stale generations or unrecoverable verification failures.'],
       },
       {
         signature: 'async withSession<T>(run: (session: IdentitySession) => Promise<T>, signal?: AbortSignal): Promise<T>',
@@ -10178,7 +10178,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'IdentityState',
-    declaration: 'export type IdentityState = {\n    status: \'signed-out\' | \'restoring\';\n} | {\n    status: \'authenticated\';\n    orgId: OrganizationId;\n    userId: string;\n    name: string;\n    expiresAt: number;\n    generation: IdentityGeneration;\n};',
+    declaration: 'export type IdentityState = {\n    status: \'signed-out\' | \'restoring\' | \'offline\';\n} | {\n    status: \'authenticated\';\n    orgId: OrganizationId;\n    userId: string;\n    name: string;\n    expiresAt: number;\n    generation: IdentityGeneration;\n};',
   },
   {
     name: 'ImActivity',
@@ -11398,7 +11398,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NativeAuthorizationState',
-    declaration: 'export interface NativeAuthorizationState {\n    readonly status: \'signed-out\' | \'pending\' | \'signed-in\';\n    readonly choices: readonly NativeAuthorizationChoice[];\n    readonly selectedChoiceId?: string;\n    readonly attempt?: {\n        readonly id: NativeAuthorizationAttemptId;\n        readonly expiresAt: number;\n    };\n    readonly error?: \'expired\' | \'failed\';\n}',
+    declaration: 'export interface NativeAuthorizationState {\n    readonly status: \'signed-out\' | \'pending\' | \'signed-in\' | \'offline\';\n    readonly choices: readonly NativeAuthorizationChoice[];\n    readonly selectedChoiceId?: string;\n    readonly attempt?: {\n        readonly id: NativeAuthorizationAttemptId;\n        readonly expiresAt: number;\n    };\n    readonly error?: \'expired\' | \'failed\';\n}',
   },
   {
     name: 'NativeFileApplication',

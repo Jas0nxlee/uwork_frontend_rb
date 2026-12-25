@@ -5,9 +5,10 @@ import type { Branded } from '@deepseek-ai/dsh-brand'
 export type NativeAuthorizationAttemptId = Branded<'NativeAuthorizationAttemptId'>
 /** Provider-owned selectable organization or login method. */
 export interface NativeAuthorizationChoice { readonly id: string; readonly label: string }
-/** Renderer-safe login status. */
+/** Renderer-safe login status. Only `signed-in` represents a verified identity. */
 export interface NativeAuthorizationState {
-  readonly status: 'signed-out' | 'pending' | 'signed-in'
+  /** `offline` allows local workspace entry while a saved session cannot be verified online. */
+  readonly status: 'signed-out' | 'pending' | 'signed-in' | 'offline'
   readonly choices: readonly NativeAuthorizationChoice[]
   readonly selectedChoiceId?: string
   readonly attempt?: { readonly id: NativeAuthorizationAttemptId; readonly expiresAt: number }

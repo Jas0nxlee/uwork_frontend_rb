@@ -57,6 +57,16 @@ it.each(['signed-out', 'restoring'] as const)('renders %s without account-only c
   expect(view.getByRole('status').textContent).toBe(status === 'restoring' ? en.restoring : en.signedOut)
   expect(view.queryByRole('button', { name: en.signOut })).toBeNull()
 })
+it.each(Object.entries(dictionaries))('explains offline recovery in %s and keeps sign-out available without requesting a new login', async (_locale, dictionary) => {
+  const p = props({ resource: { status: 'live', value: { ...account, identity: { status: 'offline' } }, failure: undefined } })
+  const view = render(<EnterpriseSection {...p} t={makeTranslate(dictionary)} openSignIn={vi.fn()} />)
+  expect(view.getByRole('status').textContent).toBe(dictionary.offline)
+  expect(view.queryByRole('button', { name: dictionary.signIn })).toBeNull()
+  expect(view.queryByRole('heading', { name: dictionary.modelsTitle })).toBeNull()
+  expect(view.queryByText(dictionary.current)).toBeNull()
+  fireEvent.click(view.getByRole('button', { name: dictionary.signOut }))
+  await waitFor(() => { expect(p.signOut).toHaveBeenCalledOnce() })
+})
 it('offers the desktop sign-in entry while signed out only when the bridge exposes it', async () => {
   const openSignIn = vi.fn(async () => {})
   const signedOut: ResourceSnapshot<EnterpriseData> = { status: 'live', value: { ...account, identity: { status: 'signed-out' } }, failure: undefined }
