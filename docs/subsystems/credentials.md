@@ -279,6 +279,24 @@ getProvider(): NativeAuthorizationProvider | undefined
 
 Source: [`packages/credentials/native-authorization/src/index.ts`](../../packages/credentials/native-authorization/src/index.ts)
 
+<a id="ctxuworkfeedback--feedbackservice"></a>
+
+### `ctx.uworkFeedback` — `FeedbackService`
+
+Submits a feedback ticket under the signed-in enterprise identity; the token never leaves the Host.
+
+```ts cordis-catalog
+/**
+ * Submit one feedback draft. A retry with the same requestId returns the same ticket.
+ * @param draft - User-written description, category and optional safe diagnostics.
+ * @param signal - Caller cancellation.
+ * @returns The console-assigned ticket number and status.
+ */
+@Remote async submit(draft: FeedbackDraft, signal: AbortSignal): Promise<FeedbackTicket>
+```
+
+Source: [`packages/boot/uwork-feedback/src/index.ts`](../../packages/boot/uwork-feedback/src/index.ts)
+
 <a id="ctxuworkgateway--gatewayservice"></a>
 
 ### `ctx.uworkGateway` — `GatewayService`

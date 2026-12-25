@@ -25,11 +25,13 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用此包
 
-选择所在组织（北京、南京、厦门、天津或数聚联）后，可使用企业微信扫码登录，也可直接进入工作区。默认选中北京。自发起登录起，若 10 秒内未通过验证，UWork 会提示登录失败，并返回选择页。可重新扫码或不登录直接进入。
+选择所在组织（北京、南京、厦门、天津或数聚联）后，可使用企业微信扫码登录，也可直接进入工作区。默认选中北京。自发起登录起，若 5 分钟内未通过验证，UWork 会提示登录失败，并返回选择页。可重新扫码或不登录直接进入。
 
 UWork 桌面版默认关闭[产品统计](../../client/product-analytics/README.zh.md)。只有在 profile 中为 `product-analytics` 显式设置 `enabled: true`，且启动策略允许采集时，才会上报交互和会话压缩事件。此设置不影响用户主动提交反馈或查询企业用量。
 
 在设置的[手机远程控制](../../client/ui-uwork-mobile/README.zh.md)中，为当前员工开启企业微信访问。手机可新建主助手任务，继续已有专家对话。审批在电脑上处理。
+
+设置里的[帮助与反馈](../../client/ui-uwork-feedback/README.zh.md)把问题描述与可选诊断信息发到你所在组织的 UWork 控制台，并显示工单号。[反馈服务](../../boot/uwork-feedback/README.zh.md)以当前登录员工身份提交。
 
 模型达到单次输出上限后，UWork 会在同一轮最多自动续写三次。可随时在桌面端或已连接的手机上停止。用尽次数后再次截断，可在桌面端点击**继续生成**，或在任一端发送“继续”。每次续写都会再次请求模型并消耗 token。
 
@@ -70,6 +72,8 @@ UWork 桌面版默认关闭[产品统计](../../client/product-analytics/README.
 - [Profiles](../../boot/app-boot/README.zh.md)
 - [UWork](../../client/ui-uwork/README.zh.md)
 - [企业身份](../../credentials/uwork-enterprise/README.zh.md)
+- [反馈服务](../../boot/uwork-feedback/README.zh.md)
+- [反馈设置](../../client/ui-uwork-feedback/README.zh.md)
 - [原生授权](../../credentials/native-authorization/README.zh.md)
 - [网关服务](../../boot/uwork-gateway-service/README.zh.md)
 - [托管模型配置](../../llm/uwork-model-provisioning/README.zh.md)

@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/boot/uwork-feedback/README.md
+/:
+  en: a0f5a154ad708acf
+  zh: 9ea49e1e4ee2a09c
+/deepseek-ai-dsh-uwork-feedback:
+  en: a872fddbbd06d2d7
+  zh: 7e39dbe38468ea99
+/deepseek-ai-dsh-uwork-feedback/summary:
+  en: 07a7e0582ee9818c
+  zh: a476293730954a07
+/deepseek-ai-dsh-uwork-feedback/table-of-contents:
+  en: e6747830a09a09aa
+  zh: 2385caf310d9a1fe
+/deepseek-ai-dsh-uwork-feedback/use-this-package:
+  en: 5c95f6c8c2761190
+  zh: 12523e4fa295bd2c
+/deepseek-ai-dsh-uwork-feedback/understand-the-implementation:
+  en: 88f18728efe505fe
+  zh: 32fee2cdc2a4347c
+/deepseek-ai-dsh-uwork-feedback/further-exploration:
+  en: 850ab2f5af1763a5
+  zh: b3ed653cfadab774
+/deepseek-ai-dsh-uwork-feedback/model-experience:
+  en: 1c48310e7d83a4b6
+  zh: 02d3c8f39b2ec309
+/deepseek-ai-dsh-uwork-feedback/model-experience/kv-cache-effect:
+  en: 14e154d457e058f9
+  zh: 5dac82e950c283ea
+/deepseek-ai-dsh-uwork-feedback/known-limitations-and-deferred-work:
+  en: cab37245699031e6
+  zh: 841e765aa3bcd770
+/deepseek-ai-dsh-uwork-feedback/known-limitations-and-deferred-work/dev-note:
+  en: 99e2f8560eeb5d31
+  zh: 09a0e8140ae45696

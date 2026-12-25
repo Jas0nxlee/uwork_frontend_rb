@@ -31,6 +31,8 @@ export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolic
   'packages/client/ui-uwork-experts': { category: 'optional', reason: 'UWork expert profiles and verified skills in the UWork desktop bundle.' },
   'packages/boot/uwork-mobile': { category: 'optional', reason: 'UWork mobile control in the UWork desktop bundle.' },
   'packages/client/ui-uwork-mobile': { category: 'optional', reason: 'UWork mobile control in the UWork desktop bundle.' },
+  'packages/boot/uwork-feedback': { category: 'optional', reason: 'UWork feedback ticket submission in the UWork desktop bundle.' },
+  'packages/client/ui-uwork-feedback': { category: 'optional', reason: 'UWork feedback settings panel in the UWork desktop bundle.' },
   'packages/boot/uwork-company-market': { category: 'optional', reason: 'Public skill catalog selected by the UWork desktop bundle.' },
   'packages/client/ui-uwork-company-market': { category: 'optional', reason: 'Company skill catalog presentation selected by the UWork desktop bundle.' },
   'packages/client/ui-uwork': { category: 'optional', reason: 'UWork brand presentation selected by its desktop bundle.' },

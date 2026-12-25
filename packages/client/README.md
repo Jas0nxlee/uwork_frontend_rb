@@ -117,6 +117,7 @@ The kernel packages boot and serve the page; the UI feature packages present it.
 | [`ui-uwork-workbench/`](ui-uwork-workbench/README.md) | UWork workspace layout | — |
 | [`ui-uwork-experts/`](ui-uwork-experts/README.md) | UWork expert plaza | — |
 | [`ui-uwork-mobile/`](ui-uwork-mobile/README.md) | Mobile control settings | — |
+| [`ui-uwork-feedback/`](ui-uwork-feedback/README.md) | Help and feedback settings | — |
 
 -----
 

@@ -56,12 +56,15 @@ flowchart LR
   pkg_uwork_model_provisioning["uwork-model-provisioning"]
   pkg_uwork_experts["uwork-experts"]
   pkg_uwork_mobile["uwork-mobile"]
+  pkg_uwork_feedback["uwork-feedback"]
   pkg_client_ui_uwork_enterprise["client-ui-uwork-enterprise"]
   svc_uworkGateway["ctx.uworkGateway<br/>Enterprise account and usage projections"]
   pkg_client_ui_uwork_usage["client-ui-uwork-usage"]
   pkg_uwork_gateway["uwork-gateway"]
   svc_uworkModelProvisioning["ctx.uworkModelProvisioning<br/>Managed enterprise model routes"]
   pkg_llm_pi_ai["llm-pi-ai"]
+  svc_uworkFeedback["ctx.uworkFeedback<br/>Employee feedback submission"]
+  pkg_client_ui_uwork_feedback["client-ui-uwork-feedback"]
   svc_uworkMobile["ctx.uworkMobile<br/>WeCom phone control"]
   pkg_client_ui_uwork_mobile["client-ui-uwork-mobile"]
   svc_uworkExperts["ctx.uworkExperts<br/>Scoped expert roles and delegation"]
@@ -609,6 +612,7 @@ flowchart LR
   pkg_uwork_enterprise --> svc_uworkIdentity
   pkg_uwork_experts --> svc_skills
   pkg_uwork_experts --> svc_uworkExperts
+  pkg_uwork_feedback --> svc_uworkFeedback
   pkg_uwork_gateway_service --> svc_uworkGateway
   pkg_uwork_mobile --> svc_uworkMobile
   pkg_uwork_model_provisioning --> svc_uworkModelProvisioning
@@ -809,9 +813,11 @@ flowchart LR
   svc_uworkCompanyMarket --> pkg_client_ui_uwork_company_market
   svc_uworkExperts --> pkg_client_ui_uwork_experts
   svc_uworkExperts --> pkg_uwork_mobile
+  svc_uworkFeedback --> pkg_client_ui_uwork_feedback
   svc_uworkGateway --> pkg_client_ui_uwork_usage
   svc_uworkIdentity --> pkg_client_ui_uwork_enterprise
   svc_uworkIdentity --> pkg_uwork_experts
+  svc_uworkIdentity --> pkg_uwork_feedback
   svc_uworkIdentity --> pkg_uwork_gateway_service
   svc_uworkIdentity --> pkg_uwork_mobile
   svc_uworkIdentity --> pkg_uwork_model_provisioning
@@ -868,9 +874,10 @@ flowchart LR
 | `ctx.pluginRegistryProbe` | `core` | [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager) | - | [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager) | - | 在 Host 上并发比较公共安装源响应；初始安装源推荐由 Client 负责。 |
 | `ctx.pluginManager` | `core` | [`plugin-manager`](../packages/boot/plugin-manager) | - | [`plugin-manager`](../packages/boot/plugin-manager) | - | 与 CLI 共享 profile 包操作，并向 Web 和 Agent 调用方分别报告持久状态与运行状态。 |
 | `ctx.nativeAuthorization` | `seam` | [`native-authorization`](../packages/credentials/native-authorization) | [`uwork-enterprise`](../packages/credentials/uwork-enterprise) | - | - | 为私有 Desktop Host/Main 授权选择唯一产品 provider；renderer Remote 方法不暴露导航或回调。 |
-| `ctx.uworkIdentity` | `service` | [`uwork-enterprise`](../packages/credentials/uwork-enterprise) | - | [`uwork-gateway-service`](../packages/boot/uwork-gateway-service), [`uwork-model-provisioning`](../packages/llm/uwork-model-provisioning), [`uwork-experts`](../packages/boot/uwork-experts), [`uwork-mobile`](../packages/boot/uwork-mobile), [`client-ui-uwork-enterprise`](../packages/client/ui-uwork-enterprise) | - | 拥有原生企业登录、按 generation 隔离的凭据 grant 及可取消 Host 会话；Client 只接收无 token 的身份投影。 |
+| `ctx.uworkIdentity` | `service` | [`uwork-enterprise`](../packages/credentials/uwork-enterprise) | - | [`uwork-gateway-service`](../packages/boot/uwork-gateway-service), [`uwork-model-provisioning`](../packages/llm/uwork-model-provisioning), [`uwork-experts`](../packages/boot/uwork-experts), [`uwork-mobile`](../packages/boot/uwork-mobile), [`uwork-feedback`](../packages/boot/uwork-feedback), [`client-ui-uwork-enterprise`](../packages/client/ui-uwork-enterprise) | - | 拥有原生企业登录、按 generation 隔离的凭据 grant 及可取消 Host 会话；Client 只接收无 token 的身份投影。 |
 | `ctx.uworkGateway` | `service` | [`uwork-gateway-service`](../packages/boot/uwork-gateway-service) | - | [`client-ui-uwork-usage`](../packages/client/ui-uwork-usage) | [`uwork-gateway`](../packages/boot/uwork-gateway) | 在当前身份能力内调用仅 Host 使用的网关协议客户端；暴露脱敏账号与有界记账读取，不暴露 key。 |
 | `ctx.uworkModelProvisioning` | `service` | [`uwork-model-provisioning`](../packages/llm/uwork-model-provisioning) | - | [`client-ui-uwork-enterprise`](../packages/client/ui-uwork-enterprise), [`uwork-mobile`](../packages/boot/uwork-mobile) | [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`uwork-gateway`](../packages/boot/uwork-gateway) | 通过原生模型设置协调 generation 所有的凭据路由及恢复；Remote 方法只投影安全状态和显式用户操作。 |
+| `ctx.uworkFeedback` | `service` | [`uwork-feedback`](../packages/boot/uwork-feedback) | - | [`client-ui-uwork-feedback`](../packages/client/ui-uwork-feedback) | - | 校验反馈草稿，并以当前登录员工身份提交一张工单；账号令牌只留在 Host 回调内。 |
 | `ctx.uworkMobile` | `service` | [`uwork-mobile`](../packages/boot/uwork-mobile) | - | [`client-ui-uwork-mobile`](../packages/client/ui-uwork-mobile) | - | 验证配对员工身份，将授权文字指令交给员工本人的直聊会话。 |
 | `ctx.uworkExperts` | `service` | [`uwork-experts`](../packages/boot/uwork-experts) | - | [`client-ui-uwork-experts`](../packages/client/ui-uwork-experts), [`uwork-mobile`](../packages/boot/uwork-mobile) | - | 验证公开专家包、安装专属角色并记录新直聊会话的员工归属。 |
 | `ctx.uworkCompanyMarket` | `service` | [`uwork-company-market`](../packages/boot/uwork-company-market) | - | [`client-ui-uwork-company-market`](../packages/client/ui-uwork-company-market) | - | 负责匿名 SkillHub 发现、经校验的内容事务及公司市场自有安装管理。 |
