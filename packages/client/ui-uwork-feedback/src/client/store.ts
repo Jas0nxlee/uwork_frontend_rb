@@ -14,7 +14,11 @@ export type FeedbackSubmitOutcome =
   | { readonly ok: true; readonly ticket: FeedbackTicket }
   | { readonly ok: false; readonly reason: FeedbackFailureReason | 'unavailable' }
 
-/** Read the Host failure reason without trusting an arbitrary thrown value. */
+/**
+ * Read the Host failure reason from an arbitrary thrown value.
+ * @param error - Failure returned by or thrown from the Remote.
+ * @returns A recognized reason, or unavailable when none is present.
+ */
 export function failureReasonOf(error: unknown): FeedbackFailureReason | 'unavailable' {
   if (typeof error === 'object' && error !== null && 'code' in error) {
     const code = (error as { code?: unknown }).code
@@ -33,7 +37,11 @@ export type FeedbackRemote = {
   submit: (draft: FeedbackDraft, signal?: AbortSignal) => Promise<{ ok: true; value: FeedbackTicket } | { ok: false; error: unknown }>
 }
 
-/** Build the remote-backed face for the settings section. */
+/**
+ * Build the remote-backed face for the settings section.
+ * @param remote - Host feedback submission service.
+ * @returns A face that maps Remote failures to displayable reasons.
+ */
 export function createFeedbackFace(remote: FeedbackRemote): FeedbackFace {
   return {
     submit: async (draft, signal) => {
@@ -58,9 +66,13 @@ export const CATEGORY_KEY: Record<UworkFeedbackCategory, 'categoryBug' | 'catego
 
 /** Limits mirroring the Host validator, used only for the inline counter and disabled state. */
 export const CONTENT_MAX = 10_000
+/** Maximum contact length accepted by the Host. */
 export const CONTACT_MAX = 200
 
-/** Create a fresh idempotency key; a retry of the same draft reuses the key after a network failure. */
+/**
+ * Create an idempotency key for a draft; retries reuse it after a network failure.
+ * @returns A fresh request identifier.
+ */
 export function newRequestId(): string {
   return `fb-${randomUUID()}`
 }

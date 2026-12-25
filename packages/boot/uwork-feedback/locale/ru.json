@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Feedback",
-    "description": "Sends a feedback ticket about UWork Next to the enterprise control plane."
+    "description": "Отправляет обращение об UWork Next в консоль управления организации."
   }
 }

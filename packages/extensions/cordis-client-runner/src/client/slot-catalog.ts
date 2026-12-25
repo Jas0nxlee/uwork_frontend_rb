@@ -6258,6 +6258,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-settings-general GeneralSection id \'general\'',
       'client-ui-settings-models ModelsSection id \'models\'',
       'client-ui-uwork-enterprise EnterpriseSection id \'uwork-enterprise\'',
+      'client-ui-uwork-feedback FeedbackSection id \'uwork-feedback\'',
       'client-ui-uwork-mobile MobileSection id \'uwork-mobile\'',
     ],
     replaceRisk: 'none',

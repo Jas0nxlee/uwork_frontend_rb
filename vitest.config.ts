@@ -272,6 +272,7 @@ const testPlugins = () => [
   sourceRemotePlugin(import.meta.dirname, '@deepseek-ai/dsh-device-hub'),
   sourceRemotePlugin(import.meta.dirname, '@deepseek-ai/dsh-client-remote-connection'),
   sourceRemotePlugin(import.meta.dirname, '@deepseek-ai/dsh-uwork-company-market'),
+  sourceRemotePlugin(import.meta.dirname, '@deepseek-ai/dsh-uwork-feedback'),
   sourceRemotePlugin(import.meta.dirname, '@deepseek-ai/dsh-uwork-enterprise'),
   sourceRemotePlugin(import.meta.dirname, '@deepseek-ai/dsh-uwork-gateway-service'),
   sourceRemotePlugin(import.meta.dirname, '@deepseek-ai/dsh-uwork-model-provisioning'),

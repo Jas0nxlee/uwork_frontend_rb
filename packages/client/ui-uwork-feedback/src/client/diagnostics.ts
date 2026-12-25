@@ -28,7 +28,11 @@ function text(value: unknown): string | undefined {
   return trimmed.length > DIAGNOSTIC_VALUE_MAX ? `${trimmed.slice(0, DIAGNOSTIC_VALUE_MAX)}…` : trimmed
 }
 
-/** Build the diagnostics object shown in the expandable preview and sent when the user keeps it checked. */
+/**
+ * Build the diagnostics shown in the preview and sent when enabled.
+ * @param context - Available diagnostic fields.
+ * @returns Nonempty, length-limited diagnostic values.
+ */
 export function buildDiagnostics(context: DiagnosticsContext = {}): Record<string, string> {
   const entries: Array<[string, unknown]> = [
     ['appVersion', context.appVersion],

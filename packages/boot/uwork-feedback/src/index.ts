@@ -2,6 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type {} from '@deepseek-ai/dsh-uwork-enterprise'
 import {
   FEEDBACK_CONTACT_MAX, FEEDBACK_CONTENT_MAX, FEEDBACK_DIAGNOSTICS_MAX_BYTES, FEEDBACK_SECRET_KEY, UworkFeedbackCategoryIds,
@@ -27,8 +28,8 @@ const REQUEST_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,119}$/
 const MAX_RESPONSE_BYTES = 64 * 1024
 
 /** Failure raised inside the session callback so the outer catch can keep its category. */
-class SubmissionFailure extends Error {
-  constructor(readonly reason: FeedbackFailureReason) { super(reason) }
+class SubmissionFailure extends HarnessError {
+  constructor(readonly reason: FeedbackFailureReason) { super('Feedback submission failed', 'UWORK_FEEDBACK_SUBMISSION_FAILED') }
 }
 
 function failure(reason: FeedbackFailureReason): RemoteError<'uwork-feedback/unavailable'> {
@@ -124,7 +125,7 @@ export default class FeedbackService extends TypertRemoteService {
     const origin = new URL(options.apiBaseUrl)
     // The token goes to the control-plane origin only; a path, credentials or plain HTTP are refused up front.
     if (origin.protocol !== 'https:' || origin.pathname !== '/' || origin.search || origin.hash || origin.username || origin.password) {
-      throw new Error('uwork-feedback: apiBaseUrl must be a plain https origin')
+      throw new HarnessError('uwork-feedback: apiBaseUrl must be a plain https origin', 'UWORK_FEEDBACK_INVALID_CONFIG')
     }
     this.origin = origin
     ctx.effect(() => () => { this.lifetime.abort() }, 'uwork-feedback.lifetime')
