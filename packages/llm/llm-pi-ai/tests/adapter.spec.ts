@@ -564,6 +564,113 @@ describe('PiAiAdapter provider routing', () => {
     expect(server.paths).toEqual(['/chat/completions'])
   })
 
+  it.each(['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai'] as const)(
+    'classifies a 403 gateway quota rejection as QUOTA on %s',
+    async (api) => {
+      const server = await mockServer([{
+        status: 403,
+        body: JSON.stringify({
+          error: {
+            message: '用户额度不足, 剩余额度: ＄0.000000',
+            type: 'gateway_error',
+            param: '',
+            code: 'insufficient_user_quota',
+          },
+        }),
+      }])
+      const ctx = new Context()
+      onTestFinished(() => ctx.fiber.dispose())
+      await ctx.plugin(LlmRuntime)
+      await ctx.plugin(LlmPiAi, {
+        providers: { gateway: { apiKeyEnv: 'PI_TEST_KEY', api, baseURL: server.url, models: [{ id: 'gateway-model' }] } },
+      })
+      const result = await assemble(ctx, {
+        provider: 'gateway',
+        model: 'gateway-model',
+        messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
+      })
+      expect(result.finish).toMatchObject({ kind: 'error', failure: { code: 'QUOTA', status: 403 } })
+    },
+  )
+
+  it('classifies the canonical 402 quota response as QUOTA', async () => {
+    const server = await mockServer([{
+      status: 402,
+      body: JSON.stringify({
+        error: {
+          type: 'quota_exceeded',
+          message: 'quota exhausted for day: used 0.0110 of 0.0100 points',
+          retryable: false,
+          code: 'quota_exceeded',
+        },
+      }),
+    }])
+    const ctx = await harness(server.url)
+    const result = await assemble(ctx, { model: 'deepseek-flash', messages: [] })
+    expect(result.finish).toMatchObject({ kind: 'error', failure: { code: 'QUOTA', status: 402 } })
+  })
+
+  it.each([
+    ['insufficient_user_quota with a Chinese message', { message: '用户额度不足, 剩余额度: 0', type: 'gateway_error', param: '', code: 'insufficient_user_quota' }, 'QUOTA'],
+    ['a missing code with the Chinese quota wording', { message: '用户额度不足, 剩余额度: 0', type: 'gateway_error', param: '', code: '' }, 'QUOTA'],
+    ['a missing code with the subscription wording', { message: '订阅额度不足或未配置订阅', type: 'gateway_error', param: '', code: '' }, 'QUOTA'],
+    ['a missing code with the English subscription wording', { message: 'subscription quota insufficient, need=123456', type: 'gateway_error', param: '', code: '' }, 'QUOTA'],
+    ['a missing code with the pre-consume wording', { message: 'Not enough quota to pre-consume for this request: 0 remaining, 100 required', type: 'gateway_error', param: '', code: '' }, 'QUOTA'],
+    ['a 403 Invalid token', { message: 'Invalid token', type: 'gateway_error', param: '', code: '' }, 'AUTH'],
+    ['a 403 model permission denial', { message: 'This token has no access to model ucas-kimi', type: 'gateway_error', param: '', code: '' }, 'AUTH'],
+  ] as const)('classifies a 403 %s by the gateway body', async (_label, error, code) => {
+    const server = await mockServer([{ status: 403, body: JSON.stringify({ error }) }])
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(LlmPiAi, {
+      providers: { gateway: { apiKeyEnv: 'PI_TEST_KEY', api: 'openai-completions', baseURL: server.url, models: [{ id: 'gateway-model' }] } },
+    })
+    const result = await assemble(ctx, {
+      provider: 'gateway',
+      model: 'gateway-model',
+      messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
+    })
+    expect(result.finish).toMatchObject({ kind: 'error', failure: { code, status: 403 } })
+  })
+
+  it('keeps a gateway 429 classified as RATE_LIMIT', async () => {
+    const server = await mockServer([{
+      status: 429,
+      body: JSON.stringify({ error: { message: 'rate limit exceeded', type: 'rate_limit_error', retryable: true, code: 'rate_limit_exceeded' } }),
+    }])
+    const ctx = await harness(server.url)
+    const result = await assemble(ctx, { model: 'deepseek-flash', messages: [] })
+    expect(result.finish).toMatchObject({ kind: 'error', failure: { code: 'RATE_LIMIT', status: 429 } })
+  })
+
+  it('leaves a stored credential intact on a 403 quota rejection', async () => {
+    const server = await mockServer([{
+      status: 403,
+      body: JSON.stringify({
+        error: {
+          message: '用户额度不足, 剩余额度: 0',
+          type: 'gateway_error',
+          param: '',
+          code: 'insufficient_user_quota',
+        },
+      }),
+    }])
+    const auth = memoryAuth({ deepseek: { type: 'api_key', key: 'stored-key' } })
+    const adapter = new PiAiAdapter({
+      profiles: () => resolveProfiles({ deepseek: { apiKeyEnv: 'PI_TEST_KEY', baseURL: server.url } }),
+      resolveApiKey: () => Promise.resolve('test-key'),
+      auth,
+    })
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await ctx.plugin(LlmRuntime)
+    ctx.llm.registerAdapter(['deepseek'], adapter)
+    const result = await assemble(ctx, { model: 'deepseek-flash', messages: [] })
+    expect(result.finish).toMatchObject({ kind: 'error', failure: { code: 'QUOTA', status: 403 } })
+    expect(auth.stored.get('deepseek')).toEqual({ type: 'api_key', key: 'stored-key' })
+  })
+
   it('uses the resolved catalog context window for usage-based overflow detection', async () => {
     const model = getBuiltinModels('deepseek').find(candidate => candidate.id === 'deepseek-flash')
     if (model === undefined) throw new Error('deepseek-flash missing from pi-ai test catalog')

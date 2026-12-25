@@ -134,6 +134,24 @@ const EXCEEDS_MODEL_CONTEXT = new RegExp(
   'i',
 )
 
+/** English quota identifiers and wording shared across provider protocols. */
+const QUOTA_WORDING_PATTERNS: readonly RegExp[] = [
+  /\binsufficient[\s_-]+(?:user[\s_-]+)?(?:quota|balance|credits?)\b/gi,
+  /\b(?:quota|usage[\s_-]+limit)[\s_-]+(?:exceeded|exhausted|reached)\b/gi,
+  /\bexceed(?:ed|s)?[\s_-]+(?:(?:your|the)[\s_-]+)?(?:current[\s_-]+)?quota\b/gi,
+  /\b(?:balance|credits?)[\s_-]+(?:exhausted|depleted)\b/gi,
+  /\bout[\s_-]+of[\s_-]+(?:credits?|budget)\b/gi,
+  /\bsubscription[\s_-]+(?:quota[\s_-]+)?insufficient\b/gi,
+  /\bno[\s_-]+active[\s_-]+subscription\b/gi,
+  /\bnot[\s_-]+enough[\s_-]+quota\b/gi,
+]
+
+/** Negation preceding an English quota match, such as "not an insufficient quota error". */
+const QUOTA_NEGATION_PREFIX = /(?:^|[^a-z0-9])(?:not|never|no|isn't|aren't|wasn't|weren't|cannot|can't)\s+(?:(?:an?|the)\s+)?$/i
+
+/** A permission noun after the match makes the phrase a permission error, not exhausted quota. */
+const QUOTA_PERMISSION_SUFFIX = /^[\s_-]+(?:permissions?|access|scopes?|privileges?|roles?|entitlements?)\b/i
+
 /**
  * Recognize the context-overflow wording used by OpenAI-compatible providers
  * and library adapters. Adapters pass all available provider code, type, and
@@ -150,17 +168,38 @@ export function isContextWindowExceededError(detail: string): boolean {
 }
 
 /**
- * Recognize provider wording that identifies an exhausted account quota rather
- * than a transient request-rate limit.
+ * Recognize a provider error identifier or wording that identifies an exhausted
+ * account quota rather than a transient request-rate limit.
  * @param detail - provider error code/type/message text joined into one string.
- * @returns true only for terminal quota, balance, credit, budget, or usage-limit wording.
+ * @returns true only for terminal quota, balance, credit, budget, or usage-limit
+ *   identifiers and wording.
  */
 export function isQuotaExceededError(detail: string): boolean {
-  return /\binsufficient[\s_-]+(?:quota|balance|credits?)\b/i.test(detail)
-    || /\b(?:quota|usage[\s_-]+limit)[\s_-]+(?:exceeded|exhausted|reached)\b/i.test(detail)
-    || /\bexceed(?:ed|s)?[\s_-]+(?:(?:your|the)[\s_-]+)?(?:current[\s_-]+)?quota\b/i.test(detail)
-    || /\b(?:balance|credits?)[\s_-]+(?:exhausted|depleted)\b/i.test(detail)
-    || /\bout[\s_-]+of[\s_-]+(?:credits?|budget)\b/i.test(detail)
+  for (const pattern of QUOTA_WORDING_PATTERNS) {
+    for (const match of detail.matchAll(pattern)) {
+      const index = match.index
+      if (QUOTA_NEGATION_PREFIX.test(detail.slice(Math.max(0, index - 24), index))) continue
+      if (QUOTA_PERMISSION_SUFFIX.test(detail.slice(index + match[0].length, index + match[0].length + 32))) continue
+      return true
+    }
+  }
+  return hasChineseQuotaWording(detail)
+}
+
+/**
+ * Whether the detail states an exhausted quota in Chinese without a preceding
+ * or following negation, such as "并非额度不足" or "额度不足不成立".
+ * @param detail - provider error text.
+ * @returns true only for an affirmative Chinese quota-exhaustion wording.
+ */
+function hasChineseQuotaWording(detail: string): boolean {
+  for (const match of detail.matchAll(/额度不足|余额不足/g)) {
+    const before = detail.slice(Math.max(0, match.index - 4), match.index)
+    if (/(?:并非|不是|非|无|没有|不存在|未)\s*$/.test(before)) continue
+    if (/^\s*(?:不成立|为假|不适用|不属实)/.test(detail.slice(match.index + match[0].length))) continue
+    return true
+  }
+  return false
 }
 
 /**

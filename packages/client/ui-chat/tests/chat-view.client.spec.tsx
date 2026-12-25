@@ -2817,6 +2817,20 @@ describe('ChatView', () => {
     expect(view.queryByRole('button', { name: '去充值' })).toBeNull()
   })
 
+  it('renders a 403 gateway quota failure as neutral quota copy without sign-in or retry affordances', () => {
+    const message = '403 {"error":{"message":"用户额度不足, 剩余额度: ＄0.000000","type":"gateway_error","param":"","code":"insufficient_user_quota"}}'
+    const h = makeHarness({ nodes: [
+      user(1, 'try'), { ...turnError(2), message, code: 'QUOTA' },
+    ] })
+    const view = render(<h.ChatView {...h.props} />)
+    const status = view.getByRole('status')
+    expect(status.textContent).toBe('本轮运行失败当前请求的额度已用尽QUOTA')
+    expect(status.textContent).not.toContain('API 密钥无效')
+    expect(status.textContent).not.toContain('登录')
+    expect(view.queryByRole('button', { name: /登录|重新登录|去充值/ })).toBeNull()
+    expect(view.queryByRole('alert')).toBeNull()
+  })
+
   it('continues the latest truncated answer through the composer and preserves drafts', async () => {
     const h = makeHarness({ nodes: [user(1, 'try'), assistant(2, 'truncated'), turnMaxTokens(3)] })
     h.setOutline([{ turn: 1, seq: 1, prompt: 'try', response: 'truncated' }])

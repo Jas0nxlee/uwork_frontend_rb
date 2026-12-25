@@ -143,6 +143,22 @@ describe('SSE framing and provider failures', () => {
     [undefined, { type: 'invalid_request_error' }, 'INVALID_REQUEST'], [undefined, {}, 'SERVER'],
     [400, { message: 'maximum context length exceeded' }, 'CONTEXT_WINDOW_EXCEEDED'],
     [400, { message: 'insufficient balance' }, 'QUOTA'],
+    [403, { code: 'insufficient_user_quota', message: '用户额度不足, 剩余额度: ＄0.000000' }, 'QUOTA'],
+    [403, { code: 'insufficient_user_quota', message: '用户额度不足, 剩余额度: 0' }, 'QUOTA'],
+    [403, { code: 'insufficient_user_quota', message: '订阅额度不足或未配置订阅: no active subscription' }, 'QUOTA'],
+    [403, { code: '', message: '用户额度不足, 剩余额度: 0' }, 'QUOTA'],
+    [403, { code: '', message: '订阅额度不足或未配置订阅' }, 'QUOTA'],
+    [403, { code: '', message: 'subscription quota insufficient, need=123456' }, 'QUOTA'],
+    [403, { code: '', message: 'Not enough quota to pre-consume for this request: 0 remaining, 100 required' }, 'QUOTA'],
+    [403, { code: '', message: 'This token has no access to model ucas-kimi' }, 'AUTH'],
+    [403, { code: '', message: 'Invalid token' }, 'AUTH'],
+    [403, { code: '', message: 'insufficient permissions' }, 'AUTH'],
+    [403, { code: '', message: 'insufficient quota permissions' }, 'AUTH'],
+    [403, { code: '', message: 'not an insufficient quota error' }, 'AUTH'],
+    [403, { code: '', message: '并非额度不足，而是权限不足' }, 'AUTH'],
+    [401, { code: '', message: 'Invalid token' }, 'AUTH'],
+    [401, { code: 'insufficient_user_quota', message: '用户额度不足, 剩余额度: 0' }, 'AUTH'],
+    [429, { code: '', type: 'rate_limit_error', message: 'rate limit exceeded' }, 'RATE_LIMIT'],
   ])('classifies status %s and error %j', (status, error, code) => {
     expect(providerError({ error }, status)).toMatchObject({ code })
   })

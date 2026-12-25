@@ -140,9 +140,43 @@ describe('LlmRuntime', () => {
       'usage-limit-exceeded',
       'out of credits',
       'OpenAI API error (429): You exceeded your current quota, please check your plan and billing details.',
+      'insufficient_user_quota',
+      'subscription quota insufficient, need=123456',
+      'no active subscription',
+      'Not enough quota to pre-consume for this request: 0 remaining, 100 required',
+      '用户额度不足, 剩余额度: 0',
+      '用户额度不足, 剩余额度: ＄0.000000',
+      '订阅额度不足或未配置订阅: no active subscription',
+      '订阅额度不足或未配置订阅',
+      'subscription quota insufficient',
+      'Not enough quota to pre-consume for this request',
+      'Not enough quota to pre-consume',
+      'quota_exceeded',
     ]) expect(isQuotaExceededError(detail)).toBe(true)
     expect(isQuotaExceededError('HTTP 429: rate limit reached')).toBe(false)
     expect(isQuotaExceededError('quota resets in one minute')).toBe(false)
+    expect(isQuotaExceededError('This token has no access to model ucas-kimi')).toBe(false)
+    expect(isQuotaExceededError('Invalid token')).toBe(false)
+    for (const detail of [
+      'insufficient permissions',
+      'insufficient permission to access model',
+      'insufficient quota permissions',
+      'Not enough quota permissions for this key',
+      'no active subscription permission',
+      'model quota is disabled',
+      'quota is not exceeded',
+      'not an insufficient quota error',
+      'not out of credits',
+      '并非额度不足',
+      '不是额度不足',
+      '非额度不足',
+      '此请求并非余额不足',
+      '并非额度不足，而是权限不足',
+      '没有额度不足',
+      '不存在额度不足',
+      '额度不足不成立',
+      '额度未用尽',
+    ]) expect(isQuotaExceededError(detail), detail).toBe(false)
   })
 
   it('errorChain renders the full cause chain of a wrapped transport failure', () => {
