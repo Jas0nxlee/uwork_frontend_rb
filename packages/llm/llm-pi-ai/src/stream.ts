@@ -39,6 +39,74 @@ export function mapUsage(usage: PiUsage): TokenUsage {
 const LEADING_HTTP_STATUS = /^[45]\d\d\b/
 
 /**
+ * Find the end of the balanced JSON object starting at `start`.
+ * @param text - rendered error text.
+ * @param start - index of the opening brace.
+ * @returns the index of the matching closing brace, when one exists.
+ */
+function matchingBrace(text: string, start: number): number | undefined {
+  let depth = 0
+  let inString = false
+  let escaped = false
+  for (let index = start; index < text.length; index += 1) {
+    const character = text[index]
+    if (inString) {
+      if (escaped) {
+        escaped = false
+      } else if (character === '\\') {
+        escaped = true
+      } else if (character === '"') {
+        inString = false
+      }
+      continue
+    }
+    if (character === '"') {
+      inString = true
+    } else if (character === '{') {
+      depth += 1
+    } else if (character === '}') {
+      depth -= 1
+      if (depth === 0) return index
+    }
+  }
+  return undefined
+}
+
+/**
+ * Read the structured error `code` and `type` identifiers from a JSON body
+ * embedded in pi-ai's rendered error text. pi-ai formats protocol errors as
+ * text, but the provider body it embeds still carries the structured fields.
+ * @param message - pi-ai's rendered error text.
+ * @returns the string identifiers present in the embedded body, if any.
+ */
+function structuredErrorFields(message: string): { code?: string; type?: string } | undefined {
+  for (let start = message.indexOf('{'); start !== -1; start = message.indexOf('{', start + 1)) {
+    const end = matchingBrace(message, start)
+    if (end === undefined) continue
+    let value: unknown
+    try {
+      value = JSON.parse(message.slice(start, end + 1))
+    } catch (_invalidEmbeddedErrorBody) {
+      continue
+    }
+    const envelope = value as Record<string, unknown>
+    const nested = envelope.error
+    const record = typeof nested === 'object' && nested !== null && !Array.isArray(nested)
+      ? nested as Record<string, unknown>
+      : envelope
+    const code = typeof record.code === 'string' && record.code.length > 0 ? record.code : undefined
+    const type = typeof record.type === 'string' && record.type.length > 0 ? record.type : undefined
+    if (code !== undefined || type !== undefined) {
+      return {
+        ...code === undefined ? {} : { code },
+        ...type === undefined ? {} : { type },
+      }
+    }
+  }
+  return undefined
+}
+
+/**
  * Read a failure that never produced an HTTP status from its wording.
  * pi-ai flattens the caught error to text (`withCauseDetail(error)` appends the
  * `cause` message and code), so a dropped connection or an expired deadline
@@ -78,8 +146,19 @@ function classifyPiAiError(message: string, status?: number, rawStopReason?: str
   // renders `<provider> API error (<status>): <body>` and Gemini renders the
   // JSON body alone, so a reported status replaces the scan of quoted bodies.
   const statusSource = status === undefined ? LEADING_HTTP_STATUS.exec(message)?.[0] ?? message : String(status)
-  if (/\b(?:401|403)\b/.test(statusSource)) return 'AUTH'
-  if (isQuotaExceededError(message)) return QUOTA_EXCEEDED_CODE
+  const structured = structuredErrorFields(message)
+  const structuredDetail = structured === undefined
+    ? undefined
+    : [structured.code, structured.type].filter((field): field is string => field !== undefined).join(' ')
+  // HTTP 402 is the canonical quota rejection. A quota wording or a structured
+  // quota code in the body takes precedence over the coarse 403 rule, because a
+  // gateway reports an exhausted subscription as 403 `insufficient_user_quota`.
+  // HTTP 401 stays an authentication failure.
+  if (/\b401\b/.test(statusSource)) return 'AUTH'
+  if (/\b402\b/.test(statusSource)
+    || (structuredDetail !== undefined && isQuotaExceededError(structuredDetail))
+    || isQuotaExceededError(message)) return QUOTA_EXCEEDED_CODE
+  if (/\b403\b/.test(statusSource)) return 'AUTH'
   if (/\b429\b/.test(statusSource) || /rate.?limit/i.test(message)) return 'RATE_LIMIT'
   // A rejected request body (gateway or provider size cap): resending the
   // same request cannot succeed, so it is invalid, not transient.

@@ -454,11 +454,11 @@ describe('provider-routed retry policy', () => {
     expect(adapter.requests).toHaveLength(2)
   })
 
-  it('delegates non-transient failures without scheduling a timer', async () => {
+  it.each(['AUTH', 'QUOTA', 'ACCOUNT_QUOTA'] as const)('delegates non-transient %s failures without scheduling a timer', async (code) => {
     vi.useFakeTimers()
-    const adapter = new ScriptedAdapter([new LlmError('bad key', 'AUTH')])
+    const adapter = new ScriptedAdapter([new LlmError(`failure ${code}`, code)])
     ;({ ctx: context } = await harness(adapter))
-    const agent = await context.agentLoop.create(brandString<SessionId>('retry-auth'), { provider: 'mock', model: 'mock' })
+    const agent = await context.agentLoop.create(brandString<SessionId>(`retry-${code}`), { provider: 'mock', model: 'mock' })
     const idle = waitForIdle(context, agent)
     agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
     await idle

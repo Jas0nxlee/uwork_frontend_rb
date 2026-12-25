@@ -65,6 +65,28 @@ it('reports an in-band account balance stream error as ACCOUNT_QUOTA', async () 
   })
 })
 
+it('reports a gateway 403 quota rejection as ACCOUNT_QUOTA without expiring the credential', async () => {
+  const ctx = new Context()
+  contexts.push(ctx)
+  await ctx.plugin(LlmRuntime)
+  const rejectToken = vi.fn(async (_token: string): Promise<void> => {})
+  ctx.provide('deepseekAccount', accountStub({ token: () => 'account-token', reject: rejectToken }))
+  await ctx.plugin(DeepSeekAuth)
+  await ctx.plugin(Account)
+  vi.spyOn(globalThis, 'fetch').mockImplementation(messagesOnly(() => new Response(JSON.stringify({
+    error: {
+      message: '用户额度不足, 剩余额度: ＄0.000000',
+      type: 'gateway_error',
+      param: '',
+      code: 'insufficient_user_quota',
+    },
+  }), { status: 403 })))
+  await expect(finishOf(ctx, 'deepseek-account')).resolves.toMatchObject({
+    kind: 'error', failure: { code: 'ACCOUNT_QUOTA', status: 403 },
+  })
+  expect(rejectToken).not.toHaveBeenCalled()
+})
+
 it('still expires the stored credential on an account-route 401', async () => {
   const ctx = new Context()
   contexts.push(ctx)
@@ -78,4 +100,26 @@ it('still expires the stored credential on an account-route 401', async () => {
     kind: 'error', failure: { code: 'ACCOUNT_TOKEN_INVALID' },
   })
   expect(rejectToken.mock.calls).toEqual([['account-token']])
+})
+
+it('keeps a model permission rejection on the account route as AUTH without expiring the credential', async () => {
+  const ctx = new Context()
+  contexts.push(ctx)
+  await ctx.plugin(LlmRuntime)
+  const rejectToken = vi.fn(async (_token: string): Promise<void> => {})
+  ctx.provide('deepseekAccount', accountStub({ token: () => 'account-token', reject: rejectToken }))
+  await ctx.plugin(DeepSeekAuth)
+  await ctx.plugin(Account)
+  vi.spyOn(globalThis, 'fetch').mockImplementation(messagesOnly(() => new Response(JSON.stringify({
+    error: {
+      message: 'This token has no access to model ucas-kimi',
+      type: 'gateway_error',
+      param: '',
+      code: '',
+    },
+  }), { status: 403 })))
+  await expect(finishOf(ctx, 'deepseek-account')).resolves.toMatchObject({
+    kind: 'error', failure: { code: 'AUTH', status: 403 },
+  })
+  expect(rejectToken).not.toHaveBeenCalled()
 })

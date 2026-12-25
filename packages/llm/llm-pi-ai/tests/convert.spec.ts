@@ -999,7 +999,56 @@ describe('mapStopReason / mapUsage', () => {
       ['a 413 the body does not name', '{"error":{"message":"body rejected"}}', 413, 'INVALID_REQUEST'],
       ['a 404 quoting a 403', 'gateway API error (404): {"message":"upstream status 403"}', 404, 'PI_AI_ERROR'],
       ['a 429 whose body reports an exhausted quota', 'gateway API error (429): insufficient_quota', 429, 'QUOTA'],
+      ['a 403 carrying the gateway quota code', '403 {"error":{"message":"用户额度不足, 剩余额度: ＄0.000000","type":"gateway_error","param":"","code":"insufficient_user_quota"}}', 403, 'QUOTA'],
+      ['a 402 canonical quota response', '402 {"error":{"type":"quota_exceeded","message":"quota exhausted for day: used 0.0110 of 0.0100 points","retryable":false,"code":"quota_exceeded"}}', 402, 'QUOTA'],
     ] as const)('classifies %s by the reported status', (_label, errorMessage, status, code) => {
+      expect(failure(errorMessage, { status })).toEqual({ kind: 'error', failure: { message: errorMessage, code, status } })
+    })
+
+    it.each([
+      ['the gateway envelope', '403 {"error":{"message":"用户额度不足, 剩余额度: ＄0.000000","type":"gateway_error","param":"","code":"insufficient_user_quota"}}', 403],
+      ['a legacy new_api_error envelope', '403 {"error":{"message":"订阅额度不足或未配置订阅: no active subscription","type":"new_api_error","param":"","code":"insufficient_user_quota"}}', 403],
+      ['the Chinese quota wording without a code', '403 {"error":{"message":"用户额度不足, 剩余额度: ＄0.000000","type":"gateway_error","param":"","code":""}}', 403],
+      ['the missing-code Chinese quota wording', '403 {"error":{"message":"用户额度不足, 剩余额度: 0","type":"gateway_error","param":"","code":""}}', 403],
+      ['the missing-code subscription wording', '403 {"error":{"message":"订阅额度不足或未配置订阅","type":"gateway_error","param":"","code":""}}', 403],
+      ['the missing-code English subscription wording', '403 {"error":{"message":"subscription quota insufficient, need=123456","type":"gateway_error","param":"","code":""}}', 403],
+      ['the missing-code pre-consume wording', '403 {"error":{"message":"Not enough quota to pre-consume for this request: 0 remaining, 100 required","type":"gateway_error","param":"","code":""}}', 403],
+      ['the canonical 402 quota response', '402 {"error":{"type":"quota_exceeded","message":"quota exhausted for day: used 0.0110 of 0.0100 points","retryable":false,"code":"quota_exceeded"}}', 402],
+      // Without a reported response, the text classification must also read the quota body as QUOTA.
+      ['the gateway envelope without a response', '403 {"error":{"message":"用户额度不足, 剩余额度: ＄0.000000","type":"gateway_error","param":"","code":"insufficient_user_quota"}}', undefined],
+      ['a structured quota code whose message names no quota', '403 {"error":{"message":"pre-consume rejected","type":"gateway_error","param":"","code":"insufficient_user_quota"}}', 403],
+      ['a structured quota type whose message names no quota', '403 {"error":{"message":"pre-consume rejected","type":"quota_exceeded","param":"","code":""}}', 403],
+      ['a structured quota code without a type', '403 {"error":{"message":"pre-consume rejected","code":"insufficient_user_quota"}}', 403],
+      ['an unclosed JSON body with quota wording', '403 {"error":{"message":"用户额度不足","code":"insufficient_user_quota"', 403],
+      ['a JSON body with escaped quotes and a backslash', '403 {"error":{"message":"user \\"quota\\" denied \\\\","type":"gateway_error","param":"","code":"insufficient_user_quota"}}', 403],
+      ['a malformed JSON object before the error object', '403 {bad} {"error":{"message":"用户额度不足","type":"gateway_error","param":"","code":"insufficient_user_quota"}}', 403],
+      ['a body whose quota wording contains braces', '403 {"error":{"message":"quota {insufficient_quota} denied","type":"gateway_error","param":"","code":""}}', 403],
+    ] as const)('classifies a quota rejection (%s) as QUOTA instead of AUTH', (_label, errorMessage, status) => {
+      const reason = mapStopReason(
+        assistant({ stopReason: 'error', errorMessage }),
+        undefined,
+        status === undefined ? undefined : { headers: {}, status },
+      )
+      expect(reason).toEqual({
+        kind: 'error',
+        failure: { message: errorMessage, code: 'QUOTA', ...status === undefined ? {} : { status } },
+      })
+    })
+
+    it.each([
+      ['a 403 invalid token', '403 {"error":{"message":"Invalid token","type":"gateway_error","param":"","code":""}}', 403, 'AUTH'],
+      ['a 403 model permission denial', '403 {"error":{"message":"This token has no access to model ucas-kimi","type":"gateway_error","param":"","code":""}}', 403, 'AUTH'],
+      ['a 403 quota permission denial', '403 {"error":{"message":"insufficient quota permissions","type":"gateway_error","param":"","code":""}}', 403, 'AUTH'],
+      ['a 403 negated quota wording', '403 {"error":{"message":"not an insufficient quota error","type":"gateway_error","param":"","code":""}}', 403, 'AUTH'],
+      ['a 403 Chinese negated quota wording', '403 {"error":{"message":"并非额度不足，而是权限不足","type":"gateway_error","param":"","code":""}}', 403, 'AUTH'],
+      ['a 403 English permission error', '403 {"error":{"message":"insufficient permissions","type":"permission_error","param":"","code":"insufficient_permissions"}}', 403, 'AUTH'],
+      ['a 401 invalid token', '401 {"error":{"message":"Invalid token","type":"gateway_error","param":"","code":""}}', 401, 'AUTH'],
+      ['a 401 whose body names a quota', '401 {"error":{"message":"用户额度不足","type":"gateway_error","param":"","code":"insufficient_user_quota"}}', 401, 'AUTH'],
+      ['a 429 rate limit', '429 {"error":{"message":"rate limit exceeded","type":"rate_limit_error","retryable":true,"code":"rate_limit_exceeded"}}', 429, 'RATE_LIMIT'],
+      ['an unknown 403 body', '403 {"error":{"message":"forbidden by policy","type":"gateway_error","param":"","code":""}}', 403, 'AUTH'],
+      ['an unknown 400 body', '400 {"error":{"message":"invalid model parameter","type":"invalid_request_error","param":"","code":"invalid_request"}}', 400, 'INVALID_REQUEST'],
+      ['an unknown 404 body', '404 {"error":{"message":"not found","type":"not_found_error","param":"","code":"not_found"}}', 404, 'PI_AI_ERROR'],
+    ] as const)('keeps %s classified by its HTTP status', (_label, errorMessage, status, code) => {
       expect(failure(errorMessage, { status })).toEqual({ kind: 'error', failure: { message: errorMessage, code, status } })
     })
 
