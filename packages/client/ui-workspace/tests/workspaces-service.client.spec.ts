@@ -1126,6 +1126,26 @@ describe('UiWorkspaceService', () => {
       expect(b.sessions.retained[0]!.release).not.toHaveBeenCalled()
       expect(b.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'createFailed', message: 'model unavailable' })
     })
+
+    it('requires a Workspace before switching the preset of a conversation no project lists', async () => {
+      const b = bench({
+        sessions: sessionState([summary('expert', {
+          cwd: '/w/a', blank: true, projectionValues: { agentPreset, modelSelection: { next: initialModel, lastUsed: null } },
+        })]),
+        workspaces: workspaceState([workspace('a')]),
+      })
+      b.uiWorkspace.openSession(sid('expert'))
+      const created = b.sessions.create.mock.calls.length
+      await expect(b.uiWorkspace.switchPreset(sid('expert'), 'uwork-expert-two')).rejects.toThrow('Choose a workspace first.')
+      expect(b.sessions.create).toHaveBeenCalledTimes(created)
+      expect(b.notify).not.toHaveBeenCalled()
+    })
+
+    it('requires a default Workspace before switching a global conversation preset', async () => {
+      const b = bench({ workspaces: workspaceState([workspace('a')]) })
+      await expect(b.uiWorkspace.switchPreset(undefined, 'uwork-expert-one')).rejects.toThrow('Choose a workspace first.')
+      expect(b.sessions.create).not.toHaveBeenCalled()
+    })
   })
 
   describe('startSession draft initialization', () => {

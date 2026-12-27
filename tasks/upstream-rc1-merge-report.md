@@ -2,7 +2,7 @@
 title: UWork Desktop 合并 DSH 0.4.0-rc.1 上游集成报告
 owner: gkhy
 status: active
-updated: 2026-12-27
+updated: 2026-12-28
 tags: [uwork, desktop, upstream, merge, verification]
 x-work-item: UWK-10
 x-baseline: UWork master before the merge
@@ -95,6 +95,42 @@ PR 创建后首轮 CI 暴露并已修复的合并适配问题：
 - PR 4 冲突解决复验：README 取 PR 4 文案并合入上游第五条 `schema_enforcement_failed`（中英同步，保留 `HTTP 402` 与配额优先级）；`retry.spec.ts` 保留 `it.each(['AUTH','QUOTA','ACCOUNT_QUOTA'])` 并把上游的 `createTestAgent` 调用与其 `retry-${code}` id 合并；两份 README 重新记录 pairing（1329 对一致）。`pnpm run typecheck` 5 gate 通过；`pnpm exec vitest run packages/llm/llm-retry/tests/retry.spec.ts packages/llm/llm-pi-ai/tests packages/llm/llm-deepseek/tests packages/llm/llm/tests/service.spec.ts packages/llm/llm-deepseek-account/tests/account-quota.spec.ts packages/client/ui-chat/tests/chat-view.client.spec.tsx` 57 文件 1818 测试全部通过。
 - 后续处理建议：PR 3 落地时只需 bump 两个新包版本并重新记录两份 pairing 记录；PR 4 落地时按上述规则合并 README 与 `retry.spec.ts`（否则会丢掉上游 `schema_enforcement_failed` 文案/测试或 PR 4 的 402 配额优先级说明），并重新记录两份 README pairing。两者都不需要改动集成分支代码；若先合 PR 3/4 再合集成 PR，可按相同规则在集成分支上解决。
 - 限制：临时 worktree 为新检出，`scripts/migrate-sessions-to-v4.spec.ts`（7 例）与 `scripts/client-bundle-chunk-deps.client.spec.ts`（1 例）在该环境失败（依赖既有构建产物/临时目录状态，主工作树同命令通过或为基线既有失败），与 PR 3/4 冲突解决无关；未运行真实 provider、真实企业账号与 macOS 平台测试。
+
+## 覆盖率缺口归属量化与恢复门禁方案
+
+对原始 `node 24 / coverage report` 失败日志（`/tmp/covreport.log`；该次 head 与当前执行 head 之间只改动 `.github/workflows/build-preview-cloudflare.yml` 与 `tasks/upstream-rc1-merge-report.md`，5 个相关代码文件逐字节相同）做逐行归属：把每个未覆盖位置映射到文件行号后，与相对目标基线、相对上游 rc.1 的新增行集合求交，再用 `git blame` 判断引入提交是否为基线祖先。结果详见 `/tmp/coverage-attribution.json`：
+
+- 门禁现状：48 个文件、147 条 per-file 100% 阈值错误、2227 个未覆盖位置、1122 个未覆盖行（行数按文件去重）。其中 38 个文件相对目标基线无改动，完全属于基线覆盖债；10 个文件相对基线有改动，其中 5 个含本次合并解决冲突时引入且未覆盖的行，另 5 个（`api/session-controller/src/index.ts`、`client/ui-agent-preset/src/client/index.ts`、`client/ui-settings-general/src/client/DesktopUpdateIndicator.tsx`、`client/ui-uwork-enterprise/src/client/index.ts`、`preset/agent-preset-registry/src/index.ts`）虽相对基线有改动，但未覆盖行全部是基线已存在的行。
+- 按行归属：`baseline`（相对目标基线未改动的行）1091 行；`merge_new`（同时出现在相对基线与相对上游新增集合中的行，即本次合并手工解决冲突时落笔的行）31 行、75 个位置，分布在 5 个文件；`upstream_new`（本次合并从 rc.1 引入且未覆盖的行）0 行。剩余缺口里约 97.2% 是基线既有债，2.8% 是本次合并新增行。
+- `merge_new` 未覆盖行清单（本次新增测试已全部覆盖这 31 行）：
+  - `packages/boot/uwork-mobile/src/tasks.ts`：20 行（`50,51,54,55,56,57,61,62,151,152,153,154,163,164,186,267,314,316,341,342`）——合并把 `workspace.path` 改为 `workspaceRegistry.environments.mainDirectory(defaultEnvironmentId)`，涉及 `workspaceDirectory` / `workspaceAvailable` / `workspaceContains` / `projects` / `current` / `describe` 的 cwd 校验 / `refresh` 的可用性过滤 / `submit` 与 `verify` 的目录比对。
+  - `packages/client/ui-uwork-experts/src/client/RecallDialog.tsx`：8 行（`17,18,19,21,23,24,25,26`）——合并把原内联三元提取为 `offerName()` 与 `descriptionKey()`。
+  - `packages/client/ui-uwork-experts/src/client/index.ts`：1 行（`30`，`ctx.inject(['remote:uworkExperts'], ...)`，上游 colon 服务键迁移）。
+  - `packages/client/ui-uwork-mobile/src/client/index.ts`：1 行（`23`，`ctx.inject(['remote:uworkMobile'], ...)`）。
+  - `packages/client/ui-workspace/src/client/navigation.ts`：1 行（`409`，`switchPreset` 的 `throw new Error(...'draft.workspaceRequired')` 行，合并只补 `/* plain-error: ... */` 注释）。
+- 其余 135 条阈值错误与 1091 行属于基线（43 个文件）；按包汇总全部未覆盖行（1025 行基线，31 行 merge_new），`boot/uwork-mobile` 668、`boot/uwork-experts` 189、`client/ui-uwork-experts` 123、`client/ui-uwork-mobile` 62、`llm/uwork-model-provisioning` 17，其余各包 1-13 行，另含共享文件的基线缺口（`api/session-controller/src/index.ts` 的 `queueText`、`preset/agent-preset-registry/src/index.ts`、`ui-workspace/src/client/navigation.ts` 的 `openFresh`/`openWorkspace` 等）。
+
+### 本次补充的测试（均已实际运行）
+
+- `packages/boot/uwork-mobile/tests/tasks.spec.ts`（新增，8 例）：用最小 fake `Context` 构造真实 `MobileTasks`，覆盖环境主目录解析、注册表记录删除/改名后的过滤、`current()` 的目录与归档校验、`refresh()` 的不可用目录过滤与失败清理、`submit` 新建前确认目录与成员关系、不可用时拒绝新建。实跑 `npx vitest run packages/boot/uwork-mobile/tests/tasks.spec.ts` → 8 passed；带 v8 覆盖报告核对 `tasks.ts` 全部 20 个 merge_new 行均被语句与分支覆盖。
+- `packages/client/ui-uwork-experts/tests/recall-dialog.client.spec.tsx`（新增，10 例）：渲染真实 `RecallDialog` 覆盖 closed/loading/confirm/saving/error 五个相位、中英文名称选择、`descriptionKey` 三分支、按钮禁用与文案切换、状态订阅更新。实跑 → 10 passed；`RecallDialog.tsx` 语句 15/15，8 个 merge_new 行全覆盖。
+- `packages/client/ui-uwork-experts/tests/registration.client.spec.ts`（新增，1 例）：真实 `apply` + `SlotRegistry`，验证等待 `remote:uworkExperts` 命名空间注入、`shell.overlay`/`main`/`sidebar.panellist` 三类注册与 locale 标签、`agent-preset/recall-requested` 事件驱动控制器、dispose 后释放。实跑 → 1 passed；`index.ts` 无未覆盖语句或分支。
+- `packages/client/ui-uwork-mobile/tests/registration.client.spec.ts`（新增，1 例）：真实 `apply` 验证等待 `remote:uworkMobile`、`settings.section` 注册（`id`/`order`/标签）与释放。实跑 → 1 passed；`index.ts` 无未覆盖语句或分支。
+- `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts`（新增 2 例于 `expert conversation navigation`）：`switchPreset` 在没有包含该会话的项目、以及全局会话没有默认项目时抛出本地化 `Choose a workspace first.`，不创建会话。实跑整文件 → 137 passed；`navigation.ts` 的 409 行已覆盖（该文件其余未覆盖行为基线缺口）。
+- 测试基础设施修复：`vitest.config.ts` 的 `testPlugins()` 追加 `sourceRemotePlugin(..., '@deepseek-ai/dsh-uwork-experts')` 与 `sourceRemotePlugin(..., '@deepseek-ai/dsh-uwork-mobile')`。原因：这两个客户端入口静态导入各自的 `/remote` 生成模块，二者此前未注册 source remote 插件，干净检出（无 `lib/`）时 Vite 转换入口会因解析失败而无法导入；迁移上游 remote 服务键后新增的 `remote:<name>` 注入行正好位于这两个入口。追加后隐藏两个包的 `lib/` 目录复验：两个 registration spec 均通过（2 passed），补测不再依赖构建产物。`scripts/vitest-source-remote.spec.ts`（5 例）与 `scripts/ci-workflow.spec.ts`（135 例，含对 `vitest.config.ts` 的 pool 与 lane budget 断言）均通过。
+- 质量门：`tsc -p tsconfig.host.json --noEmit` 与 `tsc -p tsconfig.client.json --noEmit` 零错误；`run-oxlint.ts` 修改文件 0 warning / 0 error；`verify-no-unknown-casts`、`verify-typed-errors`、`verify-empty-catch`、`verify-no-nested-ternary`、`verify-export-jsdoc`、`verify-client-packages`、`verify-package-dependencies` 通过；`verify-md-wrap`、`verify-doc-budgets`、`verify-repository-references` 通过。未降低覆盖率阈值、未改 benchmarks 预算、未改组织 workflow。
+
+### 优先级与恢复门禁方案
+
+- P0（本次已完成，`merge_new` 5 文件）：5 个文件剩余的 31 个 merge_new 行已全部被新增测试覆盖，本地定向 v8 报告对 merge_new 行无语句/分支缺口。
+- P1（共享包的基线缺口，与本次合并无关但影响 `coverage` job 转绿）：`packages/api/session-controller/src/index.ts`（`queueText` 352-354）、`packages/client/ui-workspace/src/client/navigation.ts`（`openFresh`/`openWorkspace`/`switchPreset` 的 draft 分支 383-434 等）、`packages/preset/agent-preset-registry/src/index.ts`、`packages/client/ui-agent-preset/src/client/index.ts`、`packages/client/ui-uwork-enterprise/src/client/index.ts`。
+- P2（UWork 扩展包基线覆盖债）：`packages/boot/uwork-experts`、`packages/boot/uwork-mobile`（`tasks.ts` 剩余基线分支与 `index.ts`/`connection.ts`）、`packages/client/ui-uwork-experts`（`Page.tsx`/`store.ts`）、`packages/client/ui-uwork-workbench`、`packages/client/ui-uwork-usage`、`packages/client/ui-uwork-enterprise` 等按包补测。
+- 恢复门禁不降低阈值的做法：本次只新增测试，不抬高也不放宽 `vitest.config.ts` 的 `perFile: true` 100% 阈值；补完 P0 后 `node 24 / coverage report` 仍会因 P1/P2 的基线缺口失败，后续需按包拆分 PR 逐步补齐，或按仓库既有豁免政策（`vitest.config.ts` 的 `exclude` 清单，每项带理由）由维护者显式豁免；除此之外 `merge_new` 不再贡献任何阈值错误。
+- 可复核命令：
+  - 147 条阈值错误计数：`sed -e 's/\x1b\[[0-9;]*m//g' /tmp/covreport.log | grep -c 'threshold (100%)'`。
+  - 跨基线/上游新增行交集得到 merge_new 行：对每个文件取 `git diff -U0 <目标基线> HEAD -- <file>` 与 `git diff -U0 <上游 rc.1> HEAD -- <file>` 的新增行集合，与日志的未覆盖行号求交；本次结果落盘为 `/tmp/coverage-attribution.json` 的 `merge_lines`。
+  - 归属核对：`git blame -L <line>,<line> HEAD -- <file>` 的引入提交若是基线祖先则为 `baseline`；`git merge-base --is-ancestor <commit> <目标基线>` 复核。
+  - 定向覆盖复验（示例）：`npx vitest run packages/boot/uwork-mobile/tests/tasks.spec.ts --coverage --coverage.include='packages/boot/uwork-mobile/src/tasks.ts' --coverage.reporter=json`，再核对 `coverage-final.json` 中 merge_new 行号的语句与分支计数均非零。
 
 
 ## 精确对象复取命令
