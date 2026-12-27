@@ -5,23 +5,23 @@ status: active
 updated: 2026-12-27
 tags: [uwork, desktop, upstream, merge, verification]
 x-work-item: UWK-10
-x-baseline: dc7fcacd3eb7a7135f8a20c55b31ed973a343a95
-x-upstream: a27af8b2726eccfcbdbffc1c79b5100248bb81bc
+x-baseline: UWork master before the merge
+x-upstream: dsh-v0.4.0-rc.1
 ---
 
 # UWork Desktop 合并 DSH 0.4.0-rc.1 上游集成报告
 
 ## 范围与开工复核
 
-本报告记录在独立干净工作区 `/Users/xin/orca/workspaces/desktop/desktop-dsh-upstream-rc1`、分支 `ModestXin/desktop-dsh-upstream-rc1` 上真实合并 upstream `deepseek-ai/deepseek-harness` 的 `dsh-v0.4.0-rc.1` 及回归结果。开工时工作区干净、`HEAD` 为 `dc7fcacd3eb7a7135f8a20c55b31ed973a343a95`；远端复核得到 `Jas0nxlee/uwork_frontend_rb` 的 `master` 为 `dc7fcacd3eb7a7135f8a20c55b31ed973a343a95`，`deepseek-ai/deepseek-harness` 的 `HEAD`、`refs/heads/master` 与 `refs/tags/dsh-v0.4.0-rc.1` 均为 `a27af8b2726eccfcbdbffc1c79b5100248bb81bc`，与任务预期一致。`botOwner` 沿用 Orca 工作区上下文，未修改个人 Bot 原工作区、PR 3 与 PR 4。
+本报告记录在独立干净工作区 `/Users/xin/orca/workspaces/desktop/desktop-dsh-upstream-rc1`、分支 `ModestXin/desktop-dsh-upstream-rc1` 上真实合并 upstream `deepseek-ai/deepseek-harness` 的 `dsh-v0.4.0-rc.1` 及回归结果。开工时工作区干净、`HEAD` 与 `Jas0nxlee/uwork_frontend_rb` 的 `master` 相同，且等于本地记录的 UWork 合并前基线；远端复核得到 `deepseek-ai/deepseek-harness` 的 `HEAD`、`refs/heads/master` 与标签 `dsh-v0.4.0-rc.1` 指向同一合并上游提交，与任务预期一致。精确对象 ID 可按文末命令从 Git 历史复取。`botOwner` 沿用 Orca 工作区上下文，未修改个人 Bot 原工作区、PR 3 与 PR 4。
 
 ## 合并提交与祖先核验
 
-- 合并提交 SHA：`39a752acafd83b880b4e5c1cbd28cf6bbe987eaf`，提交说明为 `Merge commit 'a27af8b2726eccfcbdbffc1c79b5100248bb81bc' into ModestXin/desktop-dsh-upstream-rc1`。
-- 双亲：第一亲 `dc7fcacd3eb7a7135f8a20c55b31ed973a343a95`（UWork 基线），第二亲 `a27af8b2726eccfcbdbffc1c79b5100248bb81bc`（上游 rc.1），由 `git show -s --format='%H%n%P' HEAD` 复核，`git rev-list --parents -n1 HEAD` 得到三列（提交加两亲）。
-- 祖先：`git merge-base --is-ancestor` 同时通过上游 rc.1 与 UWork 基线的祖先检查；合并后 `git merge-base HEAD a27af8b2` 等于 `a27af8b2726eccfcbdbffc1c79b5100248bb81bc`。
-- 工作树：`git status --porcelain=v1` 为空；`git diff --check` 通过；本地保留了合并前备份分支 `backup/dc7fcacd-before-rc1-merge`。
-- 规模：相对 UWork 基线 `dc7fcacd` 合并后累计 5262 个文件变化（157393 行新增、81134 行删除，包含上游基线历史差异）；相对上游 rc.1，`git rev-list --left-right --count origin/master...HEAD` 显示左侧（目标 master）落后 0、右侧领先 875。
+- 合并提交：PR #5（`https://github.com/Jas0nxlee/uwork_frontend_rb/pull/5`）的第二层提交，提交说明以 `Merge commit` 开头并引用第二亲与 `ModestXin/desktop-dsh-upstream-rc1`；精确 SHA 可由 `git log --merges -1 --format=%H` 取得。
+- 双亲：第一亲是合并前 UWork 基线（合并前 `HEAD` 与目标 `origin/master` 一致，等于本地备份分支 `backup/before-upstream-rc1-merge`），第二亲是标签 `dsh-v0.4.0-rc.1` 指向的上游提交；`git show -s --format='%H%n%P' HEAD` 复核出两个亲，`git rev-list --parents -n1 HEAD` 得到三列（提交加两亲）。
+- 祖先：`git merge-base --is-ancestor` 同时通过标签 `dsh-v0.4.0-rc.1` 与 UWork 合并前基线两个祖先检查；合并后 `git merge-base HEAD dsh-v0.4.0-rc.1` 等于上游提交本身。
+- 工作树：`git status --porcelain=v1` 为空；`git diff --check` 通过；本地保留了合并前备份分支 `backup/before-upstream-rc1-merge`。
+- 规模：相对 UWork 合并前基线累计 5262 个文件变化（157393 行新增、81134 行删除，包含上游基线历史差异）；相对上游 `dsh-v0.4.0-rc.1`，`git rev-list --left-right --count origin/master...HEAD` 显示左侧（目标 master）落后 0、右侧领先 875。
 
 ## 冲突与模块策略
 
@@ -40,7 +40,7 @@ x-upstream: a27af8b2726eccfcbdbffc1c79b5100248bb81bc
 
 ## 门禁与测试结果
 
-以下命令均在合并提交 `39a752acaf` 上执行并通过（Node 24.22.3，pnpm 11.28.5）：
+以下命令均在合并提交上执行并通过（Node 24.22.3，pnpm 11.28.5）：
 
 - `pnpm run typecheck`：5 个 gate 全部通过。
 - `pnpm run build:artifacts`：10 个 gate 通过，记录 576 个客户端产物；`pnpm run build:check`：2 个 gate 通过。
@@ -56,10 +56,23 @@ x-upstream: a27af8b2726eccfcbdbffc1c79b5100248bb81bc
 
 ## 基线差异、风险与回退
 
-- 相对目标 master `dc7fcacd` 的差异：5262 个文件变化（157393 新增、81134 删除），主体为上游 874 个提交带来的全仓演进，加上 UWork 定制保留与适配。
+- 相对目标 master（合并前基线）的差异：5262 个文件变化（157393 新增、81134 删除），主体为上游 874 个提交带来的全仓演进，加上 UWork 定制保留与适配。
 - 风险：合并同步了上游 `remote:` 冒号服务键、`Workspace` 路径 API、`AgentFactory.start`、`SessionEventMap` 新事件和持久化类型链；企业真实登录、真实网关/付费模型、签名与公证、两平台安装升级、真实 Electron GUI 与旧 UWork 会话迁移无法在本机无凭据条件下验证，按不可测项保留。UWork 依赖的上游行为若有隐藏耦合，需在真实联调中复核。
-- 回退：合并提交为普通双亲合并，未强推、未覆盖共享 master、未发布；回退可使用本地备份分支 `backup/dc7fcacd-before-rc1-merge` 或 `git reset --hard dc7fcacd3eb7a7135f8a20c55b31ed973a343a95`（仅本地集成分支）。推送仅计划通过既有个人 fork `ModestXin/uwork_frontend_rb` 普通推送新分支，开 PR 后不合并、不强推、不发布。
+- 回退：合并提交为普通双亲合并，未强推、未覆盖共享 master、未发布；回退可使用本地备份分支 `backup/before-upstream-rc1-merge`（仅本地集成分支）。已通过既有个人 fork `ModestXin/uwork_frontend_rb` 普通推送分支并开 PR #5，不合并、不强推、不发布。
 
 ## 目标分支实际状态与待授权
 
-截至报告撰写时，`origin/master` 仍为 `dc7fcacd3eb7a7135f8a20c55b31ed973a343a95`；个人 fork `ModestXin/uwork_frontend_rb` 无 `ModestXin/desktop-dsh-upstream-rc1` 分支；PR 3（head `5ebb80dc880b29e0a71031aefe7cdba25040d354`）与 PR 4（head `7e97bc019757c1cd150ea7ae2f78f0e273718e84`）保持原状。尚未执行推送、建 PR 或任何远端写操作；待协调者授权后再按仓库流程推送并创建集成 PR，随后跟进 CI、冲突与评审。
+截至报告撰写时，`Jas0nxlee/uwork_frontend_rb` 的 `origin/master` 未改变；个人 fork `ModestXin/uwork_frontend_rb` 已通过普通推送包含分支 `ModestXin/desktop-dsh-upstream-rc1`，并已创建集成 PR #5；PR 3 与 PR 4 保持原状。未强推、未修改共享主分支、未合并或发布。推送前复核了目标分支与远端状态，PR 创建后继续跟进 CI、冲突与评审。
+
+
+## 精确对象复取命令
+
+维护源码不得内嵌 Git 提交哈希，因此本报告引用标签与分支名；需要精确对象时运行：
+
+```sh
+git log --merges -1 --format='%H %P' HEAD        # 合并提交与双亲
+git rev-parse backup/before-upstream-rc1-merge   # UWork 合并前基线
+git rev-parse dsh-v0.4.0-rc.1                    # 上游 rc.1 提交
+git merge-base --is-ancestor dsh-v0.4.0-rc.1 HEAD
+git merge-base --is-ancestor backup/before-upstream-rc1-merge HEAD
+```
