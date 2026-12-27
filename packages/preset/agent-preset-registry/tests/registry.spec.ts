@@ -492,6 +492,40 @@ it('refuses to inherit a revision owned by a different registry', async () => {
   expect(() => ctx.agentPresets.composeFrom(createScope(ctx, {}).ctx, parent.ctx)).toThrow('revision is unavailable')
 })
 
+it('derives a managed variant from its template, omits superseded rows and reports it apart from presets', async () => {
+  const ctx = await setup()
+  await declare(ctx, {
+    id: 'standard',
+    plugins: [
+      { id: 'one', name: plugin('contribute'), config: { tool: 'one' } },
+      { id: 'two', name: plugin('contribute'), config: { tool: 'two' } },
+    ],
+  })
+  const retire = await ctx.agentPresets.registerVariant(
+    'standard', { id: 'variant', name: 'Variant', description: 'Derived' }, ['two'],
+    (scope) => { scope.get('systemPrompt')?.section({ name: 'variant:persona', order: 5, text: 'variant persona' }) },
+  )
+  expect(await ctx.agentPresets.resolve('variant')).toEqual({ id: 'variant' })
+  const roster = await ctx.agentPresets.remoteExportList()
+  expect(roster.managed).toEqual([expect.objectContaining({ id: 'variant', name: 'Variant', description: 'Derived' })])
+  expect(roster.presets.map(row => row.id)).toEqual(['standard'])
+  const agent = await agentOn(ctx, 'variant-agent', 'variant')
+  expect(ctx.tools.getAll(agent).map(row => row.name)).toEqual(['one'])
+  const prompt = await ctx.systemPrompt.assemble(assembleContextFor(agent))
+  expect(prompt.sections.map(row => row.name)).toContain('variant:persona')
+  await expect(ctx.agentPresets.select(agent, 'standard')).rejects.toMatchObject({ code: 'agent-preset/locked' })
+  await retire()
+  expect((await ctx.agentPresets.remoteExportList()).managed).toBeUndefined()
+  expect((await ctx.agentPresets.remoteExportList()).presets.map(row => row.id)).toEqual(['standard'])
+})
+
+it('names the template when a variant derives from an unknown preset', async () => {
+  const ctx = await setup()
+  await declare(ctx, contribution('standard'))
+  expect(() => ctx.agentPresets.registerVariant('absent', { id: 'variant' }, [], () => {}))
+    .toThrow(expect.objectContaining({ code: 'agent-preset/not-found', details: { agentPreset: 'absent', available: ['standard'] } }))
+})
+
 it('validates malformed child YAML at the declaring plugin and retains diagnostics', async () => {
   const ctx = await setup()
   const { default: Preset } = await import('@deepseek-ai/dsh-agent-preset')
