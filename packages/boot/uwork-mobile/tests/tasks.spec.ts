@@ -224,6 +224,24 @@ describe('UWork mobile tasks', () => {
     expect(f.calls.queueText).toEqual([])
   })
 
+  test('continues an existing task through its Workspace record without creating a Session', async () => {
+    const f = fixture()
+    await f.tasks.refresh()
+    await f.tasks.data.submit('/w/a', 'one', false, { submissionId: 'submission-two', prompt: 'Again' }, model, () => {})
+    expect(f.calls.create).toEqual([])
+    expect(f.calls.queueText).toEqual([{ id: sid('one'), requestId: 'desktop-submission-two', text: 'Again' }])
+  })
+
+  test('refuses a new task when the resolved Agent drives another workspace directory', async () => {
+    const f = fixture({ projects: [project('ws', 'env-a', 'Work')], sessions: [] })
+    await f.tasks.refresh()
+    f.agent.session.header.cwd = '/w/elsewhere'
+    await expect(f.tasks.data.submit(
+      '/w/a', 'draft-one', true, { submissionId: 'submission-one', prompt: 'Hello' }, model, () => {},
+    )).rejects.toThrow('Task unavailable')
+    expect(f.calls.queueText).toEqual([])
+  })
+
   test('clears the listed projects when a refresh fails', async () => {
     const f = fixture()
     await f.tasks.refresh()
