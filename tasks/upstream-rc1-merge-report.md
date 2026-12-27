@@ -124,6 +124,28 @@ PR 创建后首轮 CI 暴露并已修复的合并适配问题：
 
 首个测试提交推送后，`node 24 / coverage 1/2` 与 `2/2` 均转绿并通过；`node 24 / coverage report` 仍失败，但阈值错误从 147 条降到 135 条、涉及文件从 48 个降到 44 个：`packages/client/ui-uwork-experts/src/client/RecallDialog.tsx`、`packages/client/ui-uwork-experts/src/client/index.ts`、`packages/client/ui-uwork-mobile/src/client/index.ts`、`packages/client/ui-uwork-mobile/src/client/locales.ts` 四个文件已完全满足 per-file 100% 要求。按同一归属方法对新的 coverage report 日志复核：未覆盖位置 1743 个、未覆盖行 915 个、涉及 44 个文件；其中 merge_new 只剩 `packages/boot/uwork-mobile/src/tasks.ts:341` 一个分支路径（`verify` 的拒绝分支），其余 914 行全部属于基线。随后追加的续写与拒绝用例覆盖了该分支与 315 行的现有任务分支。最终测试状态下 CI 的 `node 24 / coverage 1/2` 与 `2/2` 仍为 SUCCESS，`node 24 / coverage report` 的阈值错误稳定为 135 条、44 个文件、1707 个未覆盖位置、896 个未覆盖行；按同一归属方法复核，`merge_new` 与 `upstream_new` 均为 0 行，剩余 896 行全部属于基线，5 个含合并新增行的文件不再贡献任何阈值错误。本地定向 v8 报告同时确认 5 个文件对 merge_new 行已无语句或分支缺口。
 
+### 12-28 共享包补测批次（当前 head 的 CI 复核）
+
+按 12-28 排期先处理影响 PR 5 门禁的共享包，已按包拆 5 个提交普通推送（不合并、不发布、不改阈值与 benchmarks 预算）：
+
+- `test(session-controller)`：新增 `packages/api/session-controller/tests/queue-text.host.spec.ts` 并扩展 `fork-source.host.spec.ts`，覆盖 `queueText` 的空白文本拒绝（同步 `RemoteError('gateway/bad-request')`）与已认证纯文本入队，以及公开 `forkSession` 门面。定向 v8：`packages/api/session-controller/src/index.ts` 语句/分支/函数/行均 100%，53 个测试文件 1184 例通过。
+- `test(agent-preset-registry)`：在 `registry.spec.ts` 追加 2 例，覆盖托管变体的模板派生（省略行、作用域贡献）、`resolve('variant')` 仅返回 `{id}`、roster 中托管项带 name/description、`registerVariant('absent')` 拒绝；定向 v8 该文件 100%，6 文件 69 例通过。
+- `test(ui-workspace)`：在 `workspaces-service.client.spec.ts` 的 `expert conversation navigation` 追加 7 例，覆盖无记录模型的预设切换、`initializeDefault` 期间的导航打断、`preserveSelection` 专家路径（带/不带 `beforeOpen`）、无 `conversation` 服务的草稿失败、显式专家启动；并把 `openFresh` 的 `agentPreset` 参数由 `string | undefined` 收窄为 `string`（所有调用点都传字符串，`undefined` 分支不可达且无调用者需要），以删除不可达分支而非添加豁免。定向 v8：`navigation.ts` 100/100/100/100，20 文件 717 例通过。
+- `test(ui-agent-preset)`：在 `components.client.spec.tsx` 追加专家 recall 行与选择兄弟、仅专家分组无分隔标题、托管项无 name 时回退 id；在 `apply.client.spec.ts` 追加 recall 事件发布、非 Error 拒绝文本、托管角色锁定与非锁定专家会话；在 `settings-store.client.spec.ts` 追加 roster 解锁后清空托管态。定向 v8：该包 4 个文件（`AgentPresetSeat.tsx`、`PresetPicker.tsx`、`index.ts`、`seat-store.ts`）全部 100%。
+- `test(ui-settings-general)`：在 `desktop-update.client.spec.tsx` 追加 `ready` 相位的 install-and-restart 与 show-installer 双语标签。定向 v8：`DesktopUpdateIndicator.tsx` 100%。
+
+基线对照与归属（同一环境、`/tmp/rc1-base` 工作树 detached 在合并前基线）：上述 8 个共享文件的全部未覆盖行均存在于基线（`session-controller` 的 `queueText` 335-339、`agent-preset-registry` 的 `registerVariant` 137-147、`navigation.ts` 的 draft/openFresh 分支、`ui-agent-preset` 的 recall/managed 分支、`DesktopUpdateIndicator` 的 `ready` 三元），在本轮补测后本地定向 100%；`merge_new` 归属不变，仍为 0 行未覆盖。剩余缺口全部在 UWork 扩展包（`boot/uwork-mobile`、`boot/uwork-experts`、`client/ui-uwork-experts`、`client/ui-uwork-mobile`、`llm/uwork-model-provisioning`、`credentials/uwork-enterprise`、`util/uwork-distribution`、`client/ui-uwork-enterprise`、`client/ui-uwork-company-market`），按 12-29 排期推进。
+
+### 现有环境的 macOS / 性能 / declarations 替代验证（与正式 CI 单列）
+
+本机 macOS arm64（Apple M5，Node v24.22.3）在干净 HEAD 工作树复现的、与 fork 上排队/取消项等价的可执行部分：
+
+- native addon（对应 `Node Addon System` 的 darwin-arm64 腿）：在 `native/system` 执行 `pnpm build:ts`、`pnpm typecheck`、`pnpm build:native`（生成 `darwin-arm64/bin/system.node`）、`node ./test/entry.test.js`、`node ./scripts/pack-release.mjs .release/npm --current-platform-only`、`node ./scripts/verify-packed-install.mjs .release/npm --current-platform-only`、`pnpm test:packaging`（31 例）、`pnpm build:test-oracle`、`pnpm test:flock`（23 例），全部通过。`darwin-x64` 无 x86_64 主机，未实测。
+- publisher-isolated（macos 腿）：在干净 HEAD 工作树按 job 步骤顺序执行 `node apps/desktop-publisher/tests/preinstall.mjs`、`--filter @deepseek-ai/dsh-desktop-publisher install --prod --frozen-lockfile --ignore-scripts`、`node --import tsx tests/isolated-install.mjs`，全部通过（且 `electron`/`electron-builder`/`react`/`vite`/`typescript` 不可解析、`desktop/node_modules` 不存在）。
+- declarations（`plugin-compat` 的 `types` 作业）：按同一 `types` 矩阵的 `before/after` 对应，在干净 HEAD 与合并前基线两棵工作树分别执行 `pnpm run typecheck`（5 gate），均通过；并用 `scripts/export-api-evidence.ts` 在合并前基线与 HEAD 各导出一次 source evidence（`typert-source-evidence/1`，face `host` 27099/`client` 20072 declarations），确认 HEAD 可完整分析。未取得私有组织 action `deepseek-harness/deepseek-harness-check/plugin-compat@master` 的实现，无法执行其 community 分析阶段；也未生成其 before/after 声明差异报告。正式结论仍以 unfork 后的 CI 为准。
+- benchmarks（`node 24 / benchmarks 1/2`、`2/2`）：本机 macOS arm64 执行两个 phase，`first` phase 18 例全部通过（含 `session-corpus/search`，本机 `completeMs` 远低于预算）；`last` phase 159 例中 2 例失败：`agent-continuation/profile-continuation` 中位数 10 040 ms > 7 000（首样本 5 586、后四次 6 484–10 568，属持续 I/O 负载下波动）、`transcript-restyle-browser` 的 "restyle and evaluate only what they are meant to" 报 Tooltip `:has()` 规则多评估 2 次且窗口 resize 布局 160 > 150。这两个基准文件以及 `benchmarks/agent-continuation`、`benchmarks/transcript-restyle-browser` 相对上游 rc.1 均无改动，`Tooltip.module.css`/`Tooltip.tsx` 相对基线与上游均无改动；失败与本 fork 代码无关，是机器负载与布局计数对环境的敏感性。CI 当前 `benchmarks 1/2` 在 `session-corpus/search` 以 64 187/64 366 > 46 250 失败，与先前一致。
+- 未实测项目与所需条件：`darwin-x64`（需 x86_64 macOS runner）、`Node Addon System linux-arm64`（需 arm64 Linux）、Windows 原生矩阵、`declarations` 私有 action 的 community 分析与官方 before/after 报告、benchmarks 在 CI 的 vCPU 配额与布局计数（需上游 `dsh-ubuntu-24-04-16core` 或 blacksmith 池）。上游仓库管理员若要消除这些 fork 固有限制：`plugin-compat.yml` 的 `types`/`analyze` 需要可用的 16 核 Linux runner 及对私有 action 仓库的读权限；`ci.yml` 的 benchmarks 在 fork 上默认落 `ubuntu-24.04`，需 `DSH_CI_FAILOVER_LINUX` 变量或调整预算/池；`macOS` 腿需要可调度的 `macos-latest`/`macos-15-intel`。
+
 ### 优先级与恢复门禁方案
 
 - P0（本次已完成，`merge_new` 5 文件）：5 个文件剩余的 31 个 merge_new 行已全部被新增测试覆盖，本地定向 v8 报告对 merge_new 行无语句/分支缺口。
