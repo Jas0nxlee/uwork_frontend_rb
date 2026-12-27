@@ -63,7 +63,11 @@ describe('Authorized enterprise catalog downloads', () => {
   it('sends only the bearer token with no cookies, redirects or cache and returns bounded bytes', async () => {
     const seen: { url: string; init?: RequestInit }[] = []
     const result = await downloadAuthorized(async (url, init) => {
-      seen.push({ url: typeof url === 'string' ? url : url instanceof URL ? url.href : url.url, ...(init === undefined ? {} : { init }) })
+      let resolved: string
+      if (typeof url === 'string') resolved = url
+      else if (url instanceof URL) resolved = url.href
+      else resolved = url.url
+      seen.push({ url: resolved, ...(init === undefined ? {} : { init }) })
       return new Response('123', { headers: { 'content-length': '3' } })
     }, 'https://enterprise.invalid/a', 'private-token', 3, signal)
     expect(result).toEqual({ ok: true, bytes: Buffer.from('123') })

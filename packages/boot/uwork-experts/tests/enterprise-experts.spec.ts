@@ -72,7 +72,10 @@ async function restoredOffer(directory: string, online: OnlineSource) {
 function source(respond: (url: string, init?: RequestInit) => Promise<Response>, identity?: Pick<ExpertIdentity, 'withSession'>) {
   const seen: { url: string; init?: RequestInit }[] = []
   const fetcher: typeof fetch = async (input, init) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    let url: string
+    if (typeof input === 'string') url = input
+    else if (input instanceof URL) url = input.href
+    else url = input.url
     seen.push({ url, ...(init === undefined ? {} : { init }) })
     return respond(url, init)
   }

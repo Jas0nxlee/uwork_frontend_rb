@@ -27,7 +27,7 @@ export const inject = ['slots', 'locale', 'remote', 'workspaces', 'uiWorkspace',
  */
 export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const unmount = await ctx.remote.$mount(remote)
-  ctx.inject(['remote.uworkExperts'], (scope) => {
+  ctx.inject(['remote:uworkExperts'], (scope) => {
     scope.effect(() => scope.locale.register('uworkExperts', dictionaries), 'uwork.experts.copy')
     const t = scope.locale.bind('uworkExperts')
     const controller = new ExpertController(scope)

@@ -47,8 +47,19 @@ type ModelRoute = { provider: string; models: UworkModel[] }
 
 function denied(): never { throw new MobileError('Task unavailable') }
 
+function workspaceDirectory(ctx: Context, project: Workspace): string {
+  return ctx.workspaceRegistry.environments.mainDirectory(project.defaultEnvironmentId)
+}
+
+async function workspaceAvailable(ctx: Context, project: Workspace): Promise<boolean> {
+  const directory = workspaceDirectory(ctx, project)
+  const unavailable = await ctx.workspaceRegistry.environments.unavailable([{ kind: 'dir', path: directory }])
+  return unavailable.length === 0
+}
+
 function workspaceContains(ctx: Context, project: Workspace, sessionId: SessionId): boolean {
-  return ctx.workspaceRegistry.get(project.id)?.path === project.path
+  const current = ctx.workspaceRegistry.get(project.id)
+  return current !== undefined && workspaceDirectory(ctx, current) === workspaceDirectory(ctx, project)
     && project.sessionIds.includes(sessionId) && !ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)
 }
 
@@ -137,15 +148,20 @@ export class MobileTasks {
 
   private projects() {
     this.check()
-    return this.workspaces.filter(item => this.ctx.workspaceRegistry.get(item.id)?.path === item.path)
-      .map(item => ({ projectId: item.id, workspacePath: item.path, label: truncateRedactedChars(item.title, 128) }))
+    return this.workspaces.filter((item) => {
+      const current = this.ctx.workspaceRegistry.get(item.id)
+      return current !== undefined && workspaceDirectory(this.ctx, current) === workspaceDirectory(this.ctx, item)
+    }).map(item => ({
+      projectId: item.id, workspacePath: workspaceDirectory(this.ctx, item), label: truncateRedactedChars(item.title, 128),
+    }))
   }
 
   private current(id: string): Task | undefined {
     this.check()
     const task = this.tasks.get(id)
     const project = task && this.ctx.workspaceRegistry.get(task.workspaceId)
-    return task && project && project.path === task.view.cwd && workspaceContains(this.ctx, project, task.sessionId)
+    return task && project && workspaceDirectory(this.ctx, project) === task.view.cwd
+      && workspaceContains(this.ctx, project, task.sessionId)
       ? task : undefined
   }
 
@@ -167,7 +183,7 @@ export class MobileTasks {
   }
 
   private async describe(item: SessionSummary, project: Workspace, route: ModelRoute): Promise<Task | undefined> {
-    if (item.origin || item.parentSessionId || item.formatStatus === 'migration-required' || item.cwd !== project.path) return
+    if (item.origin || item.parentSessionId || item.formatStatus === 'migration-required' || item.cwd !== workspaceDirectory(this.ctx, project)) return
     const { sessionId } = item
     const previous = this.tasks.get(sessionId)
     const summary = await this.summary(item, previous)
@@ -183,7 +199,7 @@ export class MobileTasks {
     const ready = provider === route.provider && route.models.some(value => value.id === model?.model)
     const agentPreset = summary.values.agentPreset
     const view: CoworkSession = {
-      id: sessionId, cwd: project.path, agentId: AgentId.Main,
+      id: sessionId, cwd: workspaceDirectory(this.ctx, project), agentId: AgentId.Main,
       title: name ? '【' + name + '】' + title : title,
       updatedAt: item.updatedAt, createdAt: live?.session.header.createdAt ?? previous?.view.createdAt ?? item.updatedAt,
       pinned: this.ctx.workspaceRegistry.pinnedSessionIds.includes(sessionId),
@@ -248,7 +264,7 @@ export class MobileTasks {
       const ctx = this.ctx
       const [route, sessions, available] = await Promise.all([
         modelRoute(ctx, this.signal), ctx.sessionController.list({}, this.signal),
-        Promise.all(ctx.workspaceRegistry.list().map(async project => await project.status() === 'ok' ? project : undefined)),
+        Promise.all(ctx.workspaceRegistry.list().map(async project => await workspaceAvailable(ctx, project) ? project : undefined)),
       ])
       this.check()
       const memberships = new Map<SessionId, Workspace>()
@@ -295,9 +311,9 @@ export class MobileTasks {
       permit.assertCurrent()
       const creating = 'cwd' in turn
       const task = creating ? undefined : this.current(turn.sessionId) ?? denied()
-      const project = creating ? this.workspaces.find(item => item.path === turn.cwd)
+      const project = creating ? this.workspaces.find(item => workspaceDirectory(this.ctx, item) === turn.cwd)
         : task && this.ctx.workspaceRegistry.get(task.workspaceId)
-      if (!project || await project.status() !== 'ok') denied()
+      if (!project || !await workspaceAvailable(this.ctx, project)) denied()
       const route = await modelRoute(this.ctx, this.signal)
       const model = creating ? turn.modelOverride.slice(prefix.length) : task?.model
       const effort = creating ? turn.thinkingLevel : task?.effort
@@ -322,7 +338,8 @@ export class MobileTasks {
       const verify = (target: Agent) => {
         this.check()
         permit.assertCurrent()
-        if (agent !== target || !workspaceContains(this.ctx, project, sessionId) || agent.session.header.cwd !== project.path
+        if (agent !== target || !workspaceContains(this.ctx, project, sessionId)
+          || agent.session.header.cwd !== workspaceDirectory(this.ctx, project)
           || agent.status === 'running' || agent.inbox.nextStep.length || agent.inbox.nextTurn.length
           || this.ctx.agentPresets.composedPreset(agent.ctx) !== preset
           || safePermission(this.ctx, this.ctx.permissionPresets.current(agent.session)) === Permission.Blocked) denied()

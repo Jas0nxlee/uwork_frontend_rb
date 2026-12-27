@@ -20,6 +20,7 @@ import { readProfileManifest } from '@deepseek-ai/dsh-app-boot'
  * @param descriptor Runtime descriptor already verified against the selected target, which may differ from the build host.
  * @param profileRoot Verified preparation directory supplying profile metadata; defaults to root for an unpacked runtime.
  * @returns Resolves after archive integrity, payload checks, Host startup, Office conversion and teardown.
+ *   Windows cross-builds defer execution to the target host.
  */
 export async function smokePreparedRuntime(
   root: string, node: string, resourcesRuntime: string, descriptor: DesktopRuntimeDescriptor, profileRoot = root,
@@ -30,6 +31,10 @@ export async function smokePreparedRuntime(
   try {
     const archive = runtimeArchivePath(root)
     if (archive !== undefined) await verifyRuntimeArchive(archive, descriptor)
+    if (process.platform === 'win32' && descriptor.platform === 'win32' && descriptor.arch !== process.arch) {
+      console.log('desktop runtime: Windows execution deferred to the ' + descriptor.arch + ' host')
+      return
+    }
     const { stdout } = await promisify(execFile)(node, [
       '--expose-internals', resolve(import.meta.dirname, '../tests/fixtures/runtime-payload-smoke.mjs'), root, resourcesRuntime,
     ], { timeout: 120_000, windowsHide: true,

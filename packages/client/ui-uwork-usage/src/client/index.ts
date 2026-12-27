@@ -23,7 +23,7 @@ export const inject = ['slots', 'locale', 'resources', 'remote']
 export async function apply(ctx: Context): Promise<void> {
   const unmount = await ctx.remote.$mount(remote)
   ctx.effect(() => unmount, 'uwork.usage.remote')
-  ctx.inject(['remote.uworkGateway'], (scope) => {
+  ctx.inject(['remote:uworkGateway'], (scope) => {
     scope.effect(() => scope.locale.register('uworkUsage', dictionaries), 'uwork.usage.copy')
     scope.effect(() => scope.resources.register<'uwork-usage'>({ protocol: 'uwork-usage',
       open: (address, { signal }) => openUsage(scope.remote, address, signal),

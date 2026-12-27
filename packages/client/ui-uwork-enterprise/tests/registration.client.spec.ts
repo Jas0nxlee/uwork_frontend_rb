@@ -29,7 +29,7 @@ it.each([true, false])('owns safe namespace and resource lifetimes (declaration 
   const models = { refresh: vi.fn().mockResolvedValue({ ok: true, value: { status: 'key-required' } }), createManagedKey: vi.fn().mockResolvedValue({ ok: true, value: { status: 'ready' } }) }
   const unmount = vi.fn(async () => {})
   ctx.provide('remote', { $mount: vi.fn(async () => unmount), uworkIdentity: namespace, uworkModelProvisioning: models } as never)
-  ctx.provide('remote.uworkIdentity', namespace as never); ctx.provide('remote.uworkModelProvisioning', models as never)
+  ctx.provide('remote:uworkIdentity', namespace as never); ctx.provide('remote:uworkModelProvisioning', models as never)
   const generation = createSnapshotStore<{ id: number; host: { home: string } } | undefined>(undefined)
   ctx.provide('connection', { generation } as never)
   const providers: Array<ResourceProvider<'uwork-enterprise' | 'uwork-enterprise-models'>> = []

@@ -36,7 +36,7 @@ it.skipIf(webSnapshotMode() === 'record')('continues the selected same-title exp
   const key = await ctx.uworkModelProvisioning.createManagedKey(auth, signal)
   if (key.status !== 'ready') throw new Error('Test provider unavailable: ' + key.status)
   const project = await ctx.workspaceRegistry.create(scaffold.workspaceCwd, 'Mobile workspace')
-  const { path } = project
+  const path = ctx.workspaceRegistry.environments.mainDirectory(project.defaultEnvironmentId)
   const catalog = await ctx.uworkExperts.list(false, signal)
   const title = '登录流程'
   async function direct(id: string) {
@@ -142,7 +142,9 @@ it.skipIf(webSnapshotMode() === 'record')('resumes a cold expert task only for i
   if (key.status !== 'ready') throw new Error('No route')
   const directory = join(saved, 'project')
   await mkdir(directory)
-  const { id: workspaceId, path } = await original.workspaceRegistry.create(directory, 'Shared project')
+  const createdProject = await original.workspaceRegistry.create(directory, 'Shared project')
+  const workspaceId = createdProject.id
+  const path = original.workspaceRegistry.environments.mainDirectory(createdProject.defaultEnvironmentId)
   const role = (await original.uworkExperts.list(false, signal)).experts.find(item => item.id === 'software-test-planner')
   if (!role) throw new Error('No expert')
   const { preset } = await original.uworkExperts.summon({ ...role, online: false }, signal)

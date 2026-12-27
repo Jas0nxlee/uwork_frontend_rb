@@ -57,7 +57,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节 — 点击展开</summary>
 
-`agentPresets/list` 提供列表并标记当前默认值，`agentPresets/read` 为查看器提供一条声明的 YAML；默认值的修改写入 `agent-preset-registry` settings 命名空间。选择器、空白会话同步和只读会话标签使用记录的 preset 标识；会话没有记录时，输入框的选择器用 `agentPresets/composed` 读取它的 Agent 当前装配的 preset，`agentPresetSelectable` 投影为 true 且 `sessionListMetadata` 记录了已开始的轮次时，显示输入框的选择器而不显示标签。首个 `turn/start` 会固定已记录的预设。使用已召唤的专家时，输入框通过 `uiWorkspace.switchPreset` 为所选角色单独打开对话，失败时保留原会话。连接重置和设置更新会刷新列表。
+`agentPresets/list` 提供列表并标记当前默认值，`agentPresets/read` 为查看器提供一条声明的 YAML；默认值的修改写入 `agent-preset-registry` settings 命名空间。选择器、空白会话同步和只读会话标签使用记录的 preset 标识；会话没有记录时，输入框的选择器用 `agentPresets/composed` 读取它的 Agent 当前装配的 preset，`agentPresetSelectable` 投影为 true 且 `sessionListMetadata` 记录了已开始的轮次时，显示输入框的选择器而不显示标签。首个 `turn/start` 会固定已记录的预设。使用已召唤的专家时，输入框通过 `uiWorkspace.switchPreset` 为所选角色单独打开对话，失败时保留原会话。连接重置和设置更新会刷新列表。列表无法读取时，会话标签通过 `agentPresets/label` 读取已记录 preset 的显示元数据；内置 preset 保留本地化名称，具名覆盖保留自己的名称。
 
 选择器通过 `agent-preset/recall-requested` 发送当前账户的预设标识。专家广场负责确认，并在召唤或取消召唤后发送 `agent-preset/roster-changed`，让已挂载的选择器刷新名单。
 

@@ -2,7 +2,7 @@
 /** The expert panel chooses a workspace by identity and opens conversations through native navigation. */
 import { Context } from '@deepseek-ai/cordis'
 import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { WorkspaceId, WorkspaceSnapshot, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { EnvironmentId, WorkspaceId, WorkspaceSnapshot, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { en as common } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -26,7 +26,8 @@ const preset = 'expert-app-builder'
 const active = { ...expert, preset, installedRevision: 1 }
 function workspace(id: string, title: string): WorkspaceView {
   return {
-    workspaceId: brandString<WorkspaceId>(id), path: '/projects/' + id, title, sessionIds: [brandString<SessionId>(id)],
+    workspaceId: brandString<WorkspaceId>(id), defaultEnvironmentId: brandString<EnvironmentId>('env-' + id),
+    path: '/projects/' + id, title, sessionIds: [brandString<SessionId>(id)],
     createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
   }
 }

@@ -23,7 +23,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
 import type { ModelLabelOwner, ModelMenuControls, ModelMenuPaneRef, ModelSelectInjected } from './slots.ts'
 import css from './ModelSelect.module.css'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
-import { orderModelProviders } from './provider-order.ts'
+import { pickerGroups } from './provider-order.ts'
 
 /** Which pane the dropdown shows: the root menu, one drilled-in list, or a plugin-owned detail pane. */
 type Pane =
@@ -95,14 +95,14 @@ export function ModelSelect(
   const preview = state.routable === null && state.status === 'error' ? undefined : state.preview
   const previewLabel = preview && t(`preview.${preview.status}`)
   const groups = useMemo(() => {
-    const ordered = orderModelProviders(state.groups)
+    const ordered = pickerGroups(state.groups, accountProviderName)
     if (preview !== undefined) ordered.push(preview.group)
     return ordered.map(group => ({
       ...group,
       preview: group === preview?.group,
       provider: {
         id: group.id,
-        name: group.id === 'deepseek-account' ? accountProviderName : group.name,
+        name: group.name,
       },
     }))
   }, [state.groups, preview, accountProviderName])

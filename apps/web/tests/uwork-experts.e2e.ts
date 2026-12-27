@@ -205,7 +205,8 @@ it.skipIf(webSnapshotMode() === 'record')('keeps the selected expert and model a
     await start.waitFor()
     return start
   }
-  expect(ctx.workspaceRegistry.list()[0]?.path).toBe(existing)
+  const firstWorkspace = ctx.workspaceRegistry.list()[0]
+  expect(firstWorkspace && ctx.workspaceRegistry.environments.mainDirectory(firstWorkspace.defaultEnvironmentId)).toBe(existing)
   await expect.poll(() => project.locator('option:checked').textContent()).toBe('Default workspace')
   await summon('Application Builder')
   const start = await summon('Software Acceptance Partner')
