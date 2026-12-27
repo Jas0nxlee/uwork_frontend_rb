@@ -180,6 +180,18 @@ it.each([
   } finally { f.view.unmount(); f.status.resolve({ phase: 'idle' }) }
 })
 
+it('offers the installer and the plain restart for a ready update in both locales', async () => {
+  const f = fixture()
+  try {
+    await f.emit({ phase: 'ready', version: available.version })
+    expect(screen.getByRole('button', { name: '安装并重启' })).toBeTruthy()
+    await f.emit({ phase: 'ready', version: available.version, manualInstall: true })
+    expect(screen.getByRole('button', { name: '显示安装文件' })).toBeTruthy()
+    f.view.rerender(<f.Indicator dictionary={en} />)
+    expect(screen.getByRole('button', { name: 'Show installer' })).toBeTruthy()
+  } finally { f.view.unmount(); f.status.resolve(available) }
+})
+
 it('localizes fullscreen timeout guidance and preserves the retry action', async () => {
   const f = fixture()
   const copy: string[] = []
