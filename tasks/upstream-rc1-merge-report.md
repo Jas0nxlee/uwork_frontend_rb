@@ -122,7 +122,7 @@ PR 创建后首轮 CI 暴露并已修复的合并适配问题：
 
 ### 首次推送后的 CI 复核
 
-首个测试提交推送后，`node 24 / coverage 1/2` 与 `2/2` 均转绿并通过；`node 24 / coverage report` 仍失败，但阈值错误从 147 条降到 135 条、涉及文件从 48 个降到 44 个：`packages/client/ui-uwork-experts/src/client/RecallDialog.tsx`、`packages/client/ui-uwork-experts/src/client/index.ts`、`packages/client/ui-uwork-mobile/src/client/index.ts`、`packages/client/ui-uwork-mobile/src/client/locales.ts` 四个文件已完全满足 per-file 100% 要求。按同一归属方法对新的 coverage report 日志复核：未覆盖位置 1743 个、未覆盖行 915 个、涉及 44 个文件；其中 merge_new 只剩 `packages/boot/uwork-mobile/src/tasks.ts:341` 一个分支路径（`verify` 的拒绝分支），其余 914 行全部属于基线。随后追加的续写与拒绝用例覆盖了该分支与 315 行的现有任务分支，本地定向 v8 报告显示 5 个文件对 merge_new 行已无语句或分支缺口。
+首个测试提交推送后，`node 24 / coverage 1/2` 与 `2/2` 均转绿并通过；`node 24 / coverage report` 仍失败，但阈值错误从 147 条降到 135 条、涉及文件从 48 个降到 44 个：`packages/client/ui-uwork-experts/src/client/RecallDialog.tsx`、`packages/client/ui-uwork-experts/src/client/index.ts`、`packages/client/ui-uwork-mobile/src/client/index.ts`、`packages/client/ui-uwork-mobile/src/client/locales.ts` 四个文件已完全满足 per-file 100% 要求。按同一归属方法对新的 coverage report 日志复核：未覆盖位置 1743 个、未覆盖行 915 个、涉及 44 个文件；其中 merge_new 只剩 `packages/boot/uwork-mobile/src/tasks.ts:341` 一个分支路径（`verify` 的拒绝分支），其余 914 行全部属于基线。随后追加的续写与拒绝用例覆盖了该分支与 315 行的现有任务分支。最终测试状态下 CI 的 `node 24 / coverage 1/2` 与 `2/2` 仍为 SUCCESS，`node 24 / coverage report` 的阈值错误稳定为 135 条、44 个文件、1707 个未覆盖位置、896 个未覆盖行；按同一归属方法复核，`merge_new` 与 `upstream_new` 均为 0 行，剩余 896 行全部属于基线，5 个含合并新增行的文件不再贡献任何阈值错误。本地定向 v8 报告同时确认 5 个文件对 merge_new 行已无语句或分支缺口。
 
 ### 优先级与恢复门禁方案
 
