@@ -112,13 +112,17 @@ PR 创建后首轮 CI 暴露并已修复的合并适配问题：
 
 ### 本次补充的测试（均已实际运行）
 
-- `packages/boot/uwork-mobile/tests/tasks.spec.ts`（新增，8 例）：用最小 fake `Context` 构造真实 `MobileTasks`，覆盖环境主目录解析、注册表记录删除/改名后的过滤、`current()` 的目录与归档校验、`refresh()` 的不可用目录过滤与失败清理、`submit` 新建前确认目录与成员关系、不可用时拒绝新建。实跑 `npx vitest run packages/boot/uwork-mobile/tests/tasks.spec.ts` → 8 passed；带 v8 覆盖报告核对 `tasks.ts` 全部 20 个 merge_new 行均被语句与分支覆盖。
+- `packages/boot/uwork-mobile/tests/tasks.spec.ts`（新增，10 例）：用最小 fake `Context` 构造真实 `MobileTasks`，覆盖环境主目录解析、注册表记录删除/改名后的过滤、`current()` 的目录与归档校验、`refresh()` 的不可用目录过滤与失败清理、`submit` 新建前确认目录与成员关系、现有任务经 Workspace 记录续写、目录不可用与 Agent 目录不符时拒绝、失败清理。实跑 `npx vitest run packages/boot/uwork-mobile/tests/tasks.spec.ts` → 10 passed；带 v8 覆盖报告逐行核对 `tasks.ts` 全部 20 个 merge_new 行的语句与分支计数均非零。
 - `packages/client/ui-uwork-experts/tests/recall-dialog.client.spec.tsx`（新增，10 例）：渲染真实 `RecallDialog` 覆盖 closed/loading/confirm/saving/error 五个相位、中英文名称选择、`descriptionKey` 三分支、按钮禁用与文案切换、状态订阅更新。实跑 → 10 passed；`RecallDialog.tsx` 语句 15/15，8 个 merge_new 行全覆盖。
 - `packages/client/ui-uwork-experts/tests/registration.client.spec.ts`（新增，1 例）：真实 `apply` + `SlotRegistry`，验证等待 `remote:uworkExperts` 命名空间注入、`shell.overlay`/`main`/`sidebar.panellist` 三类注册与 locale 标签、`agent-preset/recall-requested` 事件驱动控制器、dispose 后释放。实跑 → 1 passed；`index.ts` 无未覆盖语句或分支。
 - `packages/client/ui-uwork-mobile/tests/registration.client.spec.ts`（新增，1 例）：真实 `apply` 验证等待 `remote:uworkMobile`、`settings.section` 注册（`id`/`order`/标签）与释放。实跑 → 1 passed；`index.ts` 无未覆盖语句或分支。
 - `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts`（新增 2 例于 `expert conversation navigation`）：`switchPreset` 在没有包含该会话的项目、以及全局会话没有默认项目时抛出本地化 `Choose a workspace first.`，不创建会话。实跑整文件 → 137 passed；`navigation.ts` 的 409 行已覆盖（该文件其余未覆盖行为基线缺口）。
 - 测试基础设施修复：`vitest.config.ts` 的 `testPlugins()` 追加 `sourceRemotePlugin(..., '@deepseek-ai/dsh-uwork-experts')` 与 `sourceRemotePlugin(..., '@deepseek-ai/dsh-uwork-mobile')`。原因：这两个客户端入口静态导入各自的 `/remote` 生成模块，二者此前未注册 source remote 插件，干净检出（无 `lib/`）时 Vite 转换入口会因解析失败而无法导入；迁移上游 remote 服务键后新增的 `remote:<name>` 注入行正好位于这两个入口。追加后隐藏两个包的 `lib/` 目录复验：两个 registration spec 均通过（2 passed），补测不再依赖构建产物。`scripts/vitest-source-remote.spec.ts`（5 例）与 `scripts/ci-workflow.spec.ts`（135 例，含对 `vitest.config.ts` 的 pool 与 lane budget 断言）均通过。
 - 质量门：`tsc -p tsconfig.host.json --noEmit` 与 `tsc -p tsconfig.client.json --noEmit` 零错误；`run-oxlint.ts` 修改文件 0 warning / 0 error；`verify-no-unknown-casts`、`verify-typed-errors`、`verify-empty-catch`、`verify-no-nested-ternary`、`verify-export-jsdoc`、`verify-client-packages`、`verify-package-dependencies` 通过；`verify-md-wrap`、`verify-doc-budgets`、`verify-repository-references` 通过。未降低覆盖率阈值、未改 benchmarks 预算、未改组织 workflow。
+
+### 首次推送后的 CI 复核
+
+首个测试提交推送后，`node 24 / coverage 1/2` 与 `2/2` 均转绿并通过；`node 24 / coverage report` 仍失败，但阈值错误从 147 条降到 135 条、涉及文件从 48 个降到 44 个：`packages/client/ui-uwork-experts/src/client/RecallDialog.tsx`、`packages/client/ui-uwork-experts/src/client/index.ts`、`packages/client/ui-uwork-mobile/src/client/index.ts`、`packages/client/ui-uwork-mobile/src/client/locales.ts` 四个文件已完全满足 per-file 100% 要求。按同一归属方法对新的 coverage report 日志复核：未覆盖位置 1743 个、未覆盖行 915 个、涉及 44 个文件；其中 merge_new 只剩 `packages/boot/uwork-mobile/src/tasks.ts:341` 一个分支路径（`verify` 的拒绝分支），其余 914 行全部属于基线。随后追加的续写与拒绝用例覆盖了该分支与 315 行的现有任务分支，本地定向 v8 报告显示 5 个文件对 merge_new 行已无语句或分支缺口。
 
 ### 优先级与恢复门禁方案
 
