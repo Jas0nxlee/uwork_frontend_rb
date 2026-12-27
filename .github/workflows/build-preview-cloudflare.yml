@@ -39,9 +39,6 @@ env:
 
 jobs:
   api-map:
-    # The API Map generator lives in an organization-only repository; forks outside it
-    # publish the preview without the map page instead of failing the workflow to start.
-    if: github.repository == 'deepseek-harness/deepseek-harness'
     permissions:
       contents: read
     uses: deepseek-harness/dsh-api-map-pages/.github/workflows/api-map-pr.yml@dev/api-map-viewer

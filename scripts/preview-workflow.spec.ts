@@ -21,7 +21,6 @@ const preview = workflow.jobs.preview
 describe('PR preview workflow', () => {
   it('keeps every PR author on the selected runner', () => {
     expect(workflow.jobs['api-map']).toEqual({
-      if: "github.repository == 'deepseek-harness/deepseek-harness'",
       permissions: { contents: 'read' },
       uses: 'deepseek-harness/dsh-api-map-pages/.github/workflows/api-map-pr.yml@dev/api-map-viewer',
     })
