@@ -33,6 +33,12 @@ async function fixture() {
   return { ctx, parent, remote, root }
 }
 
+it('forwards a planned fork through the public facade', async () => {
+  const { ctx, parent } = await fixture()
+  await expect(ctx.sessionController.forkSession(parent.id, () => ({ cut: { kind: 'latest-completed-turn' } })))
+    .resolves.toEqual({ sessionId: expect.any(String) as string })
+})
+
 it('releases child storage when the creation setup fails', async () => {
   const { ctx, parent, remote } = await fixture()
   const failure = new Error('child setup failed')
