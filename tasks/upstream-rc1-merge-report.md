@@ -60,9 +60,18 @@ x-upstream: dsh-v0.4.0-rc.1
 - 风险：合并同步了上游 `remote:` 冒号服务键、`Workspace` 路径 API、`AgentFactory.start`、`SessionEventMap` 新事件和持久化类型链；企业真实登录、真实网关/付费模型、签名与公证、两平台安装升级、真实 Electron GUI 与旧 UWork 会话迁移无法在本机无凭据条件下验证，按不可测项保留。UWork 依赖的上游行为若有隐藏耦合，需在真实联调中复核。
 - 回退：合并提交为普通双亲合并，未强推、未覆盖共享 master、未发布；回退可使用本地备份分支 `backup/before-upstream-rc1-merge`（仅本地集成分支）。已通过既有个人 fork `ModestXin/uwork_frontend_rb` 普通推送分支并开 PR #5，不合并、不强推、不发布。
 
-## 目标分支实际状态与待授权
+## 目标分支实际状态与 PR 跟进
 
-截至报告撰写时，`Jas0nxlee/uwork_frontend_rb` 的 `origin/master` 未改变；个人 fork `ModestXin/uwork_frontend_rb` 已通过普通推送包含分支 `ModestXin/desktop-dsh-upstream-rc1`，并已创建集成 PR #5；PR 3 与 PR 4 保持原状。未强推、未修改共享主分支、未合并或发布。推送前复核了目标分支与远端状态，PR 创建后继续跟进 CI、冲突与评审。
+`Jas0nxlee/uwork_frontend_rb` 的 `origin/master` 未改变；个人 fork `ModestXin/uwork_frontend_rb` 已通过普通推送包含分支 `ModestXin/desktop-dsh-upstream-rc1`，并已创建集成 PR #5（`https://github.com/Jas0nxlee/uwork_frontend_rb/pull/5`，base `master`）；PR 3 与 PR 4 保持原状。未强推、未修改共享主分支、未合并或发布。
+
+PR 创建后首轮 CI 暴露并已修复的合并适配问题：
+
+- `apps/desktop` 与 `ci.yml` 的 fork 适配：参考 `node-24-typecheck-cross-check` 恢复 `github.event.repository.fork && 'ubuntu-24.04'` 回退；5 个 UWork workflow 顶层补齐 `DSH_LEGACY_TYPESCRIPT_COMPILER` 变量；`build-preview-cloudflare.yml` 移除组织私有的 `api-map` reusable job 并为 preview 作业加 fork runner 回退，使 fork 上 Build PR preview 由启动失败恢复为通过。
+- 运行时依赖兼容：将 `dshmarket` 从 `1.88.2` 升到 `1.88.11` 并把 UWork patch 三方迁移到 `patches/dshmarket@1.88.11.patch`（零上下文补丁），避免打包市场在 `dsh 0.4.0-rc.1` 启动时被版本检查自动禁用；同步更新 lockfile、`runtime-patch-policy.ts`、`prepare-runtime-patches.spec.ts` 与 `THIRD_PARTY_NOTICES.md`。
+- 测试期望对齐：`gen-tool-catalog.spec.ts` 补 `delegate_expert`、`api-catalog.client.spec.ts` 接受 `WorkspaceOpenOptions`、`max-tokens-notice` golden 改为分支续写文案（`Output limit reached` + 无 hint）、`live-interactions` continued golden 记录 `role=status` 的续写回执、`uwork-experts.e2e.ts` 使用上游改名后的 `Select folder`、`uwork-workbench.e2e.ts` 使用新 PDF viewer 的 `region` 与 `.textLayer`、liveshare 降级用例配合 UWork `allowDraft` 保留草稿语义。
+- 门禁对齐：`tasks/upstream-rc1-merge-report.md` 去掉提交哈希以满足 `verify-repository-references`；新增 `preview-workflow.spec.ts` fork 形态断言。
+
+截至最后一次可见运行，PR #5 的 42 项检查中 28 项通过、4 项跳过、4 项等待，失败项为 fork 环境或既有基线问题：`node 24 / benchmarks 1/2`（session-corpus 搜索预算，fork 的 Xeon 机器耗时约 60–100s，预算 46s；PR 3/4 同机器上也失败）、`node 24 / coverage 1/2`（`markdown-math` 解析时间在 CI 上偶尔超过 3s，本机多次通过）、`node 24 / web snapshots 1/2` 与 `2/2`（`uwork-mobile` 冷启动状态轮询偶发、`chat-long-interactions`/`agent-preset-selection` 等 UI hover 遮挡偶发，本机多次重跑通过；PR 3/4 基线也有同类失败）、`darwin-arm64`/`darwin-x64`/`publisher-isolated (macos)`（fork 上 macOS runner 被自动取消，无步骤执行）、以及由上述失败派生的 `all checks passed`。`node 24 / static`、`typecheck`、`lint`、`build`、`snapshots and artifacts`、`cloudflare pages preview`、`CI Python`、`Release (dsh)`、`Release (vendor)` 等均已通过。
 
 
 ## 精确对象复取命令
