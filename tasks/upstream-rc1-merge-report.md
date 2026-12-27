@@ -1,0 +1,65 @@
+---
+title: UWork Desktop 合并 DSH 0.4.0-rc.1 上游集成报告
+owner: gkhy
+status: active
+updated: 2026-12-27
+tags: [uwork, desktop, upstream, merge, verification]
+x-work-item: UWK-10
+x-baseline: dc7fcacd3eb7a7135f8a20c55b31ed973a343a95
+x-upstream: a27af8b2726eccfcbdbffc1c79b5100248bb81bc
+---
+
+# UWork Desktop 合并 DSH 0.4.0-rc.1 上游集成报告
+
+## 范围与开工复核
+
+本报告记录在独立干净工作区 `/Users/xin/orca/workspaces/desktop/desktop-dsh-upstream-rc1`、分支 `ModestXin/desktop-dsh-upstream-rc1` 上真实合并 upstream `deepseek-ai/deepseek-harness` 的 `dsh-v0.4.0-rc.1` 及回归结果。开工时工作区干净、`HEAD` 为 `dc7fcacd3eb7a7135f8a20c55b31ed973a343a95`；远端复核得到 `Jas0nxlee/uwork_frontend_rb` 的 `master` 为 `dc7fcacd3eb7a7135f8a20c55b31ed973a343a95`，`deepseek-ai/deepseek-harness` 的 `HEAD`、`refs/heads/master` 与 `refs/tags/dsh-v0.4.0-rc.1` 均为 `a27af8b2726eccfcbdbffc1c79b5100248bb81bc`，与任务预期一致。`botOwner` 沿用 Orca 工作区上下文，未修改个人 Bot 原工作区、PR 3 与 PR 4。
+
+## 合并提交与祖先核验
+
+- 合并提交 SHA：`39a752acafd83b880b4e5c1cbd28cf6bbe987eaf`，提交说明为 `Merge commit 'a27af8b2726eccfcbdbffc1c79b5100248bb81bc' into ModestXin/desktop-dsh-upstream-rc1`。
+- 双亲：第一亲 `dc7fcacd3eb7a7135f8a20c55b31ed973a343a95`（UWork 基线），第二亲 `a27af8b2726eccfcbdbffc1c79b5100248bb81bc`（上游 rc.1），由 `git show -s --format='%H%n%P' HEAD` 复核，`git rev-list --parents -n1 HEAD` 得到三列（提交加两亲）。
+- 祖先：`git merge-base --is-ancestor` 同时通过上游 rc.1 与 UWork 基线的祖先检查；合并后 `git merge-base HEAD a27af8b2` 等于 `a27af8b2726eccfcbdbffc1c79b5100248bb81bc`。
+- 工作树：`git status --porcelain=v1` 为空；`git diff --check` 通过；本地保留了合并前备份分支 `backup/dc7fcacd-before-rc1-merge`。
+- 规模：相对 UWork 基线 `dc7fcacd` 合并后累计 5262 个文件变化（157393 行新增、81134 行删除，包含上游基线历史差异）；相对上游 rc.1，`git rev-list --left-right --count origin/master...HEAD` 显示左侧（目标 master）落后 0、右侧领先 875。
+
+## 冲突与模块策略
+
+真实 `git merge --no-ff` 进入 108 个冲突路径，逐模块处理策略如下：
+
+| 模块 | 保留的 UWork 定制与上游适配 |
+| --- | --- |
+| Desktop 打包与发布（`apps/desktop`、`apps/desktop-publisher`） | 保留 UWork Next `dshDesktopProduct` 与独立 feed/origin/artifactStem 校验，同时吸收上游 Win ARM64、`target`/`desktopTargetPlatform` 抽象、`win-unpacked`/`win-arm64-unpacked` 路径、`prepare-windows-installer.ps1` 参数、`desktopUpdatePayloadFilename` 的 `win-*` 判断和 `desktopPublicationSummary` 无 Git tag 行的上游行为；`apps/desktop/package.json`、`apps/desktop-host/package.json`、`ui-model-selection` 的 inject 合并为上游 `dsh-client-commands` 加 UWork `ui-conversation` 与 `credentials-local`。桌面更新确认保留 UWork `nextUpdateTitle`/`nextWaitForIdle` 键与 `desktopUpdateWarning` 提示，锁定后仍有活动任务在 UWork Next 发行下抛出 `DesktopUpdatePreparationError`（上游已移除 `tasks-changed` 失败种类，映射到 `tasks-unavailable` 并携带 `nextWaitForIdle` 文案）；保留 `stillActive !== null` 的 `preparingRestart` 语义。 |
+| Desktop 更新任务控制（`apps/desktop-host/src/update-tasks.ts`、`tests/host-update-tasks.spec.ts`） | 保留 `uwork-mobile/write` 准入锁与 phone 写入排空，叠加到上游新增的 `desktopActiveWork`（`'session' \| 'background' \| null`）与有界 `REQUEST_DRAIN_MS`/`IDLE_GRACE_MS` 实现；测试断言由布尔改为 `'session'`。 |
+| 会话与模型（`api/session-controller`、`api/settings-controller`） | 保留 UWork `initialModel` 与 `resetSelection` 校验、`requirePromptModel`、`queueText`/`api-session/creating`，同时采用上游 `workspaceRegistry.environments.mainDirectory(defaultEnvironmentId)` 取代旧 `workspace.path`、`SessionSearchFrame` 流式搜索与 `auxiliary-model` 目录合并；`session-models.host.spec.ts` 适配新 `AgentFactory.start(ownerCtx, {kind:'create'})` 接口；移除了不再使用的 `WorkspaceId` 导入。 |
+| 客户端 UI（`ui-chat`、`ui-conversation`、`ui-model-selection`、`ui-settings-models`、`ui-sidebar-right`、`ui-sidebar`、`ui-workspace`、`ui-agent-preset`） | 保留 UWork 输出续写（`message.continuation.*`、`hasAssistantReplyContent`、`TurnMaxTokensNodeView`）、模型预览（`preview.group`、`previewOption`、`routable`）、`allowDraft` 阻塞语义、专家 `switchPreset`/`preserveSelection` 与 `uwork-expert-` 跳过规则、`automaticModelMetadata`；同时采用上游 `remote:session` 冒号服务键、`pickerGroups`、`sidebar.frame` HOC 透传、`SearchResultItem` 拆分到独立文件、`InputBar` 成功续写/`resumeQueue`、`SidebarRightTabNavigation extends TabNavigation`、`ui-model-selection` 的 `catalog.load()` 与 `releases` 清理。`ui-sidebar` 快照按新结构重新生成。`InputBar` 中把残留的 `disabled` 引用改为 `submitDisabled`。`ui-model-selection` 的 `ModelSelect.tsx` 将 UWork 预览分支与上游 `pickerGroups` 合并。 |
+| UWork 专属包（`uwork-*`、`native-authorization`、`ui-uwork-*`） | 保留全部企业身份、网关、专家、公司市场、移动端、受管模型与展示层包；`uwork-mobile` 的 `Workspace.path`/`status()` 用法改为 `environments.mainDirectory(defaultEnvironmentId)` 与 `environments.unavailable(...)`；客户端 `ctx.inject(['remote.<name>'])` 迁移为上游 colon 形式 `remote:<name>`；19 个 UWork 包版本从 `0.3.0-rc.4` 提升到根版本 `0.4.0-rc.1` 以满足约束门禁；`ui-uwork-experts/tests/workspace.client.spec.tsx` 补 `defaultEnvironmentId`。 |
+| 持久化、文档与目录（`docs/*`、`packages/extensions/*`、`pnpm-lock.yaml`） | 生成器重新生成 `docs/capability-seams*`、`docs/config-catalog*`、`docs/persistence-catalog*`、`docs/persistence-schema.json`、`docs/tool-catalog*`、`docs/subsystems/*`、`cordis-host-runner/api-catalog.ts`、`cordis-client-runner/api-catalog.ts` 与 `slot-catalog.ts`，同时保留 UWork 类型等价块（`ModelCatalogVisibility`、`modelIds`、`reasoningLevels`）、`llm-pi-ai/discovery-signal` 与 `request-signal` 说明和 `ctx.uworkModelProvisioning` 生成区；`docs/capability-seams.zh.md` 按英文生成结构补齐 UWork 行并保留中文说明。`docs/persistence-changes/2026-12-21-output-continuation` 记录的原父指向 `2026-11-25` 与上游新增 `2026-12-16` 记录形成分叉，改为指向 `2026-12-16-browser-screenshot-css-viewport` 后重新生成快照与摘要；`snapshots/web/minimal-compact/session.v4.jsonl` 保持 UWork `maxTokens: 8192` 并吸收上游压缩摘要新格式。`pnpm-lock.yaml` 由 pnpm 11.28.5 在合并后的 manifest 上重新生成。 |
+| 计算机使用（`computer-use/*`、`cua-macos`） | 保留 UWork 的权限引导复制路径、`permission-guide` 文案与 `cua.client.locales`、`app-cast` 原生构建共享 SDK 逻辑，并叠加到上游新的 `sourceSigning`/`buildTimeoutMs` 兼容字段、`simulateUserInput`、scoped-repl PTC 与执行路由说明；`app-cast` README 合并为 C++20 与 `@deepseek-ai/dsh-cua-windows` 发布路径；`cua-macos` README 保留路径复制/图标不可拖动说明。`desktop/tests/runtime-file-policy.spec.ts` 保留 undici `.gitkeep` 规则并加入 cua-macos 目标架构排除。 |
+| 构建测试夹具（`prepare-runtime-patches.spec.ts`、`ptc-runtime.spec.ts`、`core-package-set.spec.ts`） | 补齐上游新增的 `dshmarket` 共享 patch（UWork 定制）、scoped-repl 无顶层 `return` 的程序完成形式，以及 `createRuntimeProjectMetadata` 显式传入 `bundles`，并清理重复导入与未用变量。 |
+
+## 门禁与测试结果
+
+以下命令均在合并提交 `39a752acaf` 上执行并通过（Node 24.22.3，pnpm 11.28.5）：
+
+- `pnpm run typecheck`：5 个 gate 全部通过。
+- `pnpm run build:artifacts`：10 个 gate 通过，记录 576 个客户端产物；`pnpm run build:check`：2 个 gate 通过。
+- `pnpm run lint`：0 warning、0 error；`pnpm run constraints`；`pnpm run verify-package-dependencies`；`pnpm run duplication`；`pnpm run hygiene`：36 个 gate 通过。
+- `pnpm run doc-sync`：43 个 gate 通过；`pnpm run verify-translation-pairing`：1329 对一致。
+- `pnpm exec vitest run` 覆盖：`packages/api/session-controller/tests packages/api/settings-controller/tests packages/core/agent-loop/tests/loop.spec.ts`（56 文件、1306 测试）；客户端 UI 系列（202 文件、4332 测试，含 `ui-sidebar` 快照重生成）；`apps/desktop/tests apps/desktop-host/tests`（185 文件、2507 测试）；UWork 全包（30 文件、449 测试）；宽范围会话/持久化/调度/凭据/工作区/作业/子代理/MCP/插件市场/设置包（466 文件、15552 测试）；`apps/cli/tests/profiles/sdk`（9 测试）。
+- `pnpm run test:snapshot`：4 文件、308 测试通过（含 `uwork-max-tokens-continue` 与 `minimal-compact`）；`pnpm exec vitest run --config vitest.web.config.ts apps/web/tests/minimal-preset.snapshot.ts`：13 测试通过。
+- `pnpm run build:native-system`：构建本机 `system.node` 供测试使用。
+
+## 个人 Bot 未提交成果隔离复验
+
+原工作区 `/Users/xin/orca/workspaces/desktop/desktop-personal-bot` 的 30 个已修改跟踪文件、`packages/boot/uwork-bot/`、`packages/client/ui-uwork-bot/` 及 5 份任务文档全程只读采集，未提交、未推送、未清理。另在 `/private/tmp/rc1-bot-check`（后已删除）复制合并后源码与 Bot 改动后复验：`packages/boot/uwork-bot`、`packages/client/ui-uwork-bot`、`packages/bundle/uwork-desktop` 与 `uwork-mobile` 共 6 文件 50 测试通过；`pnpm run typecheck`、`pnpm run build:artifacts`、`pnpm run constraints`、`pnpm run verify-cordis-catalog`、`verify-client-catalog`、`verify-cordis-inspect-catalog`、`verify-config-catalog` 通过，`verify-md-wrap`、`verify-doc-budgets` 通过。仅两个 `.i18n.yaml` 需在副本中按新结构重新记录 pairing（`docs/capability-seams.i18n.yaml`、`packages/client/README.i18n.yaml`），未回写原工作区；Bot 两新包版本在副本中改为 `0.4.0-rc.1` 以满足约束。
+
+## 基线差异、风险与回退
+
+- 相对目标 master `dc7fcacd` 的差异：5262 个文件变化（157393 新增、81134 删除），主体为上游 874 个提交带来的全仓演进，加上 UWork 定制保留与适配。
+- 风险：合并同步了上游 `remote:` 冒号服务键、`Workspace` 路径 API、`AgentFactory.start`、`SessionEventMap` 新事件和持久化类型链；企业真实登录、真实网关/付费模型、签名与公证、两平台安装升级、真实 Electron GUI 与旧 UWork 会话迁移无法在本机无凭据条件下验证，按不可测项保留。UWork 依赖的上游行为若有隐藏耦合，需在真实联调中复核。
+- 回退：合并提交为普通双亲合并，未强推、未覆盖共享 master、未发布；回退可使用本地备份分支 `backup/dc7fcacd-before-rc1-merge` 或 `git reset --hard dc7fcacd3eb7a7135f8a20c55b31ed973a343a95`（仅本地集成分支）。推送仅计划通过既有个人 fork `ModestXin/uwork_frontend_rb` 普通推送新分支，开 PR 后不合并、不强推、不发布。
+
+## 目标分支实际状态与待授权
+
+截至报告撰写时，`origin/master` 仍为 `dc7fcacd3eb7a7135f8a20c55b31ed973a343a95`；个人 fork `ModestXin/uwork_frontend_rb` 无 `ModestXin/desktop-dsh-upstream-rc1` 分支；PR 3（head `5ebb80dc880b29e0a71031aefe7cdba25040d354`）与 PR 4（head `7e97bc019757c1cd150ea7ae2f78f0e273718e84`）保持原状。尚未执行推送、建 PR 或任何远端写操作；待协调者授权后再按仓库流程推送并创建集成 PR，随后跟进 CI、冲突与评审。
