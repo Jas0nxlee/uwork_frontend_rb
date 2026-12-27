@@ -1146,6 +1146,73 @@ describe('UiWorkspaceService', () => {
       await expect(b.uiWorkspace.switchPreset(undefined, 'uwork-expert-one')).rejects.toThrow('Choose a workspace first.')
       expect(b.sessions.create).not.toHaveBeenCalled()
     })
+
+    it('omits the initial model when a recorded preset carries none', async () => {
+      const b = bench({
+        sessions: sessionState([summary('expert', {
+          cwd: '/w/a', blank: true, projectionValues: { agentPreset },
+        })], 'pending'),
+        workspaces: workspaceState([workspace('a', [sid('expert')])]),
+      })
+      b.uiWorkspace.openSession(sid('expert'))
+      await b.uiWorkspace.switchPreset(sid('expert'), 'standard')
+      expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('a'), agentPreset: 'standard' })
+    })
+
+    it('passes the open callback to a moved expert draft in another project', async () => {
+      const b = expertBench(true)
+      const adopt = vi.fn()
+      await b.uiWorkspace.openWorkspace(wid('b'), adopt, { preserveSelection: true })
+      expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('b'), agentPreset, initialModel })
+      expect(adopt).toHaveBeenCalledExactlyOnceWith(sid('created-b'))
+      expect(b.moveDraft).not.toHaveBeenCalled()
+    })
+
+    it('returns without creating when a non-blank expert stays in its recorded project', async () => {
+      const b = expertBench(false)
+      await b.uiWorkspace.openWorkspace(wid('a'), vi.fn(), { preserveSelection: true })
+      expect(b.sessions.create).not.toHaveBeenCalled()
+    })
+
+    it('opens a fresh conversation in the same project when a non-blank expert has no open callback', async () => {
+      const b = expertBench(false)
+      await b.uiWorkspace.openWorkspace(wid('a'), undefined, { preserveSelection: true })
+      expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('a'), agentPreset, initialModel })
+      expect(b.moveDraft).not.toHaveBeenCalled()
+    })
+
+    it('drops a preset switch superseded while the default Workspace initializes', async () => {
+      const pending = Promise.withResolvers<WorkspaceView>()
+      const b = bench({ configureWorkspaces: (workspaces) => {
+        workspaces.initializeDefault.mockReturnValueOnce(pending.promise)
+      } })
+      const switching = b.uiWorkspace.switchPreset(undefined, 'standard')
+      b.layout.selectPanel(null)
+      pending.resolve(workspace('default'))
+      await switching
+      expect(b.sessions.create).not.toHaveBeenCalled()
+    })
+
+    it('reports a draft preparation failure when no conversation service exists', async () => {
+      const b = bench({
+        conversation: false,
+        sessions: sessionState([summary('expert', {
+          cwd: '/w/a', blank: true, projectionValues: { agentPreset },
+        })], 'pending'),
+        workspaces: workspaceState([workspace('a', [sid('expert')])]),
+      })
+      b.uiWorkspace.openSession(sid('expert'))
+      await expect(b.uiWorkspace.switchPreset(sid('expert'), 'standard')).rejects.toThrow('Could not fill the draft')
+      expect(b.moveDraft).not.toHaveBeenCalled()
+    })
+
+    it('starts a fresh conversation under an explicitly requested expert preset', async () => {
+      const b = bench({ workspaces: workspaceState([workspace('a')]) })
+      const opening = vi.spyOn(b.uiWorkspace, 'openWorkspace')
+      b.uiWorkspace.startSession(wid('a'), { agentPreset })
+      await lastOpening(opening)
+      expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('a'), agentPreset })
+    })
   })
 
   describe('startSession draft initialization', () => {
