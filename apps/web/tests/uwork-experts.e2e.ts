@@ -252,7 +252,7 @@ it.skipIf(webSnapshotMode() === 'record')('keeps the selected expert and model a
   await chooseWorkspace('workspace')
   await verify(existing, testPreset, draft)
   await chooseWorkspace('Add workspace…')
-  const dialog = page.getByRole('dialog', { name: 'Select Workspace Directory' })
+  const dialog = page.getByRole('dialog', { name: 'Select folder' })
   await dialog.getByRole('button', { name: 'Edit path' }).click()
   const pathInput = dialog.getByRole('textbox', { name: 'Edit path' })
   await pathInput.fill(workspaceCwd)

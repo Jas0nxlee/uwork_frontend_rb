@@ -41,7 +41,7 @@
   "dependencies": {
     "@deepseek-ai/dsh-settings": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
-    "dshmarket": "1.88.2",
+    "dshmarket": "1.88.11",
     "@deepseek-ai/dsh-client-ui-uwork": "workspace:*",
     "@deepseek-ai/dsh-uwork-company-market": "workspace:*",
     "@deepseek-ai/dsh-client-ui-uwork-company-market": "workspace:*",

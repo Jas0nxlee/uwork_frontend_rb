@@ -1,16 +1,16 @@
 diff --git a/client/client.js b/client/client.js
 --- a/client/client.js
 +++ b/client/client.js
-@@ -226 +226 @@
+@@ -224 +224 @@
 -			nav: "插件市场",
 +			nav: "DSH 插件市场",
-@@ -1282 +1282 @@
+@@ -1326 +1326 @@
 -			nav: "Plugin Market",
 +			nav: "DSH Market",
-@@ -2337 +2337 @@
+@@ -2427 +2427 @@
 -			nav: "プラグインマーケット",
 +			nav: "DSH マーケット",
-@@ -27374,20 +27374 @@
+@@ -29493,20 +29493 @@
 -			ctx.effect(() => installPluginsUpdateIndicator(ctx, t, ctx.locale), "dsh-market: Plugins update indicator");
 -			let stopNavStandIn;
 -			let hostPaintsNavIcon = false;
@@ -32,7 +32,7 @@ diff --git a/client/client.js b/client/client.js
 -			* or after this package mounts. See host-navigation.ts.
 -			*/
 +			// UWork exposes the market only in Plugins, next to Company market.
-@@ -27396,17 +27376,0 @@
+@@ -29515,17 +29495,0 @@
 -			ctx.slots.inject("conversation.chat.commandview", () => {
 -				return ctx.slots.register({
 -					name: "conversation.chat.commandview",
@@ -50,9 +50,9 @@ diff --git a/client/client.js b/client/client.js
 -			* per call: the props are live (locale, theme, the host's preferred
 -			* subsection), and a cached element would freeze the first caller's.
 -			*/
-@@ -27431 +27394,0 @@
+@@ -29550 +29513,0 @@
 -				sidebar,
-@@ -27436,82 +27398,0 @@
+@@ -29555,82 +29517,0 @@
 -			});
 -			const entries = createEntryVisibility({
 -				settingsGate: createSectionGate(() => {
@@ -135,7 +135,7 @@ diff --git a/client/client.js b/client/client.js
 -			}, 0);
 -			ctx.inject(["layout"], (scoped) => {
 -				layout = scoped.layout;
-@@ -27532,65 +27413,2 @@
+@@ -29652,65 +29533,2 @@
 -			ctx.inject(["actionCards"], (scoped) => {
 -				if (typeof scoped.actionCards?.register !== "function") return;
 -				scoped.effect(() => scoped.actionCards.register({
@@ -203,10 +203,10 @@ diff --git a/client/client.js b/client/client.js
 -				name: "settings.plugins.tab",
 +			ctx.slots.inject("plugins.tab", () => ctx.slots.register({
 +				name: "plugins.tab",
-@@ -27598 +27416 @@
+@@ -29718 +29536 @@
 -				order: 60,
 +				order: 11,
-@@ -27602,6 +27420,3 @@
+@@ -29722,6 +29540,3 @@
 -			}, () => (0, react.createElement)(SettingsCard, {
 -				t,
 -				locale: ctx.locale,
@@ -216,7 +216,7 @@ diff --git a/client/client.js b/client/client.js
 +			}, (props = {}) => buildMarketElement({
 +				surface: "plugins",
 +				renderFactorySlot: props.renderFactorySlot
-@@ -27609,47 +27423,0 @@
+@@ -29729,47 +29543,0 @@
 -			ctx.slots.inject("plugins.tab", () => {
 -				entries.markPluginsTab();
 -				sidebar?.refresh();

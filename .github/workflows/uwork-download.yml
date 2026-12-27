@@ -15,6 +15,9 @@ on:
 permissions:
   contents: read
 
+env:
+  DSH_LEGACY_TYPESCRIPT_COMPILER: ${{ vars.DSH_LEGACY_TYPESCRIPT_COMPILER }}
+
 concurrency:
   group: uwork-next-oss-releases
   queue: max

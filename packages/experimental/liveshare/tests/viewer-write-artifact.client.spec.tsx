@@ -200,6 +200,8 @@ describe('Assembled liveshare viewer page on a writable share', () => {
       if (input === undefined) throw new Error('real source input is missing after downgrade')
       input.setDraft('must not reach Owner after downgrade')
       input.submit('queue', 'click')
+      expect(input.state.getSnapshot().draft).toBe('must not reach Owner after downgrade')
+      input.setDraft('')
     })
     expect(owner.prompts).toHaveLength(beforeDeniedSend)
 
