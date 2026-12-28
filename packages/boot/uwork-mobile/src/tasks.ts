@@ -310,7 +310,7 @@ export class MobileTasks {
     await this.write(async () => {
       permit.assertCurrent()
       const creating = 'cwd' in turn
-      const task = creating ? undefined : this.current(turn.sessionId) ?? denied()
+      const task = creating ? undefined : this.current(turn.sessionId)
       const project = creating ? this.workspaces.find(item => workspaceDirectory(this.ctx, item) === turn.cwd)
         : task && this.ctx.workspaceRegistry.get(task.workspaceId)
       if (!project || !await workspaceAvailable(this.ctx, project)) denied()
