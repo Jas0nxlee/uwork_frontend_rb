@@ -1,7 +1,7 @@
 /** Next manifests are self-contained, product specific and bounded. */
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { describe, expect, it } from 'vitest'
-import { distribution, downloadAuthorized, downloadPublic, selectInstaller, verifyRelease } from '../src/index.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { distribution, distributionKeys, downloadAuthorized, downloadPublic, selectInstaller, verifyRelease } from '../src/index.ts'
 
 const keys = generateKeyPairSync('ed25519')
 const publicKey = keys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
@@ -17,6 +17,12 @@ function envelope(fields: object, damage = false): Buffer {
   if (damage) signature.fill(0)
   return Buffer.from(JSON.stringify({ release: fields, signature: signature.toString('base64') }))
 }
+function rejectingCancel(body: string): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(new TextEncoder().encode(body)) },
+    cancel() { throw new Error('synthetic cancel failure') },
+  })
+}
 
 describe('Next releases', () => {
   it('resolves only local targets from a complete signed set', () => {
@@ -31,6 +37,19 @@ describe('Next releases', () => {
     expect(() => verifyRelease(envelope(release, true), publicKey)).toThrow('Signature')
     expect(() => verifyRelease(envelope(release), 'bad')).toThrow('Invalid')
     expect(() => verifyRelease(Buffer.alloc(distribution.manifestLimit + 1), publicKey)).toThrow('Oversized')
+  })
+  it('uses the build-pinned public keys when the bundler defines them and fails closed without them', async () => {
+    expect(distributionKeys).toEqual({ releases: '', experts: '' })
+    vi.stubGlobal('__UWORK_NEXT_UPDATE_KEY__', 'pinned-update-key')
+    vi.stubGlobal('__UWORK_NEXT_EXPERT_KEY__', 'pinned-expert-key')
+    try {
+      vi.resetModules()
+      const built = await import('../src/index.ts')
+      expect(built.distributionKeys).toEqual({ releases: 'pinned-update-key', experts: 'pinned-expert-key' })
+    } finally {
+      vi.unstubAllGlobals()
+      vi.resetModules()
+    }
   })
   it.each([
     { product: 'io.github.jas0nxlee.uwork.enterprise', version: '2099.12.31' },
@@ -52,6 +71,11 @@ describe('Next releases', () => {
     await expect(read(new Response('12', { headers: { 'Content-Length': '4' } }))).rejects.toThrow('oversized')
     await expect(downloadPublic(async () => new Response('12'), '', 3, signal, () => Promise.reject(new Error('disk full')))).rejects.toThrow('disk full')
     await expect(read(new Response('123'))).resolves.toMatchObject({ size: 3, bytes: Buffer.from('123') })
+  })
+  it('retains the transfer failure when cancelling the response body also rejects', async () => {
+    const signal = new AbortController().signal
+    await expect(downloadPublic(async () => new Response(rejectingCancel('12')), 'https://test.invalid', 3, signal,
+      () => Promise.reject(new Error('disk full')))).rejects.toThrow('disk full')
   })
 })
 
@@ -94,6 +118,17 @@ describe('Authorized enterprise catalog downloads', () => {
     await expect(read(error(403), 16)).resolves.toEqual({ ok: false, status: 403 })
     await expect(read(new Response(JSON.stringify({ error: { code: 'x'.repeat(9000) } }), { status: 403 }), 16)).resolves.toEqual({ ok: false, status: 403 })
     await expect(read(new Response(JSON.stringify({ error: { code: 'IP_DENIED' } }), { status: 403, headers: { 'content-length': '9000' } }), 16)).resolves.toEqual({ ok: false, status: 403 })
+  })
+
+  it('ignores cleanup cancellation failures and refusal envelopes without an object code', async () => {
+    await expect(read(new Response(rejectingCancel('refusal'), { status: 401 }), 16)).resolves.toEqual({ ok: false, status: 401 })
+    await expect(read(new Response(rejectingCancel('x'.repeat(9000)), { status: 403, headers: { 'content-length': '9000' } }), 16))
+      .resolves.toEqual({ ok: false, status: 403 })
+    await expect(read(new Response(rejectingCancel('x'.repeat(9000)), { status: 403 }), 16)).resolves.toEqual({ ok: false, status: 403 })
+    await expect(read(error(403, 'null'), 16)).resolves.toEqual({ ok: false, status: 403 })
+    await expect(read(error(403, JSON.stringify({ error: 'IP_DENIED' })), 16)).resolves.toEqual({ ok: false, status: 403 })
+    await expect(read(new Response(rejectingCancel('1234'), { headers: { 'content-length': '4' } }), 3)).rejects.toThrow('oversized')
+    await expect(read(new Response(rejectingCancel('1234')), 3)).rejects.toThrow('Download exceeded size limit')
   })
 
   it('bounds a 200 body by Content-Length and by decoded size, and rejects an empty body', async () => {

@@ -31,13 +31,20 @@ async function fixture(options: {
   let available = true
   let conflict = false
   let conflictRecord: CredentialRecord | undefined
+  let journalGate: { promise: Promise<void>; started: boolean } | undefined
   let defaultSelection = { provider: '', model: '' }
   const secrets = new Map<string, string>()
   const protections = new Set<string>()
   const ctx = new Context(); onTestFinished(() => ctx.fiber.dispose())
-  ctx.provide('credentials', {
+  const credentials = {
     readRecord: async (key: string) => {
       await options.journalRead
+      const gate = journalGate
+      if (key === journalKey && gate !== undefined) {
+        journalGate = undefined
+        gate.started = true
+        await gate.promise
+      }
       if (key === journalKey && journalUnavailable) throw new Error('Credential backend unavailable')
       return records.get(key)
     },
@@ -47,7 +54,8 @@ async function fixture(options: {
     },
     describe: async (ref: string) => ({ configured: secrets.has(ref), writable: true }),
     set: async (ref: string, secret: string) => { secrets.set(ref, secret) }, unset: async (ref: string) => { secrets.delete(ref) },
-  } as never)
+  }
+  ctx.provide('credentials', credentials as never)
   ctx.provide('settings', {
     protectPath: (_ns: string, path: readonly string[]) => {
       const key = path.join('/')
@@ -69,8 +77,14 @@ async function fixture(options: {
     retryDelaysMs: options.retryDelaysMs,
     allowedModelEndpointOrigins: ['https://models.example'], preferredModels: options.preferredModels ?? ['m'] } : {}) })
   if (!options.skipRecovery) await ctx.uworkModelProvisioning.recover()
-  return { ctx, secrets, records, protections,
+  return { ctx, secrets, records, protections, credentials,
     repairJournal: () => { journalUnavailable = false },
+    holdJournalRead: () => {
+      const deferred = Promise.withResolvers<undefined>()
+      const gate = { promise: deferred.promise, started: false }
+      journalGate = gate
+      return { gate, resolve: () => { deferred.resolve(undefined) } }
+    },
     setDefault: (next: typeof defaultSelection) => { defaultSelection = next },
     setRecord: (next: CredentialRecord) => { records.set(journalKey, next) },
     setAvailable: (next: boolean) => { available = next },
@@ -131,8 +145,9 @@ function identity(ctx: Context, state: object = { status: 'authenticated' }) {
   } as never)
   return getState
 }
-function gateway(options: { noKeys?: boolean; unknown?: boolean; fail?: boolean; revealFailures?: number } = {}) {
+function gateway(options: { noKeys?: boolean; unknown?: boolean; fail?: boolean; revealFailures?: number; hold?: Promise<void> } = {}) {
   const calls = vi.fn(async (target: URL, init: RequestInit) => {
+    if (options.hold !== undefined) await options.hold
     const path = target.pathname
     if (options.fail) return Response.json({}, { status: 503 })
     if (path === '/api/auth/orgs') return Response.json({ llm_base_url: 'https://models.example/v1' })
@@ -273,6 +288,123 @@ it('loads an already authenticated account, keeps a safe preview through transie
   expect(catalog(f.ctx).preview).toBeUndefined()
   expect(calls.mock.calls.filter(([url]) => url.pathname === '/api/keys')).toHaveLength(2)
   expect(changed).toHaveBeenCalledWith('uwork-gen')
+})
+
+it('marks a cached preview as verifying during a refresh and contains failing model catalog listeners', async () => {
+  const gate = Promise.withResolvers<undefined>()
+  const f = await fixture({ gateway: true, retryDelaysMs: [] })
+  await f.ctx.uworkModelProvisioning.provision(input())
+  const warning = vi.spyOn(f.ctx.logger, 'warn').mockImplementation(() => {})
+  onTestFinished(() => { warning.mockRestore() })
+  const dispatch = vi.spyOn(f.ctx.events, 'dispatch').mockReturnValueOnce([
+    () => { throw new Error('synchronous listener failure') },
+    () => Promise.reject(new Error('asynchronous listener failure')),
+  ] as never)
+  onTestFinished(() => { dispatch.mockRestore() })
+  gateway({ fail: true, hold: gate.promise })
+  await signedIn(f.ctx)
+  const pending = f.ctx.uworkModelProvisioning.refresh(new AbortController().signal)
+  const visibility: ModelCatalogVisibility = { providers: [], hidden: new Set() }
+  f.ctx.emit('llm/catalog-visibility', visibility)
+  expect(visibility.preview).toEqual({ status: 'verifying', group: {
+    id: 'uwork-gen', name: 'UWork', models: [{ id: 'm', name: 'm' }],
+  } })
+  gate.resolve(undefined)
+  expect(await pending).toEqual({ status: 'error', reason: 'gateway' })
+  expect(warning).toHaveBeenCalled()
+})
+
+it('ignores a superseded refresh result after sign-out and releases its work reference', async () => {
+  const gate = Promise.withResolvers<undefined>()
+  const f = await fixture({ gateway: true, retryDelaysMs: [] })
+  await f.ctx.uworkModelProvisioning.provision(input())
+  gateway({ noKeys: true, hold: gate.promise })
+  await signedIn(f.ctx)
+  const pending = f.ctx.uworkModelProvisioning.refresh(new AbortController().signal)
+  f.ctx.emit('uwork-identity/changed', { status: 'signed-out' })
+  gate.resolve(undefined)
+  expect(await pending).toEqual({ status: 'error', reason: 'unavailable' })
+})
+
+it('ignores a superseded refresh failure after sign-out', async () => {
+  const gate = Promise.withResolvers<undefined>()
+  const f = await fixture({ gateway: true, retryDelaysMs: [] })
+  await f.ctx.uworkModelProvisioning.provision(input())
+  gateway({ fail: true, hold: gate.promise })
+  await signedIn(f.ctx)
+  const pending = f.ctx.uworkModelProvisioning.refresh(new AbortController().signal)
+  f.ctx.emit('uwork-identity/changed', { status: 'signed-out' })
+  gate.resolve(undefined)
+  expect(await pending).toEqual({ status: 'error', reason: 'unavailable' })
+})
+
+it('abandons a refresh superseded while startup reconciliation is pending', async () => {
+  const f = await fixture({ gateway: true, skipRecovery: true })
+  identity(f.ctx)
+  await f.ctx.fiber.await()
+  const held = f.holdJournalRead()
+  const recovering = f.ctx.uworkModelProvisioning.recover()
+  await vi.waitFor(() => { expect(held.gate.started).toBe(true) })
+  const pending = f.ctx.uworkModelProvisioning.refresh(new AbortController().signal)
+  f.ctx.emit('uwork-identity/changed', { status: 'signed-out' })
+  held.resolve()
+  await recovering
+  expect(await pending).toEqual({ status: 'error', reason: 'unavailable' })
+})
+
+it('skips route cleanup for a sign-out superseded before its startup chain ran', async () => {
+  const f = await fixture({ gateway: true })
+  await f.ctx.uworkModelProvisioning.provision(input())
+  identity(f.ctx)
+  await f.ctx.fiber.await()
+  f.ctx.emit('uwork-identity/changed', { status: 'signed-out' })
+  f.ctx.emit('uwork-identity/changed', { status: 'signed-out' })
+  await vi.waitFor(() => { expect(f.record).toEqual({ kind: 'grant', payload: null }) })
+  expect(f.secrets.size).toBe(0)
+})
+
+it('publishes a storage failure for the current sign-out when route cleanup fails', async () => {
+  const f = await fixture({ gateway: true })
+  await f.ctx.uworkModelProvisioning.provision(input())
+  identity(f.ctx)
+  await f.ctx.fiber.await()
+  const deferred = Promise.withResolvers<undefined>()
+  const modify = vi.spyOn(f.credentials, 'modifyRecord').mockImplementationOnce(() => deferred.promise)
+  onTestFinished(() => { modify.mockRestore() })
+  f.ctx.emit('uwork-identity/changed', { status: 'signed-out' })
+  await vi.waitFor(() => { expect(modify).toHaveBeenCalled() })
+  f.ctx.emit('uwork-identity/changed', { status: 'signed-out' })
+  deferred.reject(new Error('write failed'))
+  await vi.waitFor(async () => {
+    expect(await f.ctx.uworkModelProvisioning.getState(new AbortController().signal)).toEqual({ status: 'error', reason: 'storage' })
+  })
+})
+
+it('reports a storage failure when a rejected refresh cannot withdraw its route', async () => {
+  const f = await fixture({ gateway: true, retryDelaysMs: [] })
+  await f.ctx.uworkModelProvisioning.provision(input())
+  identity(f.ctx)
+  await f.ctx.fiber.await()
+  gateway({ noKeys: true })
+  const modify = vi.spyOn(f.credentials, 'modifyRecord').mockRejectedValueOnce(new Error('write failed'))
+  onTestFinished(() => { modify.mockRestore() })
+  expect(await f.ctx.uworkModelProvisioning.refresh(new AbortController().signal)).toEqual({ status: 'error', reason: 'storage' })
+})
+
+it('ignores a withdrawal storage failure superseded during its commit', async () => {
+  const f = await fixture({ gateway: true, retryDelaysMs: [] })
+  await f.ctx.uworkModelProvisioning.provision(input())
+  identity(f.ctx)
+  await f.ctx.fiber.await()
+  gateway({ noKeys: true })
+  const deferred = Promise.withResolvers<undefined>()
+  const modify = vi.spyOn(f.credentials, 'modifyRecord').mockImplementationOnce(() => deferred.promise)
+  onTestFinished(() => { modify.mockRestore() })
+  const pending = f.ctx.uworkModelProvisioning.refresh(new AbortController().signal)
+  await vi.waitFor(() => { expect(modify).toHaveBeenCalled() })
+  f.ctx.emit('uwork-identity/changed', { status: 'signed-out' })
+  deferred.reject(new Error('write failed'))
+  expect(await pending).toEqual({ status: 'error', reason: 'unavailable' })
 })
 
 it('keeps the committed preview and retries an unreadable active key until the gateway answers', async () => {
@@ -430,6 +562,16 @@ it('waits for owned startup reconciliation to settle during disposal', async () 
   try { expect(settled).toBe(false) } finally { read.resolve(undefined) }
   await closing
   expect(settled).toBe(true)
+})
+
+it('returns idle when a refresh runs after the plugin lifetime was disposed', async () => {
+  const f = await fixture({ gateway: true })
+  identity(f.ctx)
+  gateway()
+  const service = f.ctx.uworkModelProvisioning
+  await f.ctx.fiber.dispose()
+  expect(await service.refresh(new AbortController().signal)).toEqual({ status: 'error', reason: 'unavailable' })
+  expect(await service.getState(new AbortController().signal)).toEqual({ status: 'idle' })
 })
 
 const legacy = { modelIds: ['m'], contextWindow: 8192, maxOutputTokens: 1024 }

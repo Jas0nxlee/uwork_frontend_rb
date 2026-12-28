@@ -81,6 +81,16 @@ describe('managed route transaction', () => {
     await replacement.forget()
     expect(replacement.preview(f.input.binding)).toBeUndefined()
   })
+  it('does not preview a committed recovery route without models', async () => {
+    const f = fixture()
+    await f.ports.writeJournal({ version: 1, phase: 'committed', route: {
+      binding: { ...f.input.binding }, provider: 'uwork-gen', credentialRef: 'UWORK_GEN',
+      profile: { displayName: 'UWork', api: 'openai-completions', baseURL: f.input.endpoint,
+        apiKeyEnv: 'UWORK_GEN', models: [] },
+    } })
+    await f.engine.recover('startup')
+    expect(f.engine.preview(f.input.binding)).toBeUndefined()
+  })
 
   it('never exposes an incomplete commit and leaves a newer owner intact on withdrawal', async () => {
     const f = fixture()
