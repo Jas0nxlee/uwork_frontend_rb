@@ -37,6 +37,25 @@ describe('desktop locale dictionaries', () => {
     expect(resolveDesktopStartupLocale(null, [id]).id).toBe(id === 'zh' ? 'zh-CN' : id)
   })
 
+  it.each(SHIPPED_LOCALE_IDS)('uses the installed name for %s shell labels without changing the base dictionary', (id) => {
+    const base = resolveDesktopLocale(id).messages
+    const { messages } = resolveDesktopStartupLocale(id, ['en-US'], 'UWork Next')
+    expect(messages).toEqual(resolveDesktopLocale(id, 'UWork Next').messages)
+    expect(messages.aboutProduct).toBe('UWork Next')
+    for (const key of ['openApplication', 'quitApplication', 'hideApplication', 'aboutMenu', 'quitTitle',
+      'startupFailed', 'welcomeTitle', 'welcomeBrand', 'welcomeTaglineBrand', 'updateTitle'] as const) {
+      expect(messages[key], key).toBe(base[key].replace('DeepSeek Harness', 'UWork Next'))
+      expect(messages[key], key).toContain('UWork Next')
+    }
+    expect(messages.welcomeKeyDescription).toContain('DeepSeek')
+    expect(Object.values(messages).join('\n')).not.toContain('Harness')
+    expect(resolveDesktopLocale(id).messages.aboutProduct).toBe('DeepSeek Harness')
+  })
+
+  it('keeps the literal product name when the language falls back to English', () => {
+    expect(resolveDesktopStartupLocale(null, ['it-IT'], 'Team $&').messages.openApplication).toBe('Open Team $&')
+  })
+
   it('formats named values without consuming unknown placeholders', () => {
     expect(formatDesktopMessage('{name}@{version} {missing}', { name: 'plugin', version: '1.2.3' }))
       .toBe('plugin@1.2.3 {missing}')

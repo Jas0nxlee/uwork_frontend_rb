@@ -113,7 +113,8 @@ let shuttingDown = false
  * development restart command. The installer handoff has its own before-quit branch.
  */
 let skipQuitConfirmation = false
-let windowsLanguage: string | undefined = readDesktopLocaleCache(app.getPath('userData'))
+const cachedLanguage = readDesktopLocaleCache(app.getPath('userData'))
+let currentDesktopLocale = () => resolveDesktopLocale(cachedLanguage ?? app.getLocale(), product?.name)
 /**
  * Whether the backend has reached ready: false until the first ready, back to
  * false when a restart returns it to starting, frozen during shutdown so a
@@ -133,9 +134,6 @@ if (process.platform === 'linux' && app.isPackaged) {
   })
 }
 
-function currentDesktopLocale(): ReturnType<typeof resolveDesktopLocale> {
-  return resolveDesktopLocale(windowsLanguage ?? app.getLocale())
-}
 /** Quit without the task confirmation; the caller has already decided the application must stop. */
 function quitWithoutConfirmation(): void {
   skipQuitConfirmation = true
@@ -509,9 +507,9 @@ async function main(): Promise<void> {
     ...(nextDistribution && process.platform !== 'darwin' ? { manualInstall: true } : {}),
     ...(channelState?.error === undefined ? {} : { configurationError: channelState.error }) })
   const systemLanguages = app.getPreferredSystemLanguages()
-  let locale = windowsLanguage === undefined
-    ? resolveDesktopStartupLocale(null, systemLanguages) : resolveDesktopLocale(windowsLanguage)
-  windowsLanguage = locale.id
+  let locale = cachedLanguage === undefined
+    ? resolveDesktopStartupLocale(null, systemLanguages, product?.name) : resolveDesktopLocale(cachedLanguage, product?.name)
+  currentDesktopLocale = () => locale
   let mandatoryPolicy: DesktopMandatoryUpdatePolicy | undefined
   let mandatoryUI: DesktopMandatoryUpdateWindow | undefined
   let policyAuth: DesktopPolicyTestAuth | undefined
@@ -977,7 +975,7 @@ async function main(): Promise<void> {
     if (url.hostname === 'app') {
       if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')
         || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) {
-        return serveWebDocument(request, join(resources.dsh, 'node_modules', '@deepseek-ai', 'dsh-web-frontend', 'dist'))
+        return serveWebDocument(request, join(resources.dsh, 'node_modules', '@deepseek-ai', 'dsh-web-frontend', 'dist'), product?.name)
       }
       if (backend.host === undefined || hostUrl === undefined || hostCookie === undefined) {
         return Promise.resolve(new Response(null, { status: 503 }))
@@ -1073,12 +1071,11 @@ async function main(): Promise<void> {
     const window = mainWindow
     if (window === undefined || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame
       || typeof next !== 'string') return
-    const current = resolveDesktopStartupLocale(next, systemLanguages)
+    const current = resolveDesktopStartupLocale(next, systemLanguages, product?.name)
     writeDesktopLocaleCache(app.getPath('userData'), current.id)
     if (current.id === locale.id) return
     locale = current
     platformView.notifyLocaleChanged()
-    windowsLanguage = locale.id
     refreshApplicationMenu()
   })
   ipcMain.handle(DESKTOP_IPC.updatesChannelGet, (event) => {
@@ -1377,11 +1374,11 @@ async function main(): Promise<void> {
     updates.dispose()
   })
 
-  const icon = product?.artifactStem === 'uwork-next' ? ['uwork', 'icon.png'] : ['icon-windows.png']
+  const icon = nextDistribution ? ['uwork', 'icon.png'] : ['icon-windows.png']
   const applicationIconPath = development ? join(app.getAppPath(), 'resources', ...icon)
     : join(process.resourcesPath, 'icon.png')
   app.setAboutPanelOptions({
-    applicationName: product?.name ?? 'DeepSeek Harness',
+    applicationName: locale.messages.aboutProduct,
     applicationVersion: app.getVersion(),
     // The release has no separate build number; omit Electron's bundle version.
     version: '',
@@ -1418,7 +1415,7 @@ async function main(): Promise<void> {
   const platformMenus = (): MenuItemConstructorOptions[] => darwin
     ? [shortcuts.fileMenu(currentDesktopLocale().messages), macEditMenu(currentDesktopLocale().messages), { role: 'windowMenu' }]
     : [{ role: 'editMenu' }]
-  const hideCommands: MenuItemConstructorOptions[] = darwin
+  const hideCommands = (): MenuItemConstructorOptions[] => darwin
     ? [{ role: 'hide', label: currentDesktopLocale().messages.hideApplication },
       { role: 'hideOthers', label: currentDesktopLocale().messages.hideOtherApplications },
       { role: 'unhide', label: currentDesktopLocale().messages.showAllApplications }, { type: 'separator' }]
@@ -1456,7 +1453,7 @@ async function main(): Promise<void> {
     ] : [],
     { role: 'toggleDevTools', label: currentDesktopLocale().messages.toggleDevToolsMenu },
     { type: 'separator' },
-    ...hideCommands,
+    ...hideCommands(),
     quitMenuItem(),
   ]
   const devToolsF12Shortcut: MenuItemConstructorOptions = { role: 'toggleDevTools', visible: false, accelerator: 'F12' }
@@ -1478,7 +1475,8 @@ async function main(): Promise<void> {
     tray?.relabel()
   }
   refreshApplicationMenu()
-  const trayIconPath = development ? join(app.getAppPath(), 'resources', 'tray-windows.ico') : join(process.resourcesPath, 'tray.ico')
+  const trayIcon = nextDistribution ? ['uwork', 'icon.ico'] : ['tray-windows.ico']
+  const trayIconPath = development ? join(app.getAppPath(), 'resources', ...trayIcon) : join(process.resourcesPath, 'tray.ico')
   const createDesktopTray = (): void => {
     // The tray is the way back to a hidden window; without it, relaunching the application still focuses it.
     try {
@@ -1806,9 +1804,8 @@ async function main(): Promise<void> {
     const state = await readWelcomeState()
     if (isQuitting() || backend.state.phase !== 'ready') return
     nativeTheme.themeSource = state.themePreference
-    locale = resolveDesktopStartupLocale(state.localePreference, systemLanguages)
+    locale = resolveDesktopStartupLocale(state.localePreference, systemLanguages, product?.name)
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
-    windowsLanguage = locale.id
     refreshApplicationMenu()
     if (!enteredWorkspace && needsWelcome(state)) {
       // A later login must retain its own activation policy instead of replaying startup focus.

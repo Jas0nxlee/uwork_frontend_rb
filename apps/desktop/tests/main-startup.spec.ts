@@ -965,6 +965,32 @@ describe('desktop main startup', () => {
     expect(host.stop).not.toHaveBeenCalled()
   })
 
+  it.each([true, false])('uses the UWork Next tray and About labels across language changes (packaged=%s)', async (packaged) => {
+    selectUWorkNext()
+    harness.app.isPackaged = packaged
+    await readyWorkspace()
+    const tray = harness.trays[0]!
+    expect(tray.setToolTip).toHaveBeenCalledWith('UWork Next')
+    expect(tray.image).toMatchObject({ path: packaged ? join('desktop-test-resources', 'tray.ico')
+      : join('desktop-test-app', 'resources', 'uwork', 'icon.ico') })
+    const trayLabels = () => harness.menu.mock.calls.filter(([items]) => items.length === 3 && items[1]?.type === 'separator')
+      .at(-1)?.[0].map(item => item.label ?? item.type)
+    expect(trayLabels()).toEqual(['Open UWork Next', 'separator', 'Quit UWork Next'])
+    expect(applicationMenuItems()[0]?.label).toBe('About UWork Next')
+    const sender = harness.windows[0]!.webContents
+    harness.ipcOn.mock.calls.find(([channel]) => channel === DESKTOP_IPC.localeChanged)![1]({ sender, senderFrame: sender.mainFrame }, 'zh')
+    expect(tray.setToolTip).toHaveBeenLastCalledWith('UWork Next')
+    expect(tray.setToolTip).not.toHaveBeenCalledWith('DeepSeek Harness')
+    expect(trayLabels()).toEqual(['打开 UWork Next', 'separator', '退出 UWork Next'])
+    const about = applicationMenuItems()[0]!
+    expect(about.label).toBe('关于 UWork Next')
+    ;(about.click as () => void)()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(harness.dialog.showMessageBox).toHaveBeenLastCalledWith(expect.objectContaining({
+      title: '关于 UWork Next', message: 'UWork Next',
+    }))
+  })
+
   it('initializes the packaged product before opening its workspace', async () => {
     selectUWorkNext()
     const inheritedHome = process.env.DSH_HOME

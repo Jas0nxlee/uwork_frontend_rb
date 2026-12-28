@@ -214,6 +214,22 @@ describe('AppFrame', () => {
     expect(document.title).toBe('DSH Local Build')
   })
 
+  it('keeps the desktop product name when the selected Session changes', () => {
+    vi.stubEnv('DSH_CLIENT_TITLE', 'Web build')
+    const meta = document.createElement('meta')
+    meta.name = 'application-name'
+    meta.content = 'UWork Next'
+    document.head.append(meta)
+    try {
+      selectedSessionTitle = 'First — draft'
+      const { rerenderFrame } = mountFrame()
+      expect(document.title).toBe('First — draft — UWork Next')
+      selectedSession = undefined
+      rerenderFrame()
+      expect(document.title).toBe('UWork Next')
+    } finally { meta.remove() }
+  })
+
   it('follows the selected durable Session title', () => {
     vi.stubEnv('DSH_CLIENT_TITLE', 'Product')
     selectedSessionTitle = 'First'

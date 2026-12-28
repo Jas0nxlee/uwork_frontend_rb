@@ -66,7 +66,7 @@ describe.skipIf(!existsSync(preload('preload-app')))('built sandboxed Desktop pr
         if (id !== 'electron') throw new Error(`sandbox cannot load ${id}`)
         return electron
       },
-      process: { argv: ['electron', '--dsh-welcome-locale=en'], isMainFrame: true },
+      process: { argv: ['electron', '--dsh-welcome-locale=en', '--dsh-welcome-product=UWork Next'], isMainFrame: true },
       location: new URL('dsh-app://app/'),
       navigation: new EventTarget(),
       URL,
@@ -92,7 +92,7 @@ describe.skipIf(!existsSync(preload('preload-app')))('built sandboxed Desktop pr
       bridge.onChange('zh')
       expect(send).toHaveBeenCalledWith('dsh-desktop:locale-changed', 'zh')
     } else {
-      expect(exposed.has('dshWelcome')).toBe(true)
+      expect(exposed.get('dshWelcome')).toMatchObject({ messages: { welcomeTitle: 'UWork Next', welcomeBrand: 'UWork Next' } })
       const bridge = exposed.get('dshWelcome') as { takeNotice(): Promise<unknown> }
       void bridge.takeNotice()
       expect(invoke).toHaveBeenCalledWith('dsh-welcome:take-notice')

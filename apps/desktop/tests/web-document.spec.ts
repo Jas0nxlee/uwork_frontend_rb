@@ -27,6 +27,17 @@ it('serves the Web entry and assets without starting or contacting a Host', asyn
   expect((await serveWebDocument(new Request('dsh-app://app/missing.js'), root)).status).toBe(404)
 })
 
+it('uses the installed product for the initial desktop title and the workspace title suffix', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'desktop-title-'))
+  roots.push(root)
+  await writeFile(join(root, 'index.html'), '<html><head><title>Web build</title></head></html>')
+  const request = new Request('dsh-app://app/index.html')
+  const html = await (await serveWebDocument(request, root, 'UWork Next')).text()
+  expect(html).toContain('<meta name="application-name" content="UWork Next"><title>UWork Next</title>')
+  expect(await (await serveWebDocument(request, root, 'A & "<B>"')).text()).toContain('content="A &amp; &quot;&lt;B&gt;&quot;"')
+  expect(await (await serveWebDocument(request, root)).text()).toContain('<title>Web build</title>')
+})
+
 it('forwards upload bytes and cancellation with Host credentials while keeping the response streaming', async () => {
   const body = new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('stream')); controller.close() } })
   const fetch = vi.fn().mockResolvedValue(new Response(body, { headers: { 'content-encoding': 'gzip', 'set-cookie': 'private' } }))

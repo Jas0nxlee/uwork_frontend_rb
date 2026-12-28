@@ -1841,30 +1841,46 @@ export interface DesktopLocale {
   readonly messages: DesktopMessages
 }
 
-/** Resolve Electron's locale to one shipped Desktop dictionary. */
-export function resolveDesktopLocale(locale: string): DesktopLocale {
+/**
+ * Resolve Electron's locale and apply the installed name only to shell copy.
+ * @param locale - Electron locale or language tag.
+ * @param productName - Application name from the product manifest, when present.
+ * @returns Localized shell messages with the product identity of this installation.
+ */
+export function resolveDesktopLocale(locale: string, productName?: string): DesktopLocale {
   const primary = locale.toLowerCase().split('-')[0]
-  if (primary !== undefined && Object.hasOwn(dictionaries, primary)) {
-    const id = primary as keyof typeof dictionaries
-    return { id: id === 'zh' ? 'zh-CN' : id, messages: dictionaries[id] }
+  const id = primary !== undefined && Object.hasOwn(dictionaries, primary) ? primary as keyof typeof dictionaries : 'en'
+  return { id: id === 'zh' ? 'zh-CN' : id, messages: productMessages(dictionaries[id], productName) }
+}
+
+function productMessages(source: DesktopMessages, productName: string | undefined): DesktopMessages {
+  if (productName === undefined || productName === source.aboutProduct) return source
+  const messages = { ...source }
+  for (const key of Object.keys(source) as (keyof DesktopMessages)[]) {
+    if (source[key].includes(source.aboutProduct)) messages[key] = source[key].replaceAll(source.aboutProduct, () => productName)
   }
-  return { id: 'en', messages: en }
+  // The key prompt uses the short application name alongside the DeepSeek model provider.
+  messages.welcomeKeyDescription = source.welcomeKeyDescription.replace('Harness', () => productName)
+  return messages
 }
 
 /**
  * Choose a built-in dictionary from the shared preference, then ordered OS languages.
  * @param preference - explicit locale.preference, or null when no language was selected.
  * @param languages - operating-system languages in preference order.
+ * @param productName - Application name from the product manifest, when present.
  * @returns the supported dictionary, falling back to English.
  */
-export function resolveDesktopStartupLocale(preference: string | null, languages: readonly string[]): DesktopLocale {
+export function resolveDesktopStartupLocale(
+  preference: string | null, languages: readonly string[], productName?: string,
+): DesktopLocale {
   const selected = preference?.toLowerCase()
-  if (selected !== undefined && Object.hasOwn(dictionaries, selected)) return resolveDesktopLocale(selected)
+  if (selected !== undefined && Object.hasOwn(dictionaries, selected)) return resolveDesktopLocale(selected, productName)
   for (const language of languages) {
     const primary = language.toLowerCase().split('-')[0]
-    if (primary !== undefined && Object.hasOwn(dictionaries, primary)) return resolveDesktopLocale(primary)
+    if (primary !== undefined && Object.hasOwn(dictionaries, primary)) return resolveDesktopLocale(primary, productName)
   }
-  return resolveDesktopLocale('en')
+  return resolveDesktopLocale('en', productName)
 }
 
 /** Replace named placeholders in one locale-owned message. */
