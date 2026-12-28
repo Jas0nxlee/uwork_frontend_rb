@@ -146,6 +146,17 @@ PR 创建后首轮 CI 暴露并已修复的合并适配问题：
 - benchmarks（`node 24 / benchmarks 1/2`、`2/2`）：本机 macOS arm64 执行两个 phase，`first` phase 18 例全部通过（含 `session-corpus/search`，本机 `completeMs` 远低于预算）；`last` phase 159 例中 2 例失败：`agent-continuation/profile-continuation` 中位数 10 040 ms > 7 000（首样本 5 586、后四次 6 484–10 568，属持续 I/O 负载下波动）、`transcript-restyle-browser` 的 "restyle and evaluate only what they are meant to" 报 Tooltip `:has()` 规则多评估 2 次且窗口 resize 布局 160 > 150。这两个基准文件以及 `benchmarks/agent-continuation`、`benchmarks/transcript-restyle-browser` 相对上游 rc.1 均无改动，`Tooltip.module.css`/`Tooltip.tsx` 相对基线与上游均无改动；失败与本 fork 代码无关，是机器负载与布局计数对环境的敏感性。CI 当前 `benchmarks 1/2` 在 `session-corpus/search` 以 64 187/64 366 > 46 250 失败，与先前一致。
 - 未实测项目与所需条件：`darwin-x64`（需 x86_64 macOS runner）、`Node Addon System linux-arm64`（需 arm64 Linux）、Windows 原生矩阵、`declarations` 私有 action 的 community 分析与官方 before/after 报告、benchmarks 在 CI 的 vCPU 配额与布局计数（需上游 `dsh-ubuntu-24-04-16core` 或 blacksmith 池）。上游仓库管理员若要消除这些 fork 固有限制：`plugin-compat.yml` 的 `types`/`analyze` 需要可用的 16 核 Linux runner 及对私有 action 仓库的读权限；`ci.yml` 的 benchmarks 在 fork 上默认落 `ubuntu-24.04`，需 `DSH_CI_FAILOVER_LINUX` 变量或调整预算/池；`macOS` 腿需要可调度的 `macos-latest`/`macos-15-intel`。
 
+### 12-28 下午批次：UWork 扩展包与其余共享缺口补测（第二波）
+
+在共享包批次之后继续按包补测，仍只新增测试并做两处不可达分支收窄，未改阈值、预算或 workflow：
+
+- `client/ui-uwork-experts`、`client/ui-uwork-mobile`、`client/ui-uwork-enterprise`、`client/ui-uwork-company-market`：新增 `controller.client.spec.ts`、`plaza.client.spec.tsx`、`store.client.spec.ts`、`section.client.spec.tsx`、`entry.client.spec.ts`，并扩展 enterprise resource/registration 用例。受控按钮的守卫使用带理由的 `/* v8 ignore if -- ... */`（禁用态点击在 jsdom 中不可达）。
+- `llm/uwork-model-provisioning`、`credentials/uwork-enterprise`、`util/uwork-distribution`：扩展 `service.spec.ts`、`transaction.spec.ts`、`identity.spec.ts`、`distribution.spec.ts`，覆盖刷新与登出竞态、恢复与存储失败、转移清理失败。
+- `boot/uwork-mobile`：新增/扩展 `control.spec.ts`、`connection.spec.ts`、`commands.spec.ts`、`data.spec.ts`、`redact.spec.ts`、`wire-codec.spec.ts`、`wire-frames.spec.ts`、`tasks-routing.spec.ts`、`tasks-lifecycle.spec.ts`，并把 `redact.ts` 中由正则与调用方保证的分支改写为 `assignedText()`、收窄类型参数、简化 `earliestUnsafeOffset`；`wireCodec.ts` 的 `int32()` 改为四步循环加末字节溢出检查以删除不可达的 `return invalid()`；`tasks.ts` 删除 `this.current()` 已保证非空后的 `?? denied()` 回退。`catalog.ts`、`wireFrames.ts`、`controller.ts`、`index.ts` 各加一条带理由的 `v8 ignore`。
+- `boot/uwork-experts`：新增 `plaza.spec.ts`、`runtime.spec.ts`、`catalog.spec.ts`，扩展 `ownership.spec.ts`、`enterprise-experts.spec.ts`；`index.ts` 的 `recall` 已记录修订守卫与 `runtime.ts` 的委托计数回退各加一条带理由的 `v8 ignore`。
+- 测试中出现的嵌套条件表达式改写为语句或辅助函数，`verify-no-nested-ternary` 通过。
+- 本地定向 v8 结果：`boot/uwork-mobile` 19 个文件、`boot/uwork-experts` 5 个文件、`client/ui-uwork-*` 目标文件、`llm/uwork-model-provisioning`、`credentials/uwork-enterprise`、`util/uwork-distribution` 全部 100% 语句/分支/函数/行；`tsc -p tsconfig.host.json` 与 `tsconfig.client.json` 均 0 错误；`run-oxlint.ts` 0 错误；`verify-no-unknown-casts`、`verify-empty-catch`、`verify-no-nested-ternary`、`verify-md-wrap`、`verify-repository-references`、`verify-doc-budgets` 通过；各相关测试套件全绿（`uwork-mobile` 233、`uwork-experts` 94、`ui-uwork-*` 合计 220）。
+
 ### 优先级与恢复门禁方案
 
 - P0（本次已完成，`merge_new` 5 文件）：5 个文件剩余的 31 个 merge_new 行已全部被新增测试覆盖，本地定向 v8 报告对 merge_new 行无语句/分支缺口。
