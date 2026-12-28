@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { EventEmitter } from 'node:events'
 import { session, WebContentsView, type View, type WebFrameMain } from 'electron'
 import type { PlatformBounds } from './platform-view.ts'
+import { WECOM_LOGIN_SURFACE_CSS } from './wecom-login-surface.ts'
 
 /** Private authorization navigation data; never send this object to the application renderer. */
 export interface NativeAuthorizationNavigation {
@@ -116,6 +117,8 @@ export class DesktopAuthorizationView {
       session: browserSession, sandbox: true, contextIsolation: true, nodeIntegration: false,
       webSecurity: true, devTools: false, webviewTag: false,
     } })
+    // The provider document is the only visible content here; keep the window material visible around its surface.
+    view.setBackgroundColor('#00000000')
     const abort = new AbortController()
     const navigationState = { callbackDelivered: false, released: false }
     const close = () => {
@@ -126,6 +129,7 @@ export class DesktopAuthorizationView {
       owner.removeListener('closed', close)
       for (const event of ['destroyed', 'render-process-gone']) ownerContents.removeListener(event, close)
       ownerContents.removeListener('did-start-navigation', ownerNavigation)
+      view.webContents.removeListener('dom-ready', styleSurface)
       browserSession.removeListener('will-download', download)
       if (!owner.isDestroyed()) owner.contentView.removeChildView(view)
       const destroyed = new Promise<void>((resolve) => {
@@ -151,6 +155,14 @@ export class DesktopAuthorizationView {
     view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     view.webContents.on('will-attach-webview', (event) => { event.preventDefault() })
     view.webContents.on('render-process-gone', close)
+    const styleSurface = () => {
+      if (navigationState.released) return
+      // The provider document owns the page styling; CSS insertions are discarded on reload, so reapply per document.
+      void view.webContents.insertCSS(WECOM_LOGIN_SURFACE_CSS, { cssOrigin: 'user' }).catch((_error: unknown) => {
+        // The login page remains usable without the presentation override.
+      })
+    }
+    view.webContents.on('dom-ready', styleSurface)
     const navigate = (event: Electron.Event, url: string, _inPlace?: boolean, isMainFrame = true) => {
       if (policy.isCallback(url)) {
         event.preventDefault()

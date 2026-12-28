@@ -34,6 +34,7 @@ boot 组负责启动 profile 应用并管理其已安装组合。`app-boot` 解�
 | [`uwork-gateway-service/`](uwork-gateway-service/README.zh.md) | 提供企业用量和账号信息 | `uworkGateway` |
 | [`uwork-experts/`](uwork-experts/README.zh.md) | UWork 专家角色和专属技能 | `uworkExperts` |
 | [`uwork-mobile/`](uwork-mobile/README.zh.md) | 按员工隔离的企微手机远控 | `uworkMobile` |
+| [`uwork-feedback/`](uwork-feedback/README.zh.md) | 员工反馈工单提交 | `uworkFeedback` |
 
 <a id="related-documentation"></a>
 ## 相关文档

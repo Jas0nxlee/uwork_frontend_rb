@@ -34,6 +34,7 @@ The boot group launches profile applications and manages their installed composi
 | [`uwork-gateway-service/`](uwork-gateway-service/README.md) | Exposes enterprise usage and account data | `uworkGateway` |
 | [`uwork-experts/`](uwork-experts/README.md) | UWork expert roles and scoped skills | `uworkExperts` |
 | [`uwork-mobile/`](uwork-mobile/README.md) | Employee-scoped WeCom phone control | `uworkMobile` |
+| [`uwork-feedback/`](uwork-feedback/README.md) | Employee feedback ticket submission | `uworkFeedback` |
 
 <a id="related-documentation"></a>
 ## Related documentation

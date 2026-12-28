@@ -1,0 +1,81 @@
+.section { display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
+.card { display: grid; gap: 14px; padding: 16px; border-radius: var(--dsw-radius-xl); border: 0.5px solid var(--dsw-alias-settings-card-stroke); background: var(--dsw-alias-settings-card-fill); }
+.field { display: grid; gap: 6px; min-width: 0; }
+.label { font-size: 13px; line-height: 20px; font-weight: 500; }
+.body, .failure, .success, .hint { margin: 0; font-size: 13px; line-height: 20px; }
+.hint { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.failure { color: var(--dsw-alias-state-error-primary); }
+.success { color: var(--dsw-alias-label-primary); font-weight: 500; }
+
+/* The six labels differ a lot in width, so each one is a chip that keeps its own
+   width and the row wraps inside the card instead of squeezing one equal-width track. */
+.categories { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.category {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 4px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.category:disabled { cursor: default; opacity: 0.4; }
+.category:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+.categoryActive { border-color: var(--dsw-alias-button-primary-fill); background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-primary-foreground); }
+@media (hover: hover) {
+  .category:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+  .categoryActive:hover:not(:disabled) { border-color: var(--dsw-alias-button-primary-fill); background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-primary-foreground); }
+}
+
+/* Same field geometry as the single-line Input primitive: 14/22 text, md radius,
+   layer-1 fill, l4 hairline. Focus keeps the blue field stroke plus a 1px ring. */
+.textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 132px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  resize: vertical;
+  transition: border-color 120ms ease;
+}
+.textarea::placeholder { color: var(--dsw-alias-label-tertiary); }
+.textarea:focus-visible {
+  outline: none;
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: inset 0 0 0 1px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+}
+
+.diagnostics { display: grid; gap: 6px; }
+.preview { font-size: 12px; line-height: 20px; }
+.preview summary { cursor: pointer; color: var(--dsw-alias-label-secondary); }
+.previewBody { margin: 6px 0 0; padding: 8px 10px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-module-platform); font-size: 11px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .category,
+  .textarea { transition: none; }
+}

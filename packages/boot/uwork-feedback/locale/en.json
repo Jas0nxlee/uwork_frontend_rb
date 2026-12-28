@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Feedback",
+    "description": "Sends a feedback ticket about UWork Next to the enterprise control plane."
+  }
+}

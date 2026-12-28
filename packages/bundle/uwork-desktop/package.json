@@ -49,6 +49,8 @@
     "@deepseek-ai/dsh-client-ui-uwork-experts": "workspace:*",
     "@deepseek-ai/dsh-uwork-mobile": "workspace:*",
     "@deepseek-ai/dsh-client-ui-uwork-mobile": "workspace:*",
+    "@deepseek-ai/dsh-uwork-feedback": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-uwork-feedback": "workspace:*",
     "@deepseek-ai/dsh-native-authorization": "workspace:*",
     "@deepseek-ai/dsh-uwork-enterprise": "workspace:*",
     "@deepseek-ai/dsh-uwork-gateway": "workspace:*",

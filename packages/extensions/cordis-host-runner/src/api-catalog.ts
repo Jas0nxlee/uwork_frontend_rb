@@ -6396,6 +6396,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'uworkFeedback',
+    summary: 'Posts feedback to the enterprise identity issuer without exposing its token to the Client.',
+    description: 'Posts feedback to the enterprise identity issuer without exposing its token to the Client.',
+    methods: [
+      {
+        signature: '@Remote async submit(draft: FeedbackDraft, signal: AbortSignal): Promise<FeedbackTicket>',
+        description: 'Submit feedback to the issuer. Retry an unchanged draft with the same requestId for server-side deduplication.',
+        parameters: [{ name: 'draft', description: 'User-written description, category and optional safe diagnostics.' }, { name: 'signal', description: 'Caller cancellation.' }],
+        returns: 'The console-assigned ticket number and status.',
+      },
+    ],
+  },
+  {
     key: 'uworkGateway',
     summary: 'Read-only enterprise gateway Remote service.',
     description: 'Read-only enterprise gateway Remote service.',
@@ -9896,6 +9909,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FeedbackCategory',
     declaration: 'export type FeedbackCategory = \'task-result\' | \'instruction-following\' | \'product-interaction\' | \'service-stability\' | \'resource-cost\' | \'security-privacy-permission\' | \'other\';',
+  },
+  {
+    name: 'FeedbackDiagnostics',
+    declaration: 'export interface FeedbackDiagnostics {\n    readonly appVersion?: string;\n    readonly platform?: string;\n    readonly language?: string;\n    readonly userAgent?: string;\n    readonly capturedAt?: string;\n}',
+  },
+  {
+    name: 'FeedbackDraft',
+    declaration: 'export interface FeedbackDraft {\n    readonly requestId: string;\n    readonly category: UworkFeedbackCategory;\n    readonly content: string;\n    readonly contact?: string;\n    readonly diagnostics?: FeedbackDiagnostics;\n}',
+  },
+  {
+    name: 'FeedbackTicket',
+    declaration: 'export interface FeedbackTicket {\n    readonly id: number;\n    readonly ticketNo: string;\n    readonly status: string;\n    readonly category: string;\n    readonly createdAt: string;\n}',
   },
   {
     name: 'FiberState',
@@ -15140,6 +15165,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'UserMessage',
     declaration: 'export interface UserMessage extends MessageBase {\n    readonly role: \'user\';\n}',
+  },
+  {
+    name: 'UworkFeedbackCategory',
+    declaration: 'export type UworkFeedbackCategory = \'bug\' | \'usage\' | \'suggestion\' | \'account\' | \'model\' | \'other\';',
   },
   {
     name: 'VerifiedWebhookDelivery',

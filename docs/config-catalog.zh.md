@@ -6636,6 +6636,25 @@ export interface OnlineSource {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-uwork-experts -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-uwork-feedback -->
+<a id="deepseek-aidsh-uwork-feedback"></a>
+
+## `@deepseek-ai/dsh-uwork-feedback`
+
+- `inject`: `uworkIdentity`
+- `source`: [`packages/boot/uwork-feedback/src/index.ts`](../packages/boot/uwork-feedback/src/index.ts)
+
+```ts config-catalog
+/** Deployment choices for the feedback service. The issuer owns the account endpoints. */
+export interface Config {
+  /** HTTPS origin of the configured enterprise identity issuer. */
+  readonly apiBaseUrl: string
+  /** HTTP deadline in milliseconds, including the response body and excluding account verification. */
+  readonly timeoutMs: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-uwork-feedback -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-uwork-gateway-service -->
 <a id="deepseek-aidsh-uwork-gateway-service"></a>
 
@@ -7135,6 +7154,7 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-uwork-conversation` | — | [`packages/client/ui-uwork-conversation/src/index.ts`](../packages/client/ui-uwork-conversation/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-uwork-enterprise` | — | [`packages/client/ui-uwork-enterprise/src/index.ts`](../packages/client/ui-uwork-enterprise/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-uwork-experts` | — | [`packages/client/ui-uwork-experts/src/index.ts`](../packages/client/ui-uwork-experts/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-uwork-feedback` | — | [`packages/client/ui-uwork-feedback/src/index.ts`](../packages/client/ui-uwork-feedback/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-uwork-interactions` | — | [`packages/client/ui-uwork-interactions/src/index.ts`](../packages/client/ui-uwork-interactions/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-uwork-mobile` | — | [`packages/client/ui-uwork-mobile/src/index.ts`](../packages/client/ui-uwork-mobile/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-uwork-usage` | — | [`packages/client/ui-uwork-usage/src/index.ts`](../packages/client/ui-uwork-usage/src/index.ts) |

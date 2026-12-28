@@ -50,7 +50,7 @@
       name: '@deepseek-ai/dsh-uwork-enterprise'
       config:
         apiBaseUrl: https://pivot.ucas.com.cn:23090
-        attemptTimeoutMs: 10000
+        attemptTimeoutMs: 300000
         defaultOrgId: a1d155cb-7e9f-46ef-babb-ac296faac7a0
         organizations:
           - orgId: a1d155cb-7e9f-46ef-babb-ac296faac7a0
@@ -90,6 +90,12 @@
       name: '@deepseek-ai/dsh-uwork-mobile'
     - id: ui-uwork-mobile
       name: '@deepseek-ai/dsh-client-ui-uwork-mobile'
+    - id: uwork-feedback
+      name: '@deepseek-ai/dsh-uwork-feedback'
+      config:
+        apiBaseUrl: https://pivot.ucas.com.cn:23090
+    - id: ui-uwork-feedback
+      name: '@deepseek-ai/dsh-client-ui-uwork-feedback'
     - id: uwork-gateway-service
       name: '@deepseek-ai/dsh-uwork-gateway-service'
       config:

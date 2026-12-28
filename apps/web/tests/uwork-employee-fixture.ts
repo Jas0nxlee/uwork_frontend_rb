@@ -34,6 +34,7 @@ export async function employeeFixture(issuer = 'https://issuer.uwork.example.com
   const requestedModels: string[] = []
   const replies: Array<{ text: string; finish: 'length' | 'stop' } | 'wait'> = []
   const requests: Array<{ max_tokens?: number; messages: readonly { role: string; content: unknown }[] }> = []
+  const feedback: unknown[] = []
   const originalFetch = globalThis.fetch
   const fixture = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
@@ -41,6 +42,16 @@ export async function employeeFixture(issuer = 'https://issuer.uwork.example.com
     // External HTTPS protocol fixture only. The real app transport and unrelated requests remain real.
     if (url.hostname === distribution.host) return catalog ? catalog(input, init) : response({}, 503)
     if (url.origin === issuer || url.origin === 'https://issuer.uwork.example.com') {
+      if (url.pathname === '/api/me/feedback') {
+        if (url.origin !== issuer || init?.method !== 'POST' || new Headers(init.headers).get('authorization') !== 'Bearer ' + token) {
+          return response({}, 401)
+        }
+        if (typeof init.body !== 'string') return response({}, 400)
+        feedback.push(JSON.parse(init.body))
+        return response({ ticket: {
+          id: 1, ticketNo: 'TEST-0001', status: 'open', category: 'bug', createdAt: '2026-01-01T00:00:00Z',
+        } }, 201)
+      }
       if (url.pathname.startsWith('/api/client/remote-devices/')) {
         if (init?.method === 'DELETE') options.directoryDeletes++
         return response({})
@@ -101,7 +112,7 @@ export async function employeeFixture(issuer = 'https://issuer.uwork.example.com
     }
   })
   const overlay = join(captures, 'fixture.yml')
-  await writeFile(overlay, `- id: uwork-experts\n  config:\n    online:\n      source: oss\n- id: uwork-enterprise\n  config:\n    apiBaseUrl: ${issuer}\n    defaultOrgId: synthetic-org\n    observationIntervalMs: 20\n    organizations:\n      - orgId: synthetic-org\n        corpId: synthetic-corp\n        agentId: "123"\n        label: ${JSON.stringify(orgName)}\n        callbackUrl: ${issuer}/callback\n- id: uwork-gateway-service\n  config:\n    apiBaseUrl: https://issuer.uwork.example.com\n    allowedModelEndpointOrigins: [https://models.uwork.example.com]\n- id: uwork-model-provisioning\n  config:\n    gatewayApiBaseUrl: https://issuer.uwork.example.com\n    allowedModelEndpointOrigins: [https://models.uwork.example.com]\n    preferredModels: [synthetic-model]\n    modelCatalog:\n      - id: synthetic-model\n        contextWindow: 1048576\n        maxOutputTokens: 65536\n        inputModalities: [text, image]\n        supportsTools: true\n        supportsReasoning: true\n        reasoningLevels: [low, high, max]\n        thinkingFormat: deepseek\n      - id: synthetic-alternate\n        contextWindow: 1000000\n        maxOutputTokens: 32768\n        inputModalities: [text, image]\n        supportsTools: true\n        supportsReasoning: true\n        reasoningLevels: [low, medium, high, xhigh, max]\n- id: uwork-mobile\n  config:\n    deviceName: Test computer\n    refreshMs: 300\n`)
+  await writeFile(overlay, `- id: uwork-experts\n  config:\n    online:\n      source: oss\n- id: uwork-enterprise\n  config:\n    apiBaseUrl: ${issuer}\n    defaultOrgId: synthetic-org\n    observationIntervalMs: 20\n    organizations:\n      - orgId: synthetic-org\n        corpId: synthetic-corp\n        agentId: "123"\n        label: ${JSON.stringify(orgName)}\n        callbackUrl: ${issuer}/callback\n- id: uwork-feedback\n  config:\n    apiBaseUrl: ${issuer}\n- id: uwork-gateway-service\n  config:\n    apiBaseUrl: https://issuer.uwork.example.com\n    allowedModelEndpointOrigins: [https://models.uwork.example.com]\n- id: uwork-model-provisioning\n  config:\n    gatewayApiBaseUrl: https://issuer.uwork.example.com\n    allowedModelEndpointOrigins: [https://models.uwork.example.com]\n    preferredModels: [synthetic-model]\n    modelCatalog:\n      - id: synthetic-model\n        contextWindow: 1048576\n        maxOutputTokens: 65536\n        inputModalities: [text, image]\n        supportsTools: true\n        supportsReasoning: true\n        reasoningLevels: [low, high, max]\n        thinkingFormat: deepseek\n      - id: synthetic-alternate\n        contextWindow: 1000000\n        maxOutputTokens: 32768\n        inputModalities: [text, image]\n        supportsTools: true\n        supportsReasoning: true\n        reasoningLevels: [low, medium, high, xhigh, max]\n- id: uwork-mobile\n  config:\n    deviceName: Test computer\n    refreshMs: 300\n`)
   const launch = async (restoreFrom?: { storage: string; sessions: string }) => {
     const result = await launchWebScaffold({
       extraInstallAnchors: [join(bundle, 'package.json')], extraOverlayPath: [join(bundle, 'cordis.patch.yml'), overlay],
@@ -139,6 +150,7 @@ export async function employeeFixture(issuer = 'https://issuer.uwork.example.com
     return launch({ sessions, storage })
   }
   return {
-    scaffold, captures, options, plan, token, requestedModels, replies, requests, creates: () => creates, resources, restart, signIn,
+    scaffold, captures, options, plan, token, requestedModels, replies, requests, feedback,
+    creates: () => creates, resources, restart, signIn,
   }
 }
