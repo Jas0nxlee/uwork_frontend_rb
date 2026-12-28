@@ -406,7 +406,11 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       ? await this.workspaces.initializeDefault(navigation)
       : this.workspaces.list.getSnapshot().items.find(item => item.sessionIds.includes(sessionId))
     if (navigation.aborted) return
-    if (workspace === undefined) throw new Error(this.ctx.locale.bind('workspace')('draft.workspaceRequired'))
+    if (workspace === undefined) {
+      throw /* plain-error: The UI shows the localized workspace precondition directly. */ new Error(
+        this.ctx.locale.bind('workspace')('draft.workspaceRequired'),
+      )
+    }
     await this.openFresh(navigation, workspace.workspaceId, source, agentPreset,
       source && ((id) => { this.moveBlankDraft(source, id) }))
   }
@@ -515,7 +519,9 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   private draftPreparationFailed(): never {
-    throw new Error(this.ctx.locale.bind('workspace')('draft.initializationFailed'))
+    throw /* plain-error: The UI shows the localized draft failure directly. */ new Error(
+      this.ctx.locale.bind('workspace')('draft.initializationFailed'),
+    )
   }
 
   async archiveSession(sessionId: SessionId, options: { readonly stopActivity?: boolean } = {}): Promise<void> {

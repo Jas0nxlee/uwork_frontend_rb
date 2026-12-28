@@ -14,11 +14,20 @@ type Props = PropsRuntime<'shell.overlay'> & PropsLocale<'uworkExperts'> & Injec
 export function RecallDialog({ useRecallState, close, confirm, chinese, t }: Props) {
   const state = useRecallState(value => value)
   if (state.phase === 'closed') return null
-  const name = 'offer' in state ? (chinese() ? state.offer.name : state.offer.nameEn) : undefined
+  function offerName(): string | undefined {
+    if (!('offer' in state)) return undefined
+    return chinese() ? state.offer.name : state.offer.nameEn
+  }
+  const name = offerName()
   const busy = state.phase === 'saving'
+  function descriptionKey(): Parameters<typeof t>[0] {
+    if (state.phase === 'error') return state.reason
+    if (state.phase === 'loading') return 'loading'
+    return 'recallHint'
+  }
   return <Modal open onClose={close} closeLabel={t('close')}
     title={name ? t('recallTitle', { name }) : t('recall')}
-    description={t(state.phase === 'error' ? state.reason : state.phase === 'loading' ? 'loading' : 'recallHint')}
+    description={t(descriptionKey())}
     footer={<>
       <Button variant="outline" disabled={busy} onClick={close}>{t(state.phase === 'error' ? 'close' : 'keepSummoned')}</Button>
       {name && <Button variant="primary" disabled={busy} onClick={confirm}>{t(busy ? 'waiting' : 'confirmRecall')}</Button>}

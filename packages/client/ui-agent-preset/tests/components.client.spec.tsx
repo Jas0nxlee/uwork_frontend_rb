@@ -7,7 +7,7 @@
  * the choice is only offered before a turn starts under the recorded preset.
  */
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bindSnapshotSelector, responsiveHooks, type ResponsiveHookOptions } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -67,6 +67,7 @@ function renderSeat(
   session?: { id: string; retainInfo: SessionRetainInfo | undefined },
   enabled = true,
   responsive: ResponsiveHookOptions = {},
+  recall?: (preset: string) => void,
 ) {
   const store = createSnapshotStore<AgentPresetSeatState>({ ...SEAT_READY, ...state })
   const developerTools = createSnapshotStore(enabled)
@@ -78,8 +79,10 @@ function renderSeat(
       }
     }),
   }
+  const recallAction = recall === undefined ? {} : { recall: vi.fn(recall) }
   const props = {
     ...actions,
+    ...recallAction,
     ...responsiveHooks(responsive),
     sessionId: session === undefined ? undefined : brandString<SessionId>(session.id),
     useDeveloperTools: bindSnapshotSelector(developerTools),
@@ -90,7 +93,7 @@ function renderSeat(
     t: translate,
   } as AgentPresetSeatProps
   render(<AgentPresetSeat {...props} />)
-  return { ...actions, developerTools, store }
+  return { ...actions, ...recallAction, developerTools, store }
 }
 
 /** One Session summary as the composer chip and the header label read it. */
@@ -197,6 +200,34 @@ describe('the new-session chip', () => {
     ])
     fireEvent.click(screen.getByRole('menuitem', { name: /^Planner/ }))
     expect(actions.select).toHaveBeenCalledWith(SECOND_EXPERT.id)
+  })
+
+  it('offers recall beside each expert without selecting it', () => {
+    const recall = vi.fn()
+    const actions = renderSeat(EXPERT_SEAT, undefined, undefined, false, {}, recall)
+    fireEvent.click(screen.getByRole('button', { name: EXPERT.name }))
+    const group = screen.getByRole('group', { name: EXPERT.name })
+    expect(group.textContent).toContain(en.recallExpert)
+    fireEvent.click(within(group).getByRole('menuitem', { name: en.recallExpert }))
+    expect(recall).toHaveBeenCalledExactlyOnceWith(EXPERT.id)
+    expect(actions.select).not.toHaveBeenCalled()
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: EXPERT.name }))
+    fireEvent.click(within(screen.getByRole('group', { name: EXPERT.name })).getByRole('menuitem', { name: new RegExp('^' + EXPERT.name) }))
+    expect(actions.select).toHaveBeenCalledExactlyOnceWith(EXPERT.id)
+  })
+
+  it('groups experts alone under their own heading with no modes separator', () => {
+    renderSeat({ current: EXPERT.id, options: [EXPERT, SECOND_EXPERT] }, undefined, undefined, false)
+    fireEvent.click(screen.getByRole('button', { name: EXPERT.name }))
+    const menu = screen.getByRole('menu')
+    expect(menu.textContent).toContain(en.myExperts)
+    expect(menu.textContent).not.toContain(en.generalModes)
+  })
+
+  it('falls back to the managed preset id when it has no name', () => {
+    renderSeat({ managed: { id: 'locked', description: 'Managed elsewhere' } })
+    expect(screen.getByText('locked')).toBeTruthy()
   })
 
   it('keeps unrelated managed presets read-only and omits empty expert groups', () => {

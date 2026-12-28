@@ -1760,7 +1760,11 @@ async function main(): Promise<void> {
         },
         skip: enterWorkspace,
       }, (window) => { nativeAuthorization.attach(window) })
-      if (window.isDestroyed()) throw new Error('desktop welcome: window closed during startup')
+      if (window.isDestroyed()) {
+        throw /* plain-error: The startup handler reports this window lifecycle failure directly. */ new Error(
+          'desktop welcome: window closed during startup',
+        )
+      }
       welcomeWindow = window
       // Keep the workspace available until the shared window has loaded successfully.
       const fromWorkspace = reopen && enteredWorkspace && !isQuitting() && !recovery.active

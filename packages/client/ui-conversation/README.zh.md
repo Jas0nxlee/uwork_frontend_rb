@@ -1,5 +1,6 @@
 ---
 description: "Target-neutral 对话装配与浏览器 shell：事件和视图注册表、逐会话 binding、输入状态、slot 与临时 composer takeover。"
+
 kind: "package-reference"
 ---
 
@@ -189,6 +190,7 @@ Send 和 Stop 按钮禁用时不显示提示气泡，轮次在队列为空时结
 
 ```ts type-equiv
 /** Owner values used to elect a composer takeover. */
+
 interface ComposerChainProps {
   /** Current Session identity used by temporary business-owned entries. */
   sessionId: SessionId | undefined
@@ -203,7 +205,9 @@ interface ComposerChainProps {
 
 ```tsx
 import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
+
 import type { ChainSelect, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 interface Request {

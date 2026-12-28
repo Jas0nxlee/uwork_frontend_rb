@@ -30,13 +30,14 @@ export function decodeMessage(message: Buffer): { header: unknown[]; value: unkn
   let remaining = MAX_NODES
   function int32() {
     let n = 0
-    for (let shift = 0; shift < 32; shift += 7) {
+    for (let shift = 0; shift < 28; shift += 7) {
       const byte = message.readUInt8(offset++)
-      if (shift === 28 && byte > 15) invalid()
       n |= (byte & 127) << shift
       if (byte < 128) return n
     }
-    return invalid()
+    const last = message.readUInt8(offset++)
+    if (last > 15) invalid()
+    return n | (last << 28)
   }
   function read(depth: number): unknown {
     if (depth > MAX_DEPTH || --remaining < 0) invalid()

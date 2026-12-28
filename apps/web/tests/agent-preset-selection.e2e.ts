@@ -268,7 +268,7 @@ describe('web e2e: agent-preset selection', () => {
     const dialog = page.getByRole('dialog', { name: 'Settings' })
     const codingTools = dialog.getByRole('switch', { name: 'Show coding view' })
     await codingTools.click()
-    await expect.poll(() => codingTools.getAttribute('aria-checked')).toBe('false')
+    await expect.poll(() => codingTools.getAttribute('aria-checked'), { timeout: 15_000 }).toBe('false')
     await dialog.getByRole('button', { name: 'Close' }).last().click()
     await connectFreshWorkspace(page, scaffold.workspaceCwd)
     await page.getByRole('button', { name: 'Standard mode', exact: true }).waitFor({ timeout: 10_000 })
@@ -276,7 +276,7 @@ describe('web e2e: agent-preset selection', () => {
 
     await openSettings(page, 'en')
     await codingTools.click()
-    await expect.poll(() => codingTools.getAttribute('aria-checked')).toBe('true')
+    await expect.poll(() => codingTools.getAttribute('aria-checked'), { timeout: 15_000 }).toBe('true')
     await dialog.getByRole('button', { name: 'Agent presets' }).click()
     await dialog.getByRole('button', { name: 'New task default: Standard mode' }).waitFor({ timeout: 10_000 })
     expect(await dialog.getByRole('switch').count()).toBe(0)

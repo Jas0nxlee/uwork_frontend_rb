@@ -1,12 +1,17 @@
 /** Direct-session ownership survives a restart and cannot transfer across sign-ins. */
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session'
-import { ExpertStore, employeeScope, presetName } from '../src/ownership.ts'
+import type { IdentityGeneration, IdentityState, OrganizationId } from '@deepseek-ai/dsh-uwork-enterprise/types'
+import { ExpertStore, employeeScope, libraryScope, presetName } from '../src/ownership.ts'
 import type { ExpertId } from '../src/types.ts'
+
+vi.mock('node:fs/promises', { spy: true })
 
 const owner = employeeScope({ orgId: 'engineering', userId: 'employee-a' })
 const other = employeeScope({ orgId: 'engineering', userId: 'employee-b' })
@@ -83,4 +88,31 @@ it.each([true, false])('recalls only the confirmed revision and keeps enrollment
   expect(await restored.belongsTo(sessionId, owner)).toBe(true)
   await restored.save(owner, expert, undefined, { revision: 3 }, signal)
   expect((await restored.read(owner)).items[expert]?.revision).toBe(3)
+})
+
+it('resolves the personal library for signed-out and offline states and refuses restoration', () => {
+  expect(libraryScope({ status: 'signed-out' })).toBe('personal')
+  expect(libraryScope({ status: 'offline' })).toBe('personal')
+  expect(() => libraryScope({ status: 'restoring' })).toThrow(expect.objectContaining({ reason: 'changed' }))
+  const authenticated: IdentityState = {
+    status: 'authenticated', orgId: brandString<OrganizationId>('engineering'), userId: 'employee-a',
+    name: 'Employee A', expiresAt: 10, generation: brandString<IdentityGeneration>('generation-a'),
+  }
+  expect(libraryScope(authenticated)).toBe(employeeScope({ orgId: 'engineering', userId: 'employee-a' }))
+})
+
+it('reports an enrollment write failure that is not an existing owner', async () => {
+  const root = await folder()
+  const store = new ExpertStore(root)
+  vi.spyOn(fsPromises, 'writeFile').mockRejectedValueOnce(Object.assign(new Error('access denied'), { code: 'EACCES' }))
+  await expect(store.enroll(sessionId, owner)).rejects.toMatchObject({ code: 'EACCES' })
+})
+
+it('reports an unreadable enrollment as a storage failure', async () => {
+  const root = await folder()
+  const owners = join(root, 'owners')
+  await mkdir(owners, { recursive: true })
+  await mkdir(join(owners, createHash('sha256').update(sessionId).digest('hex')))
+  const store = new ExpertStore(root)
+  await expect(store.belongsTo(sessionId, owner)).rejects.toMatchObject({ reason: 'storage' })
 })

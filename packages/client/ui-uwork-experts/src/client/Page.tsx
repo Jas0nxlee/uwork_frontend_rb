@@ -40,7 +40,10 @@ function Actions({ t, item, confirming, preview, busy, pending, workspace, selec
   const show = useCallback(() => { select(item.id) }, [item, select])
   const ask = useCallback(() => { confirm(item.id) }, [item, confirm])
   const approve = useCallback(() => { cancel(); install(item) }, [cancel, install, item])
-  const chat = useCallback(() => { if (workspace) start(item, workspace) }, [start, item, workspace])
+  const chat = useCallback(() => {
+    /* v8 ignore if -- the chat action stays disabled while no workspace is selected. */
+    if (workspace) start(item, workspace)
+  }, [start, item, workspace])
   const askRecall = useCallback(() => { recall(item) }, [item, recall])
   const summon = useCallback(() => { install(item) }, [install, item])
   const update = item.installedRevision !== undefined && item.revision > item.installedRevision
@@ -132,7 +135,10 @@ export function ExpertPage({ t, useExperts, useProjects, useHistory, load, insta
       <h3>{t('examples')}</h3><p>{t('promptHint')}</p>
       {details.starterPrompts.map(prompt => <button key={prompt.en} type="button" className={css.example}
         disabled={!details.preset || busy || !current}
-        onClick={() => { if (current) start(details, current.workspaceId, prompt[lang]) }}>{prompt[lang]}</button>)}
+        onClick={() => {
+          /* v8 ignore if -- the example button stays disabled while no workspace is selected. */
+          if (current) start(details, current.workspaceId, prompt[lang])
+        }}>{prompt[lang]}</button>)}
       {conversations.length > 0 && <><h3>{t('tasks')}</h3>{conversations.map(item => item &&
         <button key={item.id} className={css.example} type="button"
           onClick={() => { resume(item.id) }}>{item.title || t('untitled')}</button>)}</>}

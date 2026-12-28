@@ -130,3 +130,20 @@ describe('UWork phone conversation projection', () => {
     expect(total).toBeLessThanOrEqual(96 * 1024)
   })
 })
+
+describe('UWork phone projection edge cases', () => {
+  test('reports an error phase and omits an empty model selection', () => {
+    const failed = snapshot({ status: Status.Error, messages: [user, reply] })
+    expect(failed.control).toMatchObject({ phase: 'error', sessionEnded: false, canStop: false })
+    expect(failed.rows.window.at(-1)).toMatchObject({ kind: 'assistantText', state: 'complete' })
+    const unconfigured = conversationSnapshot(session, '', 'epoch', 2, false)
+    expect(unconfigured.config).not.toHaveProperty('modelSelection')
+  })
+
+  test('stops without a turn id when the message page has no identifiable row', () => {
+    const anonymous: CoworkMessage = { ...reply }
+    Reflect.deleteProperty(anonymous, 'id')
+    const result = snapshot({ messages: [anonymous] })
+    expect(result.rows).toEqual({ window: [], totalCount: 0, firstRowId: null })
+  })
+})

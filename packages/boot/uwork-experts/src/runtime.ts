@@ -209,6 +209,7 @@ export class ExpertRuntime {
         })
         return { name: child.name, expert: role.pack.expert.name }
       } finally {
+        /* v8 ignore next -- the count is incremented before this try, so cleanup always reads it. */
         const pending = (this.delegating.get(role.preset) ?? 1) - 1
         if (pending) this.delegating.set(role.preset, pending)
         else this.delegating.delete(role.preset)

@@ -387,6 +387,26 @@ describe('the new-session chip controller', () => {
     expect(writes).toEqual([{ ns: 'select', ops: 'minimal' }])
   })
 
+  it('clears a managed composition when a later roster no longer locks the Session', async () => {
+    const presets = [
+      { id: 'standard', isDefault: true },
+      { id: 'account-locked', isDefault: false },
+    ]
+    let answer: { presets: typeof presets; managed?: { id: string; name: string; isDefault: boolean }[] } = {
+      presets, managed: [{ id: 'account-locked', name: 'Locked role', isDefault: false }],
+    }
+    const controller = chip([], {
+      id: 's1' as SessionId,
+      blank: true,
+      projectionValues: { agentPreset: 'account-locked' },
+    }, { list: () => Promise.resolve({ ok: true as const, value: answer } as ReturnType<typeof remoteRoster>) })
+    await controller.load()
+    expect(controller.store.getSnapshot().managed).toMatchObject({ id: 'account-locked', name: 'Locked role' })
+    answer = { presets }
+    await controller.load()
+    expect(controller.store.getSnapshot().managed).toBeNull()
+  })
+
   it('drops the stage against a session that already started', async () => {
     const writes: Recorded[] = []
     const controller = chip(ROSTER, {

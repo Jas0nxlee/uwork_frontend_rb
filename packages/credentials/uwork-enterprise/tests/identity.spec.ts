@@ -12,7 +12,9 @@ import { parseConfiguration, parseHandoff, parseIdentity, request } from '../src
 
 const config = { apiBaseUrl: 'https://issuer.example', organizations: [{ orgId: 'org', corpId: 'corp-id', agentId: '123', callbackUrl: 'https://callback.example/callback', label: 'Organization' }], defaultOrgId: 'org', observationIntervalMs: 10 }
 const key = credentialKey('uwork-enterprise', 'identity')
-const token = (user = 'user') => `${Buffer.from('{}').toString('base64url')}.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600, user })).toString('base64url')}.signature`
+// One load-time expiry keeps token comparisons deterministic across a second boundary.
+const tokenExpiry = Math.floor(Date.now() / 1000) + 3600
+const token = (user = 'user') => `${Buffer.from('{}').toString('base64url')}.${Buffer.from(JSON.stringify({ exp: tokenExpiry, user })).toString('base64url')}.signature`
 const auth = (user = 'user', org = 'org') => ({ token: token(user), user: { id: user, org_id: org, name: 'Employee' } })
 const reply = (body: unknown, status = 200) => new Response(
   status === 202 || status === 404 || status === 500 || status === 401 ? null : JSON.stringify(body), { status },
@@ -77,6 +79,10 @@ it('strictly validates configuration and callback allowlists', () => {
     expect(() => parseConfiguration({ ...config, ...invalid })).toThrow()
   }
   for (const invalid of [ { ...config, extra: 1 }, { ...config, apiBaseUrl: 'http://issuer.example' }, { ...config, apiBaseUrl: 'https://issuer.example/path' }, { ...config, defaultOrgId: 'other' }, { ...config, organizations: [...config.organizations, ...config.organizations] }, { ...config, organizations: [{ ...config.organizations[0], callbackUrl: 'https://callback.example/path?injected=1' }] }, { ...config, requestTimeoutMs: 0 } ]) expect(() => parseConfiguration(invalid)).toThrow()
+})
+it('publishes the canonical issuer origin for Host capability verification', async () => {
+  const ctx = await harness()
+  expect(ctx.uworkIdentity.issuerOrigin()).toBe('https://issuer.example')
 })
 it('validates issuer organization, JWT expiry and handoff bounds', () => {
   expect(parseIdentity(auth(), 'org', Date.now()).userId).toBe('user')
@@ -181,6 +187,14 @@ it('restores stored grants only after server verification and matching user', as
   vi.stubGlobal('fetch', vi.fn(async () => reply(null, 401)))
   expect(await ctx.uworkIdentity.restoreSession()).toEqual({ status: 'signed-out' })
 })
+it('propagates storage failures during restoration without scheduling recovery', async () => {
+  const ctx = await harness()
+  await ctx.credentials.modifyRecord(key, async () => ({ kind: 'grant', payload: {
+    version: 1, state: 'session', generation: '38ee29a6-768c-42ab-8ff6-b069429d7fb3', orgId: 'org', userId: 'user', token: token(),
+  } }))
+  vi.spyOn(ctx.credentials, 'modifyRecord').mockRejectedValueOnce(new Error('storage unavailable'))
+  await expect(ctx.uworkIdentity.restoreSession()).rejects.toThrow('storage unavailable')
+})
 async function savedIdentity() {
   const ctx = await harness()
   const record = await ctx.credentials.modifyRecord(key, async () => ({ kind: 'grant', payload: {
@@ -231,6 +245,30 @@ it.each([401, 403])('stops automatic restoration on HTTP %i and forgets the reje
   expect(await ctx.credentials.readRecord(key)).toMatchObject({ payload: { state: 'empty' } })
   expect(await identity.getState()).toEqual({ status: 'signed-out' })
   expect(fetcher).toHaveBeenCalledTimes(2)
+})
+
+it('withdraws scheduled recovery when another Host signs out before the retry', async () => {
+  const { ctx, identity, fetcher } = await savedIdentity()
+  fetcher.mockResolvedValueOnce(reply(null, 503))
+  expect(await identity.getState()).toEqual({ status: 'offline' })
+  await ctx.credentials.modifyRecord(key, async () => ({ kind: 'grant', payload: {
+    version: 1, state: 'empty', generation: '38ee29a6-768c-42ab-8ff6-b069429d7fb3',
+  } }))
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(await identity.getState()).toEqual({ status: 'signed-out' })
+  expect(fetcher).toHaveBeenCalledOnce()
+})
+
+it('reports a permanent verification failure from a scheduled recovery', async () => {
+  const { ctx, identity, fetcher } = await savedIdentity()
+  fetcher.mockResolvedValueOnce(reply(null, 503)).mockResolvedValueOnce(reply(null, 400))
+  expect(await identity.getState()).toEqual({ status: 'offline' })
+  const warning = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+  const states: string[] = []
+  ctx.on('uwork-identity/changed', (state) => { states.push(state.status) })
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(warning).toHaveBeenCalledWith('Enterprise session could not be verified. Check the account settings and sign in again.')
+  expect(states.at(-1)).toBe('signed-out')
 })
 
 it.each(['logout', 'dispose'] as const)('cancels a pending retry on %s and ignores a late success', async (action) => {

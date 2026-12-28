@@ -1,5 +1,6 @@
 ---
 description: "Target-neutral conversation assembly and browser shell: event and view registries, per-session bindings, input state, slots, and temporary composer takeovers."
+
 kind: "package-reference"
 ---
 
@@ -189,6 +190,7 @@ The task panel keeps its heading and task text on one column, using equal leadin
 
 ```ts type-equiv
 /** Owner values used to elect a composer takeover. */
+
 interface ComposerChainProps {
   /** Current Session identity used by temporary business-owned entries. */
   sessionId: SessionId | undefined
@@ -203,7 +205,9 @@ A business package may install one entry only while a Remote waterfall request i
 
 ```tsx
 import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
+
 import type { ChainSelect, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 interface Request {

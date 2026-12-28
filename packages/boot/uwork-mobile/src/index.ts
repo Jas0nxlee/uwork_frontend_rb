@@ -176,6 +176,7 @@ export default class MobileControl extends TypertRemoteService {
       if (!signal.aborted) this.failure = { generation: auth.generation, deviceName: this.deviceName,
         status: MobileStatus.Failed, enabled: false, detail: MobileFailure.Session }
     } finally {
+      /* v8 ignore next -- replacements await this done promise, so only the owning attempt can still be current. */
       if (this.current === attempt) this.current = undefined
       attempt.started.resolve()
     }

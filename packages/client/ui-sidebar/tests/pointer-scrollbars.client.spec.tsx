@@ -46,14 +46,11 @@ function mountColumn(): { column: HTMLElement; quiet: () => boolean } {
       {...responsiveHooks()} {...themeHooks()}
       startSession={vi.fn()} toggleSidebar={vi.fn()} trackEntryClick={vi.fn()} t={t}
       renderFactorySlot={() => null}
-      renderSlot={((key: string, owner: SidebarSectionOwnerProps, options: {
-        children?: React.ReactNode
-        hookContext: SidebarSectionHookContext
-      }) => {
-        if (key === 'sidebar.frame') return options.children
-        return key === 'sidebar.workspaces'
-          ? <div ref={options.hookContext.useSectionScroller().bindScrollerRef} data-testid="region" data-wide={owner.wide} />
-          : null
+      renderSlot={((key: string, owner: SidebarSectionOwnerProps,
+        options?: { children?: React.ReactNode; hookContext?: SidebarSectionHookContext }) => {
+        if (key === 'sidebar.frame') return options?.children
+        if (key !== 'sidebar.workspaces') return null
+        return <div ref={options?.hookContext?.useSectionScroller().bindScrollerRef} data-testid="region" data-wide={owner.wide} />
       }) as SidebarRootComponentProps['renderSlot']}
     />,
   )

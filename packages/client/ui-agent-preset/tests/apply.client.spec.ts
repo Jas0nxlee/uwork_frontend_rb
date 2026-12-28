@@ -1381,6 +1381,47 @@ describe('expert navigation', () => {
     } finally { await b.ctx.fiber.dispose() }
   })
 
+  it('publishes the recall request for an expert and keeps a non-Error refusal text', async () => {
+    const b = await analyticsBench({ managed }, { preset: expert.id, blank: true })
+    const requested: string[] = []
+    b.ctx.on('agent-preset/recall-requested', (preset) => { requested.push(preset) })
+    try {
+      expect(typeof b.seat.recall).toBe('function')
+      b.seat.recall?.(expert.id)
+      expect(requested).toEqual([expert.id])
+      b.navigation.switchPreset.mockRejectedValueOnce('plain refusal')
+      await expect(b.seat.select('missing-preset')).resolves.toBe('plain refusal')
+      expect(b.seat.hooks.agentPresetSeat.getSnapshot().error).toEqual({
+        reason: 'plain refusal', preset: { id: 'missing-preset' },
+      })
+    } finally { await b.ctx.fiber.dispose() }
+  })
+
+  it('shows a non-expert managed composition read-only and keeps expert roles in the list', async () => {
+    const lockedRole = { id: 'account-locked', name: 'Locked role', isDefault: false }
+    const locked = await analyticsBench({ managed: [...managed, lockedRole] }, { preset: 'account-locked', blank: true })
+    try {
+      expect(locked.seat.hooks.agentPresetSeat.getSnapshot()).toMatchObject({
+        managed: { id: 'account-locked', name: 'Locked role' },
+      })
+      expect(locked.seat.hooks.agentPresetSeat.getSnapshot().options.some(row => row.expert)).toBe(true)
+    } finally { await locked.ctx.fiber.dispose() }
+    const expertRole = await analyticsBench({ managed }, { preset: expert.id, blank: true })
+    try {
+      expect(expertRole.seat.hooks.agentPresetSeat.getSnapshot().managed ?? null).toBeNull()
+      expect(expertRole.seat.hooks.agentPresetSeat.getSnapshot().options.some(row => row.expert)).toBe(true)
+    } finally { await expertRole.ctx.fiber.dispose() }
+  })
+
+  it('keeps a managed lock for a Session that records no preset', async () => {
+    const locked = await analyticsBench({ managed: [{ id: 'account-locked', name: 'Locked role', isDefault: false }] }, { blank: true })
+    try {
+      const snapshot = locked.seat.hooks.agentPresetSeat.getSnapshot()
+      expect(snapshot.managed ?? null).toBeNull()
+      expect(snapshot.options.some(row => row.expert)).toBe(false)
+    } finally { await locked.ctx.fiber.dispose() }
+  })
+
   it('ignores repeat and pending selections and retains the named expert if switching fails', async () => {
     const b = await analyticsBench({ managed }, { preset: expert.id, blank: true })
     try {

@@ -130,7 +130,11 @@ export class InputHub implements SessionInputResolver {
     const from = this.shell(source)
     if (from.snapshot.phase !== 'plain' && from.snapshot.phase !== 'claimed') return
     const binding = this.sessions().binding(target)
-    if (binding === undefined) throw new Error(`ui-conversation: session "${target}" resolved no binding`)
+    if (binding === undefined) {
+      throw /* plain-error: A resolved target must already have a Session binding. */ new Error(
+        `ui-conversation: session "${target}" resolved no binding`,
+      )
+    }
     const next = this.shellFor(binding)
     const draft = from.draftSnapshot
     const attachmentIds = from.snapshot.attachmentIds

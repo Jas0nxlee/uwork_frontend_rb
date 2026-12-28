@@ -322,9 +322,9 @@ export class MobileTasks {
     await this.write(async () => {
       permit.assertCurrent()
       const creating = 'cwd' in turn
-      const task = creating ? undefined : this.current(turn.sessionId) ?? denied()
-      const path = creating ? turn.cwd : task?.view.cwd ?? denied()
-      const project = this.workspaces.get(path)
+      const task = creating ? undefined : this.current(turn.sessionId)
+      const path = creating ? turn.cwd : task?.view.cwd
+      const project = path && this.workspaces.get(path)
       if (!project || (task && project.id !== task.workspaceId)
         || (await this.ctx.workspaceRegistry.environments.unavailable([{ kind: 'dir', path }])).length) denied()
       const route = await modelRoute(this.ctx, this.signal)

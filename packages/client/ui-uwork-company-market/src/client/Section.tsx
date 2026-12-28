@@ -60,6 +60,7 @@ export function CompanyMarketSection({
   const refresh = useCallback(() => { load(state.text, state.page) }, [load, state.page, state.text])
   const previous = useCallback(() => { load(state.text, page - 1) }, [load, page, state.text])
   const next = useCallback(() => {
+    /* v8 ignore if -- the next-page button stays disabled while no next page exists. */
     if (nextPage !== null) load(state.text, nextPage)
   }, [load, nextPage, state.text])
   return <section className={css.section} aria-label={t('title')} aria-busy={state.status === 'loading'}>

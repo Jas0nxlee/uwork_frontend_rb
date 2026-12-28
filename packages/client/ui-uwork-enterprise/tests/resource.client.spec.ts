@@ -83,3 +83,24 @@ it.each(['identity-failed', 'signed-out', 'new-host', 'aborted-identity', 'ident
   expect(values).toMatchObject(kind === 'aborted-identity' ? [] : [{ ok: false }])
   expect(h.proof.settled).not.toHaveBeenCalled()
 })
+it.each(['aborted-get-state', 'aborted-refresh', 'aborted-refresh-throw'] as const)('stops a model read when the holder aborts during %s', async (kind) => {
+  const h = bench()
+  h.models.refresh.mockResolvedValue({ ok: true, value: { status: 'ready', provider: 'managed', modelIds: [], needsModelSelection: false } })
+  const models = { ...h.models, createManagedKey: vi.fn(), getState: vi.fn(async () => {
+    h.controller.abort()
+    return { ok: true as const, value: { status: 'ready' as const, provider: 'managed', modelIds: ['m'], needsModelSelection: false } }
+  }) }
+  const proof = { ...h.proof, reuseReady: kind === 'aborted-get-state' }
+  if (kind === 'aborted-refresh') h.models.refresh.mockImplementation(async () => {
+    h.controller.abort()
+    return { ok: true as const, value: { status: 'pending' as const } }
+  })
+  if (kind === 'aborted-refresh-throw') h.models.refresh.mockImplementation(async () => {
+    h.controller.abort()
+    throw new Error('private')
+  })
+  const values = await collect(openModels(models as never, true, h.controller.signal, proof))
+  expect(values).toEqual([])
+  expect(h.proof.settled).not.toHaveBeenCalled()
+  if (kind !== 'aborted-get-state') expect(models.refresh).toHaveBeenCalledOnce()
+})

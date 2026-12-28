@@ -257,6 +257,7 @@ export default class ExpertPlaza extends TypertRemoteService {
       if (!role || role.pack.expert.revision !== revision) throw new ExpertFailure('changed')
       const id = role.pack.expert.id
       const previous = this.storedRevisions.get(id)
+      /* v8 ignore next -- activate records every active role's stored revision before mounting it. */
       if (previous === undefined) throw new ExpertFailure('changed')
       await this.runtime.change(owner, id, undefined, async () => {
         if (owner !== await this.owner()) throw new ExpertFailure('changed')

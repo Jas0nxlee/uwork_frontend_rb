@@ -8,7 +8,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { distribution, distributionKeys } from '@deepseek-ai/dsh-uwork-distribution'
 import type { IdentitySession } from '@deepseek-ai/dsh-uwork-enterprise/types'
-import { bundledExperts, publicPack, readReceipt, readTrustedReceipt, verifyCatalog, type ExpertPack, type Receipt } from '../src/catalog.ts'
+import { bundledExperts, ExpertFailure, publicPack, readReceipt, readTrustedReceipt, verifyCatalog, type ExpertPack, type Receipt } from '../src/catalog.ts'
 import { EnterpriseExperts, type ExpertIdentity } from '../src/enterprise.ts'
 import { employeeScope, ExpertStore } from '../src/ownership.ts'
 import ExpertPlaza, { type OnlineSource } from '../src/index.ts'
@@ -72,7 +72,10 @@ async function restoredOffer(directory: string, online: OnlineSource) {
 function source(respond: (url: string, init?: RequestInit) => Promise<Response>, identity?: Pick<ExpertIdentity, 'withSession'>) {
   const seen: { url: string; init?: RequestInit }[] = []
   const fetcher: typeof fetch = async (input, init) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    let url: string
+    if (typeof input === 'string') url = input
+    else if (input instanceof URL) url = input.href
+    else url = input.url
     seen.push({ url, ...(init === undefined ? {} : { init }) })
     return respond(url, init)
   }
@@ -245,6 +248,16 @@ describe('enterprise catalog', () => {
       expect(() => new EnterpriseExperts(identity, bad)).toThrow(expect.objectContaining({ code: 'UWORK_EXPERTS_CONFIG' }))
     }
     expect(new EnterpriseExperts(identity, origin + '/')).toBeInstanceOf(EnterpriseExperts)
+  })
+
+  it('maps plain, foreign-code and re-thrown download failures without trusting their text', async () => {
+    const plain = { withSession: async () => { throw new Error('plain failure') } }
+    expect(await reasonOf(source(async () => json({}), plain).experts.list(new AbortController().signal))).toBe('unavailable')
+    const foreign = { withSession: async () => { throw Object.assign(new Error('Foreign'), { isDSHRemoteError: true, code: 'other/failed', details: {} }) } }
+    expect(await reasonOf(source(async () => json({}), foreign).experts.list(new AbortController().signal))).toBe('unavailable')
+    const failureThrown = source(async () => { throw new ExpertFailure('unavailable') })
+    expect(await reasonOf(failureThrown.experts.list(new AbortController().signal))).toBe('unavailable')
+    expect(await reasonOf(failureThrown.experts.acquire(id, 1, new AbortController().signal))).toBe('unavailable')
   })
 
   it('never leaks the token or refusal prose in a failure', async () => {

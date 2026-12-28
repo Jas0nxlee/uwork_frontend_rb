@@ -20,9 +20,14 @@ function redactReplyText(text: string): string {
   }).replace(bearerToken, `Bearer ${hidden}`)
 }
 
+function assignedText(match: RegExpMatchArray): string {
+  // credentialAssignment always captures the assignment prefix.
+  return match[0].slice((match[1] as string).length)
+}
+
 function hasUnmaskedPlainText(value: string): boolean {
   for (const match of value.matchAll(credentialAssignment)) {
-    const assigned = match[0].slice(match[1]?.length ?? 0)
+    const assigned = assignedText(match)
     if (assigned && assigned !== hidden && assigned !== JSON.stringify(hidden) && assigned !== `'${hidden}'`) return true
   }
   return bearerTokenTest.test(value)
@@ -45,8 +50,7 @@ function hasUnmaskedStructured(value: unknown, depth: number): boolean {
   return false
 }
 
-function hasUnmaskedReplyTextAtDepth(value: unknown, depth: number): boolean {
-  if (typeof value !== 'string') return false
+function hasUnmaskedReplyTextAtDepth(value: string, depth: number): boolean {
   if (depth <= MAX_INSPECTION_DEPTH) {
     const trimmed = value.trim()
     if ((trimmed.startsWith('{') && trimmed.endsWith('}'))
@@ -63,22 +67,19 @@ function hasUnmaskedReplyTextAtDepth(value: unknown, depth: number): boolean {
 }
 
 /** Inspect immutable display bytes without changing the representation or its hash. */
-function hasUnmaskedReplyText(value: unknown): boolean {
+function hasUnmaskedReplyText(value: string): boolean {
   return hasUnmaskedReplyTextAtDepth(value, 0)
 }
 
+// Called only on redacted text, so an unmasked Bearer token cannot remain here.
 function earliestUnsafeOffset(value: string): number {
-  let earliest = -1
   for (const match of value.matchAll(credentialAssignment)) {
-    const assigned = match[0].slice(match[1]?.length ?? 0)
+    const assigned = assignedText(match)
     if (assigned && assigned !== hidden && assigned !== JSON.stringify(hidden) && assigned !== `'${hidden}'`) {
-      if (earliest === -1 || match.index < earliest) earliest = match.index
-      break
+      return match.index
     }
   }
-  const bearer = bearerTokenTest.exec(value)
-  if (bearer && (earliest === -1 || bearer.index < earliest)) earliest = bearer.index
-  return earliest
+  return -1
 }
 
 /** Drop any trailing fragment cut mid-redaction so truncated previews remain publication-safe. */
@@ -86,7 +87,7 @@ function trimTrailingUnsafeReplyText(value: string): string {
   let current = value.replace(/[\uD800-\uDBFF]$/u, '')
   while (current && hasUnmaskedReplyText(current)) {
     const offset = earliestUnsafeOffset(current)
-    if (offset < 0 || offset >= current.length) return ''
+    if (offset < 0) return ''
     current = current.slice(0, offset).replace(/[\uD800-\uDBFF]$/u, '')
   }
   return current
