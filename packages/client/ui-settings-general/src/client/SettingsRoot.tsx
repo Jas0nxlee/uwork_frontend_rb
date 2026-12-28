@@ -49,6 +49,7 @@ function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, onSelect
   // Opened without a requested section, the panel shows the first row and keeps showing that section when another
   // row registers ahead of it, as the account section does once a sign-in completes.
   const [openedOn] = useState(() => rows[0]?.id)
+  const [panelKey] = useState(() => ({}))
   const wanted = activeId ?? openedOn
   // Entries can unmount underneath the wanted id, so the render-time
   // projection falls back to the first row when the id is gone.
@@ -100,7 +101,7 @@ function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, onSelect
           </button>
         </div>
         <div className={css.options}>
-          {active !== undefined && renderFactorySlot('settings.section.view', { id: active, close: onClose })}
+          {active !== undefined && renderFactorySlot('settings.section.view', { id: active, close: onClose, panelKey })}
         </div>
       </div>
     </div>

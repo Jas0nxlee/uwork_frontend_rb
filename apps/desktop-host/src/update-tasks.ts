@@ -29,13 +29,14 @@ const IDLE_GRACE_MS = 500
 /**
  * Register update admission on the owning Host context.
  * @param ctx - Booted Desktop profile context; disposal removes the request listener.
- * @returns Task inspector whose lock refuses new API requests, allows bounded time for admitted requests, and rechecks work.
+ * @returns Task inspector that refuses new requests on lock and treats pending mobile writes as active Session work.
  */
 export function installDesktopUpdateTaskControl(ctx: Context): (action: 'inspect' | 'lock' | 'unlock') => Promise<ReturnType<typeof desktopActiveWork>> {
   let locked = false
   let lockGeneration = 0
   let stopped = false
   ctx.effect(() => () => { stopped = true })
+  let pendingMobileWrites = 0
   const pendingRequests = new Set<Promise<void>>()
   const track = async (next: () => Promise<void>) => {
     const finished = Promise.withResolvers<void>()
@@ -43,9 +44,11 @@ export function installDesktopUpdateTaskControl(ctx: Context): (action: 'inspect
     try { await next() }
     finally { pendingRequests.delete(finished.promise); finished.resolve() }
   }
-  ctx.on('uwork-mobile/write', (next) => {
+  ctx.on('uwork-mobile/write', async (next) => {
     if (locked || stopped) throw new HarnessError('desktop update: mobile task admission is closed', 'DESKTOP_UPDATE_LOCKED')
-    return track(next)
+    pendingMobileWrites++
+    try { await track(next) }
+    finally { pendingMobileWrites-- }
   })
   ctx.on('connection/request', async (_request, response, next) => {
     if (locked) {
@@ -78,6 +81,6 @@ export function installDesktopUpdateTaskControl(ctx: Context): (action: 'inspect
       if (stopped) throw new Error('desktop update: Host is stopping')
       if (generation !== lockGeneration) throw new Error('desktop update: admission lock was superseded')
     }
-    return desktopActiveWork(agents.list(), jobs)
+    return pendingMobileWrites > 0 ? 'session' : desktopActiveWork(agents.list(), jobs)
   }
 }

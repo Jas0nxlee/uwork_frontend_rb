@@ -97,7 +97,6 @@ export function createMobileData(desktop: MobileDesktop, models: () => UworkMode
       ? await desktop.start({ ...turn, cwd: path, agentId: AgentId.Main, modelOverride: prefix + model, thinkingLevel },
         { draftId: id, assertCurrent })
       : await desktop.resume({ ...turn, sessionId: id }, { assertCurrent })
-    check()
     if (!result.success) throw new MobileError('Turn unavailable')
     changed(id)
   }

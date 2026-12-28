@@ -65,14 +65,15 @@ export interface Environment {
 
 /**
  * The environments of the registry (`ctx.workspaceRegistry.environments`).
- * Reads are synchronous; a write resolves after durability and is ordered
- * with the registry's workspace writes.
+ * Reads are synchronous and hide an environment pending deletion until rollback
+ * or cleanup. A write resolves after durability and is ordered with the registry's
+ * workspace writes.
  */
 export interface EnvironmentStore {
   /**
    * Look up an environment by id.
    * @param id - Environment id.
-   * @returns the current snapshot, or `undefined` when no record has the id.
+   * @returns the current snapshot, or `undefined` for an unknown id or a pending deletion.
    */
   get(id: EnvironmentId): Environment | undefined
 
@@ -80,7 +81,7 @@ export interface EnvironmentStore {
    * Read an environment that must exist, such as the default environment of a workspace.
    * @param id - Environment id.
    * @returns the current snapshot.
-   * @throws `EnvironmentUnknownError` when no record has the id.
+   * @throws `EnvironmentUnknownError` for an unknown id or a pending deletion.
    */
   require(id: EnvironmentId): Environment
 
@@ -91,7 +92,7 @@ export interface EnvironmentStore {
    * method and do not interpret the order of `resources` themselves.
    * @param id - Environment id.
    * @returns the physical absolute path of the main directory.
-   * @throws `EnvironmentUnknownError` when no record has the id.
+   * @throws `EnvironmentUnknownError` for an unknown id or a pending deletion.
    */
   mainDirectory(id: EnvironmentId): string
 

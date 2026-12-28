@@ -1,7 +1,9 @@
 /** Organization selection and safe status surrounding the Main-owned QR browser surface. */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { NativeAuthorizationState } from '@deepseek-ai/dsh-native-authorization/types'
+import { Toast } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Toast.tsx'
+import type { WelcomeApi, WelcomeNotice } from '../welcome-api.ts'
 import type { NativeAuthorizationApi } from '../native-authorization-api.ts'
 import { nativeAuthorizationMessages } from '../native-authorization-locale.ts'
 
@@ -13,13 +15,14 @@ function signInResult(state: NativeAuthorizationState): NativeAuthorizationState
  * @param props - safe native API, initial Host projection, desktop language and this-launch workspace entry.
  * @returns native entry controls; no authorization URL is rendered.
  */
-export function NativeAuthorizationPage({ api, initial, locale, skip, skipError }: {
+export function NativeAuthorizationPage({ api, initial, welcome }: {
   api: NativeAuthorizationApi
   initial: NativeAuthorizationState
-  locale: string
-  skip: () => Promise<void>
-  skipError: string
+  welcome: Pick<WelcomeApi, 'id' | 'messages' | 'skip' | 'takeNotice'>
 }) {
+  const locale = welcome.id
+  const [notice, setNotice] = useState<WelcomeNotice>()
+  const dismissNotice = useCallback(() => { setNotice(undefined) }, [])
   const m = nativeAuthorizationMessages(locale)
   const [state, setState] = useState(initial)
   const [choice, setChoice] = useState(initial.selectedChoiceId ?? initial.choices[0]?.id ?? '')
@@ -34,8 +37,13 @@ export function NativeAuthorizationPage({ api, initial, locale, skip, skipError 
     document.documentElement.lang = locale.replace('_', '-')
     document.title = m.title
     mounted.current = true
+    void welcome.takeNotice().then((value) => {
+      if (mounted.current && value !== undefined) setNotice(value)
+    }).catch((_closedChannel: unknown) => {
+      // Closing the notice channel must leave sign-in available.
+    })
     return () => { mounted.current = false }
-  }, [locale, m.title])
+  }, [locale, m.title, welcome])
   useEffect(() => {
     if (attempt === undefined || !waiting || busy) return
     let disposed = false
@@ -101,13 +109,13 @@ export function NativeAuthorizationPage({ api, initial, locale, skip, skipError 
   async function enter() {
     if (busy || waiting) return
     setOperation('skip')
-    try { await skip() }
+    try { await welcome.skip() }
     catch (_error: unknown) { if (mounted.current) setSkipFailed(true) }
     finally { if (mounted.current) setOperation(null) }
   }
   const progress = busy ? m.loading : '\u00a0'
   const failure = state.error === undefined ? '\u00a0' : m[state.error]
-  const message = skipFailed ? skipError : failure
+  const message = skipFailed ? welcome.messages.welcomeContinueFailed : failure
   const scanning = waiting || operation === 'start'
   return <>
     <div className="titlebar" aria-hidden="true" />
@@ -128,5 +136,6 @@ export function NativeAuthorizationPage({ api, initial, locale, skip, skipError 
           </>}
       </div>
     </main>
+    {notice !== undefined && <Toast text={notice === 'session-expired' ? welcome.messages.welcomeSessionExpired : m.credentialsReset} onDone={dismissNotice} />}
   </>
 }

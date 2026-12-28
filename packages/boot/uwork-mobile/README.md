@@ -35,6 +35,8 @@ During automatic continuation, the phone shows progress and keeps the original t
 
 Each opt-in creates a new device id and command history. A matched terminal must verify its own employee credential before any application messages. Socket replacement revokes the previous terminal immediately. The V4 workbench receives up to 100 authorized direct tasks and 60 recent messages per requested task. For a cold task the Host verifies the employee, then reads exact projections without starting an Agent. This covers renames and model or permission changes after the last turn. Expert names decorate phone titles only. A submission requires the original project, Session, managed model and safe workspace permissions with desktop approval. The desktop identity, preset, active Agent and route are checked again immediately before admission. Only the current human turn may be stopped. Desktop installation drains mobile writes before it checks for running tasks.
 
+If the connection drops after the desktop accepts a message, the authorized phone can reconnect during the same opt-in and retry the same command ID. The desktop returns the original receipt without submitting the message twice. It checks the connection and employee authorization again before returning a receipt.
+
 </details>
 
 <a id="further-exploration"></a>
@@ -56,7 +58,8 @@ An accepted prompt appends to the original Session. Browsing or connecting adds 
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The phone identifies a project by one directory. Use the desktop when a workspace has several directories, shares its main directory with another workspace, or starts in a different directory from the conversation.
+- Opening a project binds the phone connection and any drafts to that project and its directory. If another project takes the directory, the old connection closes. The phone cannot open the old draft or send a pending message to the new project, even before saving the first draft. Select the intended project and start a new draft. Use the desktop when a workspace has several directories, shares its main directory with another workspace, or starts in a different directory from the conversation.
+- At the 32-draft limit, a new draft can replace one whose directory now belongs to another project. The desktop keeps drafts that are being sent or whose directory is temporarily unavailable.
 - Tasks without employee ownership, archived tasks and delegated children are unavailable on the phone. New expert conversations, file attachments and permission decisions require the desktop.
 - Each phone snapshot carries at most 98,304 UTF-16 code units of conversation text, with at most 32,768 per row. For a longer reply the phone marks the omission and shows the end when safe. Read the full reply on the desktop.
 - The phone view filters known credential patterns. It may still contain sensitive business text and project paths.

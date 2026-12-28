@@ -49,6 +49,12 @@ export interface EnvironmentsHost {
   table(): KvTable<EnvironmentId, EnvironmentRecord>
 
   /**
+   * Identify the environment hidden while the registry removes a workspace.
+   * @returns its id until rollback or cleanup, or `undefined` when no deletion is pending.
+   */
+  deleting(): EnvironmentId | undefined
+
+  /**
    * Run one write in the registry's operation queue, so its checks and its
    * write cannot interleave with a workspace write.
    * @param operation - The checks and the write.
@@ -150,6 +156,7 @@ export class Environments implements EnvironmentStore {
   constructor(private readonly host: EnvironmentsHost) {}
 
   get(id: EnvironmentId): Environment | undefined {
+    if (id === this.host.deleting()) return undefined
     const record = this.host.table().get(id)
     return record === undefined ? undefined : environmentOf(id, record)
   }

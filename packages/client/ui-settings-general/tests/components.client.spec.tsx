@@ -314,6 +314,18 @@ describe('current version', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
+  it('shows the installed desktop build ahead of the bundled client version', () => {
+    vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3-rc.4')
+    const meta = document.createElement('meta')
+    meta.name = 'application-version'
+    meta.content = '1.2.3-rc.4.20261228.2'
+    document.head.append(meta)
+    try {
+      const view = render(<CurrentVersionRow {...kit} t={(_key, params) => String(params?.version)} useChannel={inactiveUseChannel} />)
+      expect(view.container.textContent).toBe(meta.content)
+    } finally { meta.remove() }
+  })
+
   it('omits the row when a partial build has no version metadata', () => {
     vi.stubEnv('DSH_CLIENT_VERSION', undefined)
     const view = render(<CurrentVersionRow {...kit} t={t} useChannel={inactiveUseChannel} />)

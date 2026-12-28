@@ -77,19 +77,20 @@ interface Environment {
 }
 ```
 
-`ctx.workspaceRegistry.environments` is the store: `get` and `require` read an environment by id, `mainDirectory` reads the directory its Sessions start in, `setResources` replaces its resources, and no operation creates, deletes, or lists environments. Its write runs in the registry's operation queue, so its checks and its write cannot interleave with the creation or deletion of a workspace.
+`ctx.workspaceRegistry.environments` is the store: `get` and `require` read an environment by id, `mainDirectory` reads the directory its Sessions start in, `setResources` replaces its resources, and no operation creates, deletes, or lists environments. Its write runs in the registry's operation queue, so its checks and its write cannot interleave with the creation or deletion of a workspace. While a workspace deletion is pending, readers cannot access its environment, even if cleanup fails. A rollback restores access.
 
 ```ts type-equiv
 /**
  * The environments of the registry (`ctx.workspaceRegistry.environments`).
- * Reads are synchronous; a write resolves after durability and is ordered
- * with the registry's workspace writes.
+ * Reads are synchronous and hide an environment pending deletion until rollback
+ * or cleanup. A write resolves after durability and is ordered with the registry's
+ * workspace writes.
  */
 interface EnvironmentStore {
   /**
    * Look up an environment by id.
    * @param id - Environment id.
-   * @returns the current snapshot, or `undefined` when no record has the id.
+   * @returns the current snapshot, or `undefined` for an unknown id or a pending deletion.
    */
   get(id: EnvironmentId): Environment | undefined
 
@@ -97,7 +98,7 @@ interface EnvironmentStore {
    * Read an environment that must exist, such as the default environment of a workspace.
    * @param id - Environment id.
    * @returns the current snapshot.
-   * @throws `EnvironmentUnknownError` when no record has the id.
+   * @throws `EnvironmentUnknownError` for an unknown id or a pending deletion.
    */
   require(id: EnvironmentId): Environment
 
@@ -108,7 +109,7 @@ interface EnvironmentStore {
    * method and do not interpret the order of `resources` themselves.
    * @param id - Environment id.
    * @returns the physical absolute path of the main directory.
-   * @throws `EnvironmentUnknownError` when no record has the id.
+   * @throws `EnvironmentUnknownError` for an unknown id or a pending deletion.
    */
   mainDirectory(id: EnvironmentId): string
 
@@ -828,10 +829,10 @@ list(): Workspace[]
  * Delete one workspace registration and its environment while retaining
  * every directory and every session log. A Session that followed the
  * environment keeps its own directory and the record in its log, and has
- * no other directory from then on. The durable order is updated before
- * the table deletion; a failed table write restores the prior order and
- * keeps the entity published. Unknown ids are an idempotent no-op for
- * domain callers.
+ * no other directory from its next turn, even if cleanup needs a retry.
+ * The registry updates the durable order before the table deletion.
+ * A failed table write restores the prior order and keeps the entity
+ * published. Unknown ids are an idempotent no-op for domain callers.
  * @param id - Workspace registration to remove.
  * @returns `true` when a record was deleted, `false` when it was unknown.
  */

@@ -325,16 +325,39 @@ test('a restored tab replaces its previous revision and a late release leaves bo
 test('reopening an owned view detaches its engine, closes the old channel and connects the engine to a fresh channel', async () => {
   await using f = await fixture()
   const first = (await f.open()).document!, native = f.documents[0]!.mock
-  const reopened = (await f.open()).document!
+  const started = Promise.withResolvers<undefined>(), detachedEngine = Promise.withResolvers<undefined>()
+  native.detachSurfaceTransport.mockImplementationOnce(() => {
+    started.resolve(undefined)
+    return detachedEngine.promise
+  })
+  const reopening = f.open()
+  await started.promise
+  const closesBeforeDetachFinishes = f.frameForwarding.close.mock.calls.length
+  detachedEngine.resolve(undefined)
+  const reopened = (await reopening).document!
+  expect(closesBeforeDetachFinishes).toBe(1)
+  expect(f.frameForwarding.close).toHaveBeenCalledExactlyOnceWith(rx(1))
   expect(reopened).toMatchObject({ documentId: first.documentId, nativeView: { rx: rx(2) } })
   expectNoCredential(reopened)
-  expect(f.frameForwarding.close).toHaveBeenCalledExactlyOnceWith(rx(1))
   expect(native.attachSurfaceTransport.mock.calls).toEqual([connect(1), connect(2)])
   const [detached] = native.detachSurfaceTransport.mock.invocationCallOrder
   const [closed] = f.frameForwarding.close.mock.invocationCallOrder
   expect(detached).toBeLessThan(closed!)
   expect(closed).toBeLessThan(native.attachSurfaceTransport.mock.invocationCallOrder[1]!)
   expect(await f.service.info(first.documentId)).toMatchObject({ nativeView: { rx: rx(2) } })
+})
+
+test.each(['detach', 'close', 'both'])('reports %s failure without connecting a replacement channel', async (failure) => {
+  await using f = await fixture()
+  const id = (await f.open()).document!.documentId, native = f.documents[0]!.mock
+  const detachError = new Error('Kit detach failed'), closeError = new Error('Receiver close failed')
+  if (failure !== 'close') native.detachSurfaceTransport.mockRejectedValueOnce(detachError)
+  if (failure !== 'detach') f.frameForwarding.close.mockImplementationOnce(() => { throw closeError })
+  await expect(f.service.reconnect(id, 'user')).rejects.toBe(failure === 'detach' ? detachError : closeError)
+  expect(native.detachSurfaceTransport).toHaveBeenCalledOnce()
+  expect(f.frameForwarding.close).toHaveBeenCalledExactlyOnceWith(rx(1))
+  expect(f.frameForwarding.channel).toHaveBeenCalledOnce()
+  if (failure === 'both') expect(f.warn).toHaveBeenCalledWith(detachError)
 })
 
 test('reattaching a failed engine rejects open and closes its record without another channel', async () => {

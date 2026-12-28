@@ -29,7 +29,10 @@ export async function employeeFixture(issuer = 'https://issuer.uwork.example.com
   let employee = 'synthetic-user'
   let keyAlias: string | undefined
   let creates = 0
-  const options = { modelFailure: false, existingKey: false, unreadableKey: false, hold: false, directoryDeletes: 0 }
+  const options = {
+    modelFailure: false, existingKey: false, unreadableKey: false, hold: false, directoryDeletes: 0,
+    feedbackUnavailable: false, verificationUnavailable: false,
+  }
   const plan = { models: ['synthetic-model', 'synthetic-alternate'], reads: 0, release: Promise.resolve() }
   const requestedModels: string[] = []
   const replies: Array<{ text: string; finish: 'length' | 'stop' } | 'wait'> = []
@@ -48,6 +51,7 @@ export async function employeeFixture(issuer = 'https://issuer.uwork.example.com
         }
         if (typeof init.body !== 'string') return response({}, 400)
         feedback.push(JSON.parse(init.body))
+        if (options.feedbackUnavailable) return response({}, 503)
         return response({ ticket: {
           id: 1, ticketNo: 'TEST-0001', status: 'open', category: 'bug', createdAt: '2026-01-01T00:00:00Z',
         } }, 201)
@@ -57,7 +61,10 @@ export async function employeeFixture(issuer = 'https://issuer.uwork.example.com
         return response({})
       }
       if (url.pathname === '/api/client/remote-pairings/next') return response({ pairing: null })
-      if (url.pathname === '/api/auth/refresh') return response({ token, user: { id: employee, org_id: 'synthetic-org', name: 'Synthetic enterprise employee' } })
+      if (url.pathname === '/api/auth/refresh') {
+        if (options.verificationUnavailable) return response({}, 503)
+        return response({ token, user: { id: employee, org_id: 'synthetic-org', name: 'Synthetic enterprise employee' } })
+      }
       if (url.pathname === '/api/auth/orgs') return options.modelFailure ? response({}, 503) : response({ llm_base_url: 'https://models.uwork.example.com' })
       if (url.pathname === '/api/keys/generate') {
         creates += 1
@@ -122,14 +129,17 @@ export async function employeeFixture(issuer = 'https://issuer.uwork.example.com
     resources.scaffold = result
     return result
   }
-  const signIn = async (userId: string) => {
+  const restoreEmployee = async (userId: string) => {
     const ctx = resources.scaffold?.ctx
     if (!ctx) throw new Error('Test Host closed')
     employee = userId
     await ctx.credentials.modifyRecord(credentialKey('uwork-enterprise', 'identity'), async () => ({
       kind: 'grant', payload: { version: 1, state: 'session', generation: randomUUID(), orgId: 'synthetic-org', userId, token },
     }))
-    const state = await ctx.uworkIdentity.getState()
+    return ctx.uworkIdentity.getState()
+  }
+  const signIn = async (userId: string) => {
+    const state = await restoreEmployee(userId)
     if (state.status !== 'authenticated' || state.userId !== userId) throw new Error('Employee was not activated')
     return state
   }
@@ -151,6 +161,6 @@ export async function employeeFixture(issuer = 'https://issuer.uwork.example.com
   }
   return {
     scaffold, captures, options, plan, token, requestedModels, replies, requests, feedback,
-    creates: () => creates, resources, restart, signIn,
+    creates: () => creates, resources, restart, restoreEmployee, signIn,
   }
 }

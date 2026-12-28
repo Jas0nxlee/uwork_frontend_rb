@@ -9,14 +9,19 @@ const MIME: Readonly<Record<string, string>> = {
 }
 const BOOT = '<script>globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()</script>'
 
+function escapeHtml(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+}
+
 /**
  * Read an application-owned static asset; the index waits for asynchronous Host injections.
  * @param request - Local application request.
  * @param root - Packaged Web dist directory.
  * @param productName - Installed application name for the initial title and subsequent Session titles.
+ * @param productVersion - Installed release including any preview build suffix.
  * @returns Static response, or a missing/invalid path response.
  */
-export async function serveWebDocument(request: Request, root: string, productName?: string): Promise<Response> {
+export async function serveWebDocument(request: Request, root: string, productName?: string, productVersion?: string): Promise<Response> {
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 })
   const url = new URL(request.url)
   let pathname: string
@@ -31,9 +36,10 @@ export async function serveWebDocument(request: Request, root: string, productNa
   }
   let content: string | Uint8Array<ArrayBuffer>
   if (pathname === '/' || pathname === '/index.html') {
-    content = body.toString().replace('<head>', '<head>' + BOOT)
+    const version = productVersion === undefined ? '' : `<meta name="application-version" content="${escapeHtml(productVersion)}">`
+    content = body.toString().replace('<head>', () => '<head>' + BOOT + version)
     if (productName !== undefined) {
-      const name = productName.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+      const name = escapeHtml(productName)
       content = content.replace(/<title>[^<]*<\/title>/u, () => `<meta name="application-name" content="${name}"><title>${name}</title>`)
     }
   } else content = new Uint8Array(body)

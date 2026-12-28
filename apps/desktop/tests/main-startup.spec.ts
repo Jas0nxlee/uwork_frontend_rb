@@ -965,6 +965,15 @@ describe('desktop main startup', () => {
     expect(host.stop).not.toHaveBeenCalled()
   })
 
+  it('supplies the installed Electron version to the workspace document', async () => {
+    selectUWorkNext()
+    await readyWorkspace()
+    const { serveWebDocument } = await import('../src/web-document.ts')
+    const request = new Request('dsh-app://app/')
+    await harness.protocolHandle.mock.calls[0]![1](request)
+    expect(serveWebDocument).toHaveBeenCalledWith(request, expect.any(String), 'UWork Next', harness.app.getVersion())
+  })
+
   it.each([true, false])('uses the UWork Next tray and About labels across language changes (packaged=%s)', async (packaged) => {
     selectUWorkNext()
     harness.app.isPackaged = packaged

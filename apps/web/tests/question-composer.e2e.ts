@@ -7,7 +7,8 @@
 // chunks, the composer wait is real, and the answer click is the test's own
 // gesture (the ONE place a drive step legitimately reacts to model content:
 // the turn cannot complete without it, in record and replay alike).
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import type { Browser, Locator, Page } from 'playwright'
@@ -1237,6 +1238,11 @@ describe.skipIf(MODE === 'record')('web e2e: late-answered question transcript',
 
 
 it.each(['another-feature', 'cua-app-access'])('answers %s approval without a specialized composer', async (id) => {
+  const directory = await mkdtemp(join(tmpdir(), 'dsh-approval-fallback-'))
+  onTestFinished(() => rm(directory, { recursive: true, force: true }))
+  // Turning off native operations still leaves the specialized CUA approval card registered.
+  const overlay = join(directory, 'fallback.overlay.yml')
+  await writeFile(overlay, JSON.stringify([{ id: 'ui-cua', disabled: true }]))
   const resources: { scaffold?: WebScaffold; browser?: Browser; waiting?: Promise<unknown> } = {}
   const controller = new AbortController()
   onTestFinished(async () => {
@@ -1245,7 +1251,7 @@ it.each(['another-feature', 'cua-app-access'])('answers %s approval without a sp
     await resources.browser?.close()
     await resources.scaffold?.close()
   })
-  const scaffold = await launchWebScaffold()
+  const scaffold = await launchWebScaffold({ extraOverlayPath: overlay })
   resources.scaffold = scaffold
   const browser = await chromium.launch()
   resources.browser = browser

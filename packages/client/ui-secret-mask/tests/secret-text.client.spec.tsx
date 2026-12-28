@@ -49,6 +49,19 @@ describe('SecretText', () => {
     expect(run.textContent).toBe(masked(KEY))
   })
 
+  it('reveals a multiline value with one mask mark per Unicode code point', () => {
+    const raw = 'abcdefg🔑\nb'
+    const input = props(raw, true)
+    const node = { ...input.node, data: { masked: '********\n*' } }
+    const view = render(<SecretText {...input} node={node} />)
+    const run = view.container.querySelector('[data-secret]')!
+    expect(run.textContent).toBe('********\n*')
+    fireEvent.click(view.getByRole('button', { name: '显示密钥' }))
+    expect(run.textContent).toBe(raw)
+    fireEvent.click(view.getByRole('button', { name: '隐藏密钥' }))
+    expect(run.textContent).toBe('********\n*')
+  })
+
   it('starts masked again when a different credential reuses the same element', () => {
     const view = render(<SecretText {...props(KEY, true, en)} />)
     fireEvent.click(view.getByRole('button', { name: 'Show secret' }))

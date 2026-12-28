@@ -6,6 +6,7 @@ export const DIAGNOSTIC_VALUE_MAX = 400
 /** What the Client can observe about itself without asking the Host for secrets. */
 export interface DiagnosticsContext {
   readonly appVersion?: string | undefined
+  readonly coreVersion?: string | undefined
   readonly userAgent?: string | undefined
   readonly platform?: string | undefined
   readonly language?: string | undefined
@@ -27,6 +28,7 @@ function text(value: unknown): string | undefined {
 export function buildDiagnostics(context: DiagnosticsContext = {}): Record<string, string> {
   const entries: Array<[string, unknown]> = [
     ['appVersion', context.appVersion],
+    ['coreVersion', context.coreVersion],
     ['platform', context.platform],
     ['language', context.language],
     ['userAgent', context.userAgent],

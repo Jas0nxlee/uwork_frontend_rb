@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** Registration and withdrawal of the feedback settings section against a synthetic Host Remote. */
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { Context } from '@deepseek-ai/cordis'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -10,6 +11,8 @@ import { apply as hostApply } from '../src/index.ts'
 
 async function mountClient() {
   const ctx = new Context()
+  ctx.provide('connection', { generation: createSnapshotStore(undefined) } as never)
+  ctx.provide('resources', {} as never)
   onTestFinished(() => ctx.fiber.dispose())
   hostApply()
   await ctx.plugin(SlotRegistry).await()
@@ -37,7 +40,7 @@ it('registers the help and feedback settings section and withdraws it on unload'
   expect(entries[0]!.options.order).toBe(30)
   expect(resolveSlotLabel(entries[0]!.options.label)).toBe('Help & feedback')
   const face = entries[0]!.inject!() as { submit: (draft: never, signal: AbortSignal) => Promise<unknown> }
-  const result = await face.submit({ requestId: 'req-feedback-0001', category: 'bug', content: 'synthetic problem' } as never, new AbortController().signal)
+  const result = await face.submit({ expectedGeneration: 'test-generation', requestId: 'req-feedback-0001', category: 'bug', content: 'synthetic problem' } as never, new AbortController().signal)
   expect(result).toEqual({ ok: true, ticket: { id: 1, ticketNo: 'FB-20261221-000001', status: 'open', category: 'bug', createdAt: '2026-12-21T10:00:00.000Z' } })
   await fiber.dispose()
   expect(slots.entries('settings.section')).toHaveLength(0)
@@ -46,6 +49,8 @@ it('registers the help and feedback settings section and withdraws it on unload'
 
 it('does not register a section when the Host Remote namespace never becomes available', async () => {
   const ctx = new Context()
+  ctx.provide('connection', { generation: createSnapshotStore(undefined) } as never)
+  ctx.provide('resources', {} as never)
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(SlotRegistry).await()
   const slots = ctx.get('slots') as SlotRegistry

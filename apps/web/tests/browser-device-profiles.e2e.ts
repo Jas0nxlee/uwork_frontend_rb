@@ -9,7 +9,7 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-user-approval'
 import { chromium, devices, type Page, type WebSocket } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
-import { launchRemoteConnectionFixture } from './remote-connection-fixture.ts'
+import { launchRemoteConnectionFixture, waitForRemoteStartupSession } from './remote-connection-fixture.ts'
 import { fixtureUserPrompts, launchWebScaffold, webSnapshotMode, type WebScaffold } from './scaffold.ts'
 import { connectFreshWorkspace, openSettings, ZH_BROWSER_LOCALE } from './support.ts'
 
@@ -350,7 +350,7 @@ async function remoteBrowsers(secure = false, locale = 'en-US') {
 }
 
 async function openRemoteSettings(page: Page) {
-  await page.locator('[data-composer-input]').first().waitFor({ state: 'attached' })
+  await waitForRemoteStartupSession(page)
   await openSettings(page, 'zh')
   const settings = page.getByRole('dialog', { name: '设置', exact: true })
   await settings.getByRole('button', { name: '远程连接', exact: true }).click()

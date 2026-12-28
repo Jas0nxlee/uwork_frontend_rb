@@ -415,9 +415,9 @@ describe('recording the environment a Session follows, beside a workspace regist
   async function registered(...names: string[]) {
     const base = await scratch('web', 'api', 'wiki', ...names)
     const ctx = await compose(base)
-    await mountRegistry(ctx)
+    const pool = await mountRegistry(ctx)
     await ctx.plugin(sessionEnvironment)
-    return { ctx, base, web: join(base, 'web'), api: join(base, 'api'), wiki: join(base, 'wiki') }
+    return { ctx, pool, base, web: join(base, 'web'), api: join(base, 'api'), wiki: join(base, 'wiki') }
   }
 
   it('records the default environment of the workspace that accounts the Session when its first turn starts, once', async () => {
@@ -475,19 +475,30 @@ describe('recording the environment a Session follows, beside a workspace regist
     expect(recordsOf(agent)).toEqual([{ id: workspace.defaultEnvironmentId }])
   })
 
-  it('leaves a Session with its own directory after its workspace and the environment were deleted', async () => {
-    const { ctx, web, api } = await registered()
+  it.each([false, true])('revokes extra roots on the next turn after workspace deletion (cleanup fails: %s)', async (failCleanup) => {
+    const { ctx, pool, web, api } = await registered()
     const workspace = await ctx.workspaceRegistry.create(web)
     await ctx.workspaceRegistry.environments.setResources(workspace.defaultEnvironmentId, directories(web, api))
     const { agent } = await announced(ctx, web, 'workspace-deleted')
     await workspace.attachSession(agent.session.id)
     await proposeStep(ctx, agent, 1)
     expect(extraRoots(ctx, agent)).toEqual([api])
-    await ctx.workspaceRegistry.delete(workspace.id)
+    if (failCleanup) {
+      ctx.on('domain/changed', (change) => {
+        if (change.table === 'workspaces' && change.operation === 'deleted') pool.failNextWrites = 1
+      })
+    }
+    await expect(ctx.workspaceRegistry.delete(workspace.id)).resolves.toBe(true)
+    expect(pool.media.get('workspace')?.tables.get('environments')?.has(workspace.defaultEnvironmentId)).toBe(failCleanup)
     await proposeStep(ctx, agent, 1)
     expect(recordsOf(agent)).toEqual([{ id: workspace.defaultEnvironmentId }])
     expect(extraRoots(ctx, agent)).toBeUndefined()
     expect(await otherDirectories(ctx, agent)).toBeUndefined()
+    const replacement = await ctx.workspaceRegistry.create(web)
+    await ctx.workspaceRegistry.environments.setResources(replacement.defaultEnvironmentId, directories(web, api))
+    await proposeStep(ctx, agent, 1)
+    expect(extraRoots(ctx, agent)).toBeUndefined()
+    expect(recordsOf(agent)).toEqual([{ id: workspace.defaultEnvironmentId }])
   })
 
   it('keeps the environment a log already names when a workspace accounts the Session', async () => {

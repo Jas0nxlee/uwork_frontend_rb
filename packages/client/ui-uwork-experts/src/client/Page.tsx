@@ -1,13 +1,13 @@
 /** Searchable local and online expert plaza, with native conversations and draft-only examples. */
-import { useCallback, useEffect, useState, type ChangeEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
 import {
   Button, Input, IconAgentsOutlineRegular, IconApiOutlineRegular, IconBrowseOutlineRegular,
   IconPlanOutlineRegular, IconGlobeOutlineRegular, IconAgentPresetOutlineRegular, IconDataOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ExpertOffer } from '@deepseek-ai/dsh-uwork-experts/types'
-import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
-import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import { distinguishingPathSuffixes, workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
+import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
 import type {} from './locales.ts'
 import type { ExpertFace } from './store.ts'
@@ -18,6 +18,29 @@ const icons = [IconBrowseOutlineRegular, IconAgentPresetOutlineRegular, IconData
   IconGlobeOutlineRegular, IconApiOutlineRegular, IconPlanOutlineRegular]
 const ids = ['desktop-troubleshooting-guide', 'app-builder', 'workflow-automation-builder',
   'miniapp-advisor', 'api-backend-builder', 'software-test-planner']
+
+function projectOptions(items: readonly WorkspaceView[], defaultName: string) {
+  const rows = items.map(item => ({
+    item, id: item.workspaceId, path: item.path, title: workspaceDisplayTitle(item.title, defaultName),
+  }))
+  const suffixes = distinguishingPathSuffixes(rows)
+  const labels = rows.map(({ item, id, title, path }) => {
+    const suffix = suffixes.get(id)
+    const label = suffix === undefined ? title : `${title} — ${suffix}`
+    return { item, label, tooltip: `${title} — ${path}` }
+  })
+  const matching = Map.groupBy(labels, row => row.label)
+  for (const group of matching.values()) {
+    if (group.length === 1) continue
+    const short = new Set(group.map(row => row.item.workspaceId.slice(0, 8))).size === group.length
+    for (const row of group) {
+      const id = row.item.workspaceId
+      row.label = `${short ? id.slice(0, 8) : id} — ${row.label}`
+      row.tooltip += ` (${id})`
+    }
+  }
+  return labels
+}
 
 function Avatar({ id }: { id: string }): ReactNode {
   const position = ids.indexOf(id)
@@ -83,8 +106,10 @@ export function ExpertPage({ t, useExperts, useProjects, useHistory, load, insta
   useEffect(() => { load(false) }, [load])
   const zh = chinese()
   const lang = zh ? 'zh' : 'en'
-  const current = projects.items.find(item => item.workspaceId === (projectId ?? state.defaultWorkspaceId))
   const defaultName = t('workspace.defaultName')
+  const options = useMemo(() => projectOptions(projects.items, defaultName), [projects.items, defaultName])
+  const selected = options.find(({ item }) => item.workspaceId === (projectId ?? state.defaultWorkspaceId))
+  const current = selected?.item
   const details = state.items.find(item => item.id === selection)
   const busy = state.pending !== undefined
   const title = (item: ExpertOffer) => zh ? item.name : item.nameEn
@@ -111,12 +136,11 @@ export function ExpertPage({ t, useExperts, useProjects, useHistory, load, insta
   return <section className={css.page} aria-label={t('title')}>
     <header className={css.header}>
       <div><h1>{t('title')}</h1><p>{t('subtitle')}</p></div>
-      <label>{t('project')}<select value={current?.workspaceId ?? ''}
+      <label>{t('project')}<select title={selected?.tooltip} value={current?.workspaceId ?? ''}
         onChange={(event) => { setProject(projects.items.find(item => item.workspaceId === event.target.value)?.workspaceId) }}>
         {!current && <option value="" disabled>{t('chooseWorkspace')}</option>}
-        {projects.items.map(item => <option key={item.workspaceId} value={item.workspaceId}>
-          {workspaceDisplayTitle(item.title, defaultName)}
-        </option>)}
+        {options.map(({ item, label, tooltip }) =>
+          <option title={tooltip} key={item.workspaceId} value={item.workspaceId}>{label}</option>)}
       </select></label>
     </header>
     {!busy && !state.failure && projects.phase === 'ready' && !projects.items.length &&

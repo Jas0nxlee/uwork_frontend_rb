@@ -20,7 +20,7 @@ export type CurrentVersionRowProps =
   InjectFace<CurrentVersionRowInjected>
 
 /**
- * Render the version embedded by the client build; clicking 5 times in Desktop opens the unlock confirmation.
+ * Render the installed version or the embedded Web version; clicking 5 times in Desktop opens the unlock confirmation.
  * @param props - runtime share, localized copy, and channel observation with optional Desktop unlock controls.
  * @returns the current release label and confirmation modal, or nothing when build metadata is absent.
  */
@@ -35,7 +35,7 @@ export function CurrentVersionRow({ t, useChannel, unlock }: CurrentVersionRowPr
     if (unlock === undefined) return
     void unlock()
   }, [unlock])
-  const version = process.env.DSH_CLIENT_VERSION
+  const version = document.head.querySelector<HTMLMetaElement>('meta[name="application-version"]')?.content ?? process.env.DSH_CLIENT_VERSION
   if (version === undefined) return null
   const state = snapshot.state
   const canUnlock = unlock !== undefined

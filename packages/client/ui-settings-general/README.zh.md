@@ -48,7 +48,7 @@ UWork Next 的升级来源固定，隐藏通道选择。Windows 和 Linux 下载
 <a id="the-general-section"></a>
 ### 「通用」分区
 
-Web 与桌面端的通用设置底部显示当前发布版本，使用构建注入的 `DSH_CLIENT_VERSION` 元数据和当前语言；缺少版本元数据的局部构建不显示该行。在桌面端且每日构建尚未解锁时，连续点击五次**当前版本**会弹出风险确认对话框（初始焦点位于**取消**），确认后解锁**每日构建**选项并立即切换至 `nightly`。
+Web 与桌面端的通用设置底部显示当前发布版本，文案跟随当前语言。桌面端优先显示含预览后缀的安装包版本。没有安装包版本时，显示构建注入的 `DSH_CLIENT_VERSION`，两者都没有则隐藏此行。在桌面端且每日构建尚未解锁时，连续点击五次**当前版本**会弹出风险确认对话框（初始焦点位于**取消**），确认后解锁**每日构建**选项并立即切换至 `nightly`。
 
 代码工作工具开关控制 [ui-settings](../ui-settings/README.zh.md#use-this-package) 定义的共享偏好 `ui-settings.enabled`。Web 和桌面端均提供此开关，立即跟随已接受的变更，并在写入完成前禁用重复输入。写入失败时显示本地化的重试提示。在桌面端，通过此开关做出的变更会经可选的[产品埋点](../product-analytics/README.zh.md)服务报告携带新值的 `code_work_view_toggle`，时间戳取点击时刻。只有改变已知值、且写入后偏好等于所请求值的写入才会报告；请求当前值、原值未知、写入失败以及在其他位置修改偏好均不报告。
 
@@ -133,7 +133,7 @@ ctx.slots.inject('settings.general.group.acme.item', () => ctx.slots.register({
 
 ### 账本投影
 
-导航是 `settings.section` 账本的投影；导航 label 可以是跟随语言的 thunk，经 `resolveSlotLabel` 解析，并在分区账本更新或 locale revision 变化时重新渲染（`ctx.get('locale')` 可选读取，无硬 locale 依赖）。每行渲染匹配的 `settings.section.icon` 贡献；没有贡献时，已知内置分区使用各自的图标，其他 id 使用设置齿轮。引导账本按升序投影；当前注册方会收到该条目的 id、`complete()` 与 `openSection(id)` 回调，完成或跳过当前步骤后，所有权转交给下一项。
+导航是 `settings.section` 账本的投影；导航 label 可以是跟随语言的 thunk，经 `resolveSlotLabel` 解析，并在分区账本更新或 locale revision 变化时重新渲染（`ctx.get('locale')` 可选读取，无硬 locale 依赖）。每行渲染匹配的 `settings.section.icon` 贡献；没有贡献时，已知内置分区使用各自的图标，其他 id 使用设置齿轮。引导账本按升序投影；当前注册方会收到该条目的 id、`complete()` 与 `openSection(id)` 回调，完成或跳过当前步骤后，所有权转交给下一项。 外壳为同一设置窗口内的所有分区传入同一个 `panelKey`。重新打开设置时会创建新键。
 
 「通用」页面按注册的 `order` 投影 `settings.general.group` 获选条目，并在分组账本或语言变化时解析标题。分组组件拥有自己的子 outlet；页面不按设置行 ID 分类，也不导入功能控件。
 

@@ -375,12 +375,12 @@ class UiWorkspaceService extends Service implements UiWorkspace {
 
   private async openFresh(
     navigation: AbortSignal, workspaceId: WorkspaceId, source: SessionSummary | undefined,
-    agentPreset: string | undefined, beforeOpen?: (sessionId: SessionId) => void,
+    agentPreset: string, beforeOpen?: (sessionId: SessionId) => void,
   ): Promise<void> {
     const initialModel = source?.projectionValues?.modelSelection?.next
     const sessionId = await this.sessions.create({
       workspaceId,
-      ...(agentPreset === undefined ? {} : { agentPreset }),
+      agentPreset,
       ...(initialModel ? { initialModel } : {}),
     })
     if (navigation.aborted) return

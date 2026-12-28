@@ -2,10 +2,25 @@
 import type { UworkFeedbackCategory, FeedbackDraft, FeedbackFailureReason, FeedbackTicket } from '@deepseek-ai/dsh-uwork-feedback/types'
 export type {} from '@deepseek-ai/dsh-uwork-feedback/remote'
 import type { RemoteErrorDetailsMap, TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
+import type { ConnectionGeneration } from '@deepseek-ai/dsh-client-connection/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
+
+/** A draft belongs to one verified organization and user in a single open Settings dialog. */
+export interface FeedbackFields {
+  readonly category: UworkFeedbackCategory
+  readonly content: string
+  readonly contact: string
+  readonly includeDiagnostics: boolean
+  readonly diagnostics: Record<string, string>
+  readonly previous?: { payload: string; requestId: string }
+}
 
 /** What the panel exposes to the native settings slot. */
 export interface FeedbackFace {
+  readonly hooks: { readonly feedbackConnection: HostObservable<ConnectionGeneration | undefined> }
+  readonly readDraft: (panel: object, owner: string) => FeedbackFields | undefined
+  readonly saveDraft: (panel: object, owner: string, fields: FeedbackFields | null) => void
   /** Submit one draft through the Host Remote. Resolves to a ticket or a safe failure reason. */
   readonly submit: (draft: FeedbackDraft, signal: AbortSignal) => Promise<FeedbackSubmitOutcome>
 }
@@ -39,10 +54,23 @@ export type FeedbackRemote = Pick<TypertClientRemote['uworkFeedback'], 'submit'>
 /**
  * Build the remote-backed face for the settings section.
  * @param remote - Host feedback submission service.
+ * @param connection - Current Host connection for the enterprise account resource.
  * @returns A face that maps Remote failures to displayable reasons.
  */
-export function createFeedbackFace(remote: FeedbackRemote): FeedbackFace {
+export function createFeedbackFace(remote: FeedbackRemote, connection: FeedbackFace['hooks']['feedbackConnection']): FeedbackFace {
+  const drafts = new WeakMap<object, Map<string, FeedbackFields>>()
   return {
+    hooks: { feedbackConnection: connection },
+    readDraft: (panel, owner) => drafts.get(panel)?.get(owner),
+    saveDraft: (panel, owner, fields) => {
+      let saved = drafts.get(panel)
+      if (!saved) {
+        saved = new Map()
+        drafts.set(panel, saved)
+      }
+      if (fields === null) saved.delete(owner)
+      else saved.set(owner, fields)
+    },
     submit: async (draft, signal) => {
       try {
         const result = await remote.submit(draft, signal)

@@ -111,6 +111,11 @@ export function createConversation(data: MobileData, commands: MobileCommands, a
       signal.throwIfAborted()
       assertCurrent()
     }
+    // A lost connection blocks delivery without changing a committed command's receipt.
+    const deliver = <T>(receipt: T) => {
+      check()
+      return receipt
+    }
     check()
     const [params] = args
     if (method === Conversation.Hello) return {
@@ -133,9 +138,9 @@ export function createConversation(data: MobileData, commands: MobileCommands, a
         if (projectId && !data.workspaces().some(w => w.workspacePath === path && w.projectId === projectId)) {
           throw new MobileError('Project unavailable')
         }
-        return commands.send(path, clientId, envelope, check).finally(schedule)
+        return commands.send(path, clientId, envelope, check).finally(schedule).then(deliver)
       }
-      case Conversation.Query: return commands.query(path, clientId, params)
+      case Conversation.Query: return commands.query(path, clientId, params).then(deliver)
       case Conversation.Subscribe: {
         const { sessionId } = target.parse(params)
         commands.read(path, sessionId)

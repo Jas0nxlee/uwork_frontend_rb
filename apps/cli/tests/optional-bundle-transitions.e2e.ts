@@ -86,6 +86,8 @@ describe.skipIf(!existsSync(join(root, 'apps/cli/lib/bin.js')))('Official option
     await writeFile(join(directory, 'cordis.patch.yml'), JSON.stringify([
       { id: 'agent-default-model', config: { provider: 'bundle-test', model: 'scripted' } },
       { id: 'auxiliary-model-session-title', config: { model: 'primary' } },
+      // Keep the minimal tool catalog independent of native computer use on macOS and Windows.
+      { id: 'ui-cua', config: { enabled: false } },
     ]))
     const profile = app.loadProfileDirectory('bundle-test', directory, installAnchor)
     const profileContext: ProfileContext = {

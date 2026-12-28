@@ -1,7 +1,27 @@
 /** The phone task index resolves directories through the workspace environment registry. */
+import { randomUUID } from 'node:crypto'
 import { describe, expect, test } from 'vitest'
+import { Command } from '../src/commands.ts'
 import { MobileError } from '../src/protocol.ts'
 import { fixture, model, project, provider, sid, summary, wid } from './mobile-tasks-fixture.ts'
+
+async function twoProjects() {
+  const f = fixture({
+    projects: [project('first', 'env-a', 'Work'), project('second', 'env-b', 'Other')],
+    directories: { 'env-a': '/w/a', 'env-b': '/w/b' },
+    sessions: [],
+  })
+  await f.tasks.refresh()
+  const reassign = async () => {
+    f.directories.set('env-a', '/w/c')
+    f.directories.set('env-b', '/w/a')
+    await f.tasks.refresh()
+  }
+  const send = (type: string, sessionId: string | null, payload: unknown) => f.tasks.commands.send(
+    '/w/a', 'phone', { type, sessionId, payload, clientId: 'phone', commandId: randomUUID() }, () => {},
+  )
+  return { ...f, reassign, send }
+}
 
 describe('UWork mobile tasks', () => {
   test('lists projects and conversations from the environment main directory', async () => {
@@ -93,6 +113,54 @@ describe('UWork mobile tasks', () => {
       '/w/a', 'draft-one', true, { submissionId: 'submission-one', prompt: 'Hello' }, model, () => {},
     )).rejects.toThrow('Task unavailable')
     expect(f.created).toEqual([])
+    expect(f.queued).toEqual([])
+  })
+
+  test('keeps a phone draft with the project that owned its directory when it was created', async () => {
+    const f = await twoProjects()
+    const created = await f.send(Command.Create, null, { workspaceId: '/w/a' })
+    const { sessionId } = created.result as { sessionId: string }
+    await f.reassign()
+    expect(() => f.tasks.commands.read('/w/a', sessionId)).toThrow(MobileError)
+    await expect(f.send(Command.Send, sessionId, { text: 'For the first project' })).resolves.toMatchObject({ status: 'failed' })
+    expect(f.created).toEqual([])
+    expect(f.queued).toEqual([])
+
+    const fresh = await f.send(Command.Create, null, { workspaceId: '/w/a' })
+    const replacement = fresh.result as { sessionId: string }
+    await expect(f.send(Command.Send, replacement.sessionId, { text: 'For the second project' }))
+      .resolves.toMatchObject({ status: 'accepted' })
+    expect(f.created).toMatchObject([{ workspaceId: wid('second') }])
+    expect(f.queued).toMatchObject([{ text: 'For the second project' }])
+  })
+
+  test('rejects a first message when the directory changes hands while confirming the employee identity', async () => {
+    const f = await twoProjects()
+    const withSession = f.identityService.withSession
+    f.identityService.withSession = async (run, signal) => {
+      await f.reassign()
+      return withSession(run, signal)
+    }
+    await expect(f.send(Command.Create, null, { workspaceId: '/w/a', firstInput: { text: 'For the first project' } }))
+      .resolves.toMatchObject({ status: 'failed' })
+    expect(f.created).toEqual([])
+    expect(f.queued).toEqual([])
+  })
+
+  test('refuses a follow-up when both the session and directory move during the identity check', async () => {
+    const f = fixture()
+    await f.tasks.refresh()
+    const withSession = f.identityService.withSession
+    f.identityService.withSession = async (run, signal) => {
+      f.records.delete('ws')
+      f.records.set('other', project('other', 'env-b', 'Other', ['one']))
+      f.directories.set('env-b', '/w/a')
+      await f.tasks.refresh()
+      return withSession(run, signal)
+    }
+    await expect(f.tasks.data.submit(
+      '/w/a', 'one', false, { submissionId: 'follow-up', prompt: 'Again' }, model, () => {},
+    )).rejects.toThrow(MobileError)
     expect(f.queued).toEqual([])
   })
 

@@ -53,12 +53,13 @@ const CLAUDE_CODE_PACKAGE_DIR = join(REPO_ROOT, 'packages/subagent/subagent-clau
 /** The installation anchor whose dependency surface the runtime resolution mirrors. */
 const INSTALL_ANCHOR = join(REPO_ROOT, 'apps/cli/package.json')
 const MINIMAL_PROMPT = 'You are a helpful software engineer assistant.'
-/** Deterministic model responses for the shipped minimal compaction path. */
+/** Deterministic model responses for the shipped presets. */
 class MinimalCompactionAdapter extends LlmAdapter {
   readonly requests: GenerateOptions[] = []
+  contextWindow = 100_000
 
   override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
-    return Promise.resolve({ provider, id: model, name: model, context: { contextWindow: 100_000 } })
+    return Promise.resolve({ provider, id: model, name: model, context: { contextWindow: this.contextWindow } })
   }
 
   override async * stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
@@ -578,19 +579,24 @@ describe('the shipped Web composition', () => {
     }
   })
 
-  it('automatically compacts minimal history under context pressure', async () => {
+  it.each([
+    ['minimal', 100_000, 6000],
+    ...['minimal', 'standard', 'ptc', 'cordis'].map(preset => [preset, 32_768, 1550] as const),
+  ] as const)('automatically compacts %s history under context pressure (%i tokens)', async (preset, contextWindow, repeats) => {
     const adapter = new MinimalCompactionAdapter()
-    const unregister = ctx.llm.registerAdapter(['minimal-pressure-test'], adapter)
+    adapter.contextWindow = contextWindow
+    const model = `${preset}-pressure-${contextWindow}`
+    const unregister = ctx.llm.registerAdapter([model], adapter)
     onTestFinished(unregister)
     const handle = await ctx.agents.create({
-      sessionId: brandString<SessionId>('preset-minimal-pressure'),
-      agentOptions: { provider: 'minimal-pressure-test', model: 'minimal-pressure-test' },
-      setup: agentCtx => ctx.agentPresets.mount(agentCtx, 'minimal').then(() => undefined),
+      sessionId: brandString<SessionId>(`preset-${model}-${randomUUID()}`),
+      agentOptions: { provider: model, model },
+      setup: agentCtx => ctx.agentPresets.mount(agentCtx, preset).then(() => undefined),
     })
     try {
       for (let turn = 0; turn < 3; turn++) {
         handle.agent.followup(createUserMessage({
-          content: [{ type: 'text', text: 'Remember the project requirements. '.repeat(6000) }],
+          content: [{ type: 'text', text: 'Remember the project requirements. '.repeat(repeats) }],
           source: { kind: 'user' },
         }))
         await handle.agent.whenIdle()

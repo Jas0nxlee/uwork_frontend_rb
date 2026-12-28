@@ -191,6 +191,40 @@ it('navigates to a chosen workspace and starts from that project', async () => {
   expect(mounted.start).toHaveBeenCalledExactlyOnceWith(offer(), recent.workspaceId)
 })
 
+it('distinguishes same-title projects by directory and opens the selected project', async () => {
+  const first = workspace('A', '演示')
+  const second = workspace('B', '演示')
+  const mounted = mount({ items: [first, second, home], chinese: true })
+  await screen.findByRole('heading', { name: '开发' })
+  for (const project of [first, second]) {
+    const option = screen.getByRole('option', { name: '演示 — ' + project.workspaceId })
+    expect(option).toHaveProperty('value', project.workspaceId)
+    expect(option).toHaveProperty('title', '演示 — ' + project.path)
+    fireEvent.change(screen.getByRole('combobox', { name: '工作区' }), { target: { value: project.workspaceId } })
+    fireEvent.click(screen.getByRole('button', { name: '开始对话' }))
+  }
+  expect(mounted.start.mock.calls.map(call => call[1])).toEqual([first.workspaceId, second.workspaceId])
+})
+
+it('keeps same-directory workspace labels distinct and leaves other titles alone', async () => {
+  const first = workspace('A', 'Shared')
+  const second = { ...workspace('B', 'Shared'), path: first.path }
+  mount({ items: [first, second, workspace('x', 'Separate')] })
+  await screen.findByRole('heading', { name: 'Developer' })
+  expect(screen.getByRole('option', { name: 'Separate' })).toHaveProperty('value', 'x')
+  expect(screen.getByRole('option', { name: 'A — Shared — /projects/A' })).toHaveProperty('value', 'A')
+  expect(screen.getByRole('option', { name: 'B — Shared — /projects/A' })).toHaveProperty('value', 'B')
+})
+
+it('retains distinct ids even when two workspace ids start alike', async () => {
+  const first = workspace('abcdefgh1', 'Shared')
+  const second = { ...workspace('abcdefgh2', 'Shared'), path: first.path }
+  mount({ items: [first, second] })
+  await screen.findByRole('heading', { name: 'Developer' })
+  expect(screen.getByRole('option', { name: /^abcdefgh1 — / })).toHaveProperty('value', first.workspaceId)
+  expect(screen.getByRole('option', { name: /^abcdefgh2 — / })).toHaveProperty('value', second.workspaceId)
+})
+
 it('drops conversations outside the current workspace and archived tasks', async () => {
   const archived: SessionSummary = {
     id: brandString<SessionId>('session-home'), displayTitle: 'Home', title: 'Archived', blank: false,

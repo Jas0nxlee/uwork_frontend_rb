@@ -33,10 +33,11 @@ function task(overrides: Partial<CoworkSession> = {}): CoworkSession {
 
 function fixture() {
   const tasks = new Map<string, CoworkSession>()
+  const projects = [{ workspacePath: path, label: 'Work', projectId: 'one' }]
   const submit = vi.fn<MobileRuntime['submit']>(async () => undefined)
   const stop = vi.fn<MobileRuntime['stop']>(async () => {})
   const runtime: MobileRuntime = {
-    workspaces: () => [{ workspacePath: path, label: 'Work', projectId: 'one' }],
+    workspaces: () => projects,
     sessions: () => [...tasks.values()],
     models: () => models,
     defaultModel: () => modelId,
@@ -52,7 +53,7 @@ function fixture() {
   const commands = createCommands(runtime)
   const send = (raw: ReturnType<typeof command>, pathValue = path, client = clientId) =>
     commands.send(pathValue, client, raw, () => {})
-  return { commands, tasks, submit, stop, send }
+  return { commands, tasks, submit, stop, send, projects }
 }
 
 describe('UWork phone commands', () => {
@@ -121,6 +122,32 @@ describe('UWork phone commands', () => {
     pending.resolve(undefined)
     await Promise.all(running)
     expect(f.submit).toHaveBeenCalledTimes(8)
+  })
+
+  test('reclaims a draft only at capacity after another project takes its directory', async () => {
+    const f = fixture()
+    const create = (workspaceId: string) => f.send(command(Command.Create, null, { workspaceId }), workspaceId)
+    const original = { workspacePath: other, label: 'Other', projectId: 'two' }
+    f.projects.push(original)
+    const draft = (await create(other)).result as { sessionId: string }
+    original.projectId = 'three'
+    for (let index = 0; index < 31; index++) await create(path)
+    original.projectId = 'two'
+    expect(f.commands.read(other, draft.sessionId).draft).toBe(true)
+    f.projects.pop()
+    await expect(create(path)).resolves.toMatchObject({ status: 'failed' })
+    f.projects.push(original)
+    const pending = Promise.withResolvers<undefined>()
+    f.submit.mockImplementationOnce(() => pending.promise)
+    const sending = f.send(command(Command.Send, draft.sessionId, { text: 'Hello' }), other)
+    original.projectId = 'three'
+    await expect(create(path)).resolves.toMatchObject({ status: 'failed' })
+    pending.reject(new Error('Project changed'))
+    await expect(sending).resolves.toMatchObject({ status: 'failed' })
+    await expect(create(path)).resolves.toMatchObject({ status: 'accepted' })
+    original.projectId = 'two'
+    expect(() => f.commands.read(other, draft.sessionId)).toThrow('Task unavailable')
+    await expect(create(path)).resolves.toMatchObject({ status: 'failed' })
   })
 
   test('caps stored draft and command history entries and queries unknown receipts', async () => {

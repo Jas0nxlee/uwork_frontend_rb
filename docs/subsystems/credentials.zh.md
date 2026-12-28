@@ -288,7 +288,7 @@ Posts feedback to the enterprise identity issuer without exposing its token to t
 ```ts cordis-catalog
 /**
  * Submit feedback to the issuer. Retry an unchanged draft with the same requestId for server-side deduplication.
- * @param draft - User-written description, category and optional safe diagnostics.
+ * @param draft - Description, category, optional diagnostics and the account generation that submitted them.
  * @param signal - Caller cancellation.
  * @returns The console-assigned ticket number and status.
  */

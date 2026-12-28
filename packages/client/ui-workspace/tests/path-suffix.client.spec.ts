@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { distinguishingPathSuffixes } from '../src/client/path-suffix.ts'
+import { distinguishingPathSuffixes } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 
 const suffixes = (...rows: [title: string, path: string][]) =>
   [...distinguishingPathSuffixes(rows.map(([title, path], id) => ({ id, title, path }))).entries()]

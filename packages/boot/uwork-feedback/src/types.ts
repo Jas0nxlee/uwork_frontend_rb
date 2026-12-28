@@ -1,5 +1,6 @@
 /** Types shared between the feedback Host service and the Client form. */
 import type {} from '@deepseek-ai/dsh-typert-protocol'
+import type { IdentityGeneration } from '@deepseek-ai/dsh-uwork-enterprise/types'
 
 /** One feedback category id; the console validates the same set. */
 export type UworkFeedbackCategory = 'bug' | 'usage' | 'suggestion' | 'account' | 'model' | 'other'
@@ -16,8 +17,10 @@ export type FeedbackFailureReason =
 
 /** Optional device and build details shown in the preview. */
 export interface FeedbackDiagnostics {
-  /** Desktop client version from the build. */
+  /** Installed desktop version, or the Web build version outside Desktop. */
   readonly appVersion?: string
+  /** DSH build version when the installed application reports its own version. */
+  readonly coreVersion?: string
   readonly platform?: string
   readonly language?: string
   readonly userAgent?: string
@@ -27,6 +30,8 @@ export interface FeedbackDiagnostics {
 
 /** What the desktop form sends to the Host service. */
 export interface FeedbackDraft {
+  /** Verified account generation at the time of submission. The Host checks it locally and omits it from the ticket. */
+  readonly expectedGeneration: IdentityGeneration
   /** Client-generated idempotency key reused for retries of an unchanged draft. */
   readonly requestId: string
   readonly category: UworkFeedbackCategory

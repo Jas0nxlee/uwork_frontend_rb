@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium, type Browser, type Locator, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest'
 import { captureStableAria, compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode } from './scaffold.ts'
-import { launchRemoteConnectionFixture, type RemoteConnectionFixture } from './remote-connection-fixture.ts'
+import { launchRemoteConnectionFixture, type RemoteConnectionFixture, waitForRemoteStartupSession } from './remote-connection-fixture.ts'
 import { credentialOnboardingStarted, openSettings, ZH_BROWSER_LOCALE } from './support.ts'
 
 const EXPECTED = fileURLToPath(new URL('./expected/remote-connection', import.meta.url))
@@ -17,25 +17,12 @@ const REPLACEMENT_OVERLAY = fileURLToPath(new URL('./remote-connection-replaceme
 const UNTRUSTED_OVERLAY = fileURLToPath(new URL('./remote-connection-untrusted.overlay.yml', import.meta.url))
 
 /**
- * Wait until startup navigation opens the default Workspace's blank Session,
- * whose live composer replaces the Workspace trigger. Navigation selects that
- * Session only after the first Session-list pull lands; on the same pull the
- * Settings onboarding coordinator mounts its first-run steps and closes a
- * Settings panel that is already open (#9234).
- * @param page - application page of a Remote fixture, whose CLI starts with a default Workspace.
- */
-async function startupSession(page: Page): Promise<void> {
-  await page.locator('[data-composer-input][data-placeholder="描述你想要构建的内容, / 调用指令, @ 文件或对话"]')
-    .waitFor({ state: 'attached' })
-}
-
-/**
  * Open Remote connection settings on a Remote fixture page once startup navigation has settled.
  * @param page - application page of a Remote fixture.
  * @returns the Remote connection section.
  */
 async function remoteSettings(page: Page): Promise<Locator> {
-  await startupSession(page)
+  await waitForRemoteStartupSession(page)
   return openRemoteSettings(page)
 }
 
@@ -594,7 +581,7 @@ describe('web e2e: one-use QR browser login', () => {
       const page = await context.newPage()
       const console = watchConsole(page)
       await page.goto(secure.authenticatedUrl)
-      await startupSession(page)
+      await waitForRemoteStartupSession(page)
       await openSettings(page, 'zh')
       const dialog = page.getByRole('dialog', { name: '设置', exact: true })
       for (const [viewport, colorScheme, suffix] of [
@@ -790,7 +777,7 @@ describe('web e2e: one-use QR browser login', () => {
     })
     try {
       await page.goto(secure.authenticatedUrl)
-      await startupSession(page)
+      await waitForRemoteStartupSession(page)
       await openSettings(page, 'zh')
       await page.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '远程连接', exact: true }).click()
       await started.promise

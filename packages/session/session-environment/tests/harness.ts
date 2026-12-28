@@ -25,7 +25,7 @@ import type { DirectoryResource, Environment, EnvironmentId, Workspace } from '@
 import type { EnvironmentSource } from '../src/follow.ts'
 // Type-only: declares the `environment/change` Session event.
 import type {} from '../src/index.ts'
-import { MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import { type MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 
 const cleanups: Array<() => Promise<unknown>> = []
 
@@ -66,15 +66,18 @@ export async function compose(base: string, mode: SandboxMode = 'workspace-write
 /**
  * Mount the real workspace registry over an in-memory medium and no stored Session.
  * @param ctx - composition that receives `ctx.workspaceRegistry`.
+ * @returns the medium for injecting storage failures.
  */
-export async function mountRegistry(ctx: Context): Promise<void> {
+export async function mountRegistry(ctx: Context): Promise<MemoryMediaPool> {
   await ctx.plugin(Storage)
-  ctx.storage.backend.register('memory', new MemoryStorageBackend())
+  const backend = new MemoryStorageBackend()
+  ctx.storage.backend.register('memory', backend)
   const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
   ctx.storage.mount('domain', facility)
   ctx.provide('storageDomain', facility)
   ctx.provide('sessionPersistence', { list: async (): Promise<SessionPersistenceSnapshot[]> => [] } as never)
   await ctx.plugin(WorkspaceRegistry)
+  return backend.pool
 }
 
 /**

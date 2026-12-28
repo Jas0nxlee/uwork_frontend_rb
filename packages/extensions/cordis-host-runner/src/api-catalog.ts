@@ -6403,7 +6403,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote async submit(draft: FeedbackDraft, signal: AbortSignal): Promise<FeedbackTicket>',
         description: 'Submit feedback to the issuer. Retry an unchanged draft with the same requestId for server-side deduplication.',
-        parameters: [{ name: 'draft', description: 'User-written description, category and optional safe diagnostics.' }, { name: 'signal', description: 'Caller cancellation.' }],
+        parameters: [{ name: 'draft', description: 'Description, category, optional diagnostics and the account generation that submitted them.' }, { name: 'signal', description: 'Caller cancellation.' }],
         returns: 'The console-assigned ticket number and status.',
       },
     ],
@@ -6964,7 +6964,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'delete(id: WorkspaceId): Promise<boolean>',
-        description: 'Delete one workspace registration and its environment while retaining every directory and every session log. A Session that followed the environment keeps its own directory and the record in its log, and has no other directory from then on. The durable order is updated before the table deletion; a failed table write restores the prior order and keeps the entity published. Unknown ids are an idempotent no-op for domain callers.',
+        description: 'Delete one workspace registration and its environment while retaining every directory and every session log. A Session that followed the environment keeps its own directory and the record in its log, and has no other directory from its next turn, even if cleanup needs a retry. The registry updates the durable order before the table deletion. A failed table write restores the prior order and keeps the entity published. Unknown ids are an idempotent no-op for domain callers.',
         parameters: [{ name: 'id', description: 'Workspace registration to remove.' }],
         returns: '`true` when a record was deleted, `false` when it was unknown.',
       },
@@ -9912,11 +9912,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'FeedbackDiagnostics',
-    declaration: 'export interface FeedbackDiagnostics {\n    readonly appVersion?: string;\n    readonly platform?: string;\n    readonly language?: string;\n    readonly userAgent?: string;\n    readonly capturedAt?: string;\n}',
+    declaration: 'export interface FeedbackDiagnostics {\n    readonly appVersion?: string;\n    readonly coreVersion?: string;\n    readonly platform?: string;\n    readonly language?: string;\n    readonly userAgent?: string;\n    readonly capturedAt?: string;\n}',
   },
   {
     name: 'FeedbackDraft',
-    declaration: 'export interface FeedbackDraft {\n    readonly requestId: string;\n    readonly category: UworkFeedbackCategory;\n    readonly content: string;\n    readonly contact?: string;\n    readonly diagnostics?: FeedbackDiagnostics;\n}',
+    declaration: 'export interface FeedbackDraft {\n    readonly expectedGeneration: IdentityGeneration;\n    readonly requestId: string;\n    readonly category: UworkFeedbackCategory;\n    readonly content: string;\n    readonly contact?: string;\n    readonly diagnostics?: FeedbackDiagnostics;\n}',
   },
   {
     name: 'FeedbackTicket',

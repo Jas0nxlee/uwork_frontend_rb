@@ -4,7 +4,7 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Authorization from '@deepseek-ai/dsh-authorization'
 import NativeAuthorization from '@deepseek-ai/dsh-native-authorization'
 import CredentialsLocal from '@deepseek-ai/dsh-credentials-local'
-import EnterpriseIdentity from '@deepseek-ai/dsh-uwork-enterprise'
+import EnterpriseIdentity, { IdentityError } from '@deepseek-ai/dsh-uwork-enterprise'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -86,7 +86,8 @@ const submission = (request: ReturnType<typeof external>) => request.mock.calls.
   return url.endsWith('/api/me/feedback')
 }).at(-1)
 
-const draft = (overrides: Partial<FeedbackDraft> = {}): FeedbackDraft => ({
+const draft = (ctx: Context, overrides: Partial<FeedbackDraft> = {}): FeedbackDraft => ({
+  expectedGeneration: ctx.uworkIdentity.verifiedAccount?.generation ?? 'test-signed-out' as FeedbackDraft['expectedGeneration'],
   requestId: 'req-feedback-0001', category: 'bug', content: '  点发送后界面卡住  ', contact: ' wx: feedback.staff ',
   diagnostics: { appVersion: '0.4.0-rc.1', platform: 'darwin', accessToken: 'synthetic-private-token' } as never,
   ...overrides,
@@ -102,7 +103,7 @@ it('submits a draft under the signed-in session and returns only the ticket summ
   const request = external()
   const ctx = await harness()
   await login(ctx)
-  const result = await ctx.uworkFeedback.submit(draft(), signal())
+  const result = await ctx.uworkFeedback.submit(draft(ctx), signal())
   expect(result).toEqual({ id: 7, ticketNo: 'FB-20261221-000007', status: 'open', category: 'bug', createdAt: '2026-12-21T10:00:00.000Z' })
   const call = submission(request)!
   expect(new URL(call[0] instanceof Request ? call[0].url : String(call[0])).href).toBe('https://issuer.example.com/api/me/feedback')
@@ -121,28 +122,28 @@ it('never sends credentials inside diagnostics and rejects a draft larger than t
   const ctx = await harness()
   await login(ctx)
   const diagnostics = {
-    platform: 'darwin', language: 'zh', appVersion: '1.2.3', userAgent: 'Example', capturedAt: '2026-12-21T10:00:00Z',
+    platform: 'darwin', language: 'zh', appVersion: '1.2.3-preview.5', coreVersion: '1.2.3', userAgent: 'Example', capturedAt: '2026-12-21T10:00:00Z',
   }
   const extras = {
     ...diagnostics, apiKey: 'synthetic-private-key', lastError: 'synthetic-private-error', nested: { retries: 2 }, sessionId: 'test',
   }
-  await ctx.uworkFeedback.submit(draft({ diagnostics: extras }), signal())
+  await ctx.uworkFeedback.submit(draft(ctx, { diagnostics: extras }), signal())
   const body = bodyOf(submission(request)![1]) as { diagnostics: Record<string, unknown> }
   expect(body.diagnostics).toEqual(diagnostics)
-  const malformed = draft({ diagnostics: { userAgent: { privateValue: 'hidden' } } as never })
+  const malformed = draft(ctx, { diagnostics: { userAgent: { privateValue: 'hidden' } } as never })
   await expect(ctx.uworkFeedback.submit(malformed, signal())).rejects.toMatchObject({ code: 'uwork-feedback/invalid' })
-  const oversized = draft({ diagnostics: { userAgent: 'x'.repeat(401) } })
+  const oversized = draft(ctx, { diagnostics: { userAgent: 'x'.repeat(401) } })
   await expect(ctx.uworkFeedback.submit(oversized, signal())).rejects.toMatchObject({ code: 'uwork-feedback/invalid' })
-  await expect(ctx.uworkFeedback.submit(draft({ content: 'x'.repeat(10_001) }), signal())).rejects.toMatchObject({ code: 'uwork-feedback/invalid' })
-  await expect(ctx.uworkFeedback.submit(draft({ category: 'nonsense' as never }), signal())).rejects.toMatchObject({ code: 'uwork-feedback/invalid' })
-  await expect(ctx.uworkFeedback.submit(draft({ content: '   ' }), signal())).rejects.toMatchObject({ code: 'uwork-feedback/invalid' })
+  await expect(ctx.uworkFeedback.submit(draft(ctx, { content: 'x'.repeat(10_001) }), signal())).rejects.toMatchObject({ code: 'uwork-feedback/invalid' })
+  await expect(ctx.uworkFeedback.submit(draft(ctx, { category: 'nonsense' as never }), signal())).rejects.toMatchObject({ code: 'uwork-feedback/invalid' })
+  await expect(ctx.uworkFeedback.submit(draft(ctx, { content: '   ' }), signal())).rejects.toMatchObject({ code: 'uwork-feedback/invalid' })
   expect(request.mock.calls.filter(([input]) => (input instanceof Request ? input.url : String(input)).endsWith('/api/me/feedback'))).toHaveLength(1)
 })
 
 it('does not issue a request while signed out and reports an identity failure', async () => {
   const request = external()
   const ctx = await harness()
-  await expect(ctx.uworkFeedback.submit(draft(), signal())).rejects.toMatchObject({ code: 'uwork-feedback/unavailable', details: { reason: 'identity' } })
+  await expect(ctx.uworkFeedback.submit(draft(ctx), signal())).rejects.toMatchObject({ code: 'uwork-feedback/unavailable', details: { reason: 'identity' } })
   expect(request.mock.calls.some(([input]) => (input instanceof Request ? input.url : String(input)).endsWith('/api/me/feedback'))).toBe(false)
 })
 
@@ -157,7 +158,7 @@ it('maps console statuses to safe reasons: 429 rate-limited, 400 invalid, 401 id
       if (url.endsWith('/api/me/feedback')) return response({ error: 'synthetic failure' }, status)
       return base(input, init)
     })
-    await expect(ctx.uworkFeedback.submit(draft(), signal())).rejects.toMatchObject({ code: 'uwork-feedback/unavailable', details: { reason } })
+    await expect(ctx.uworkFeedback.submit(draft(ctx), signal())).rejects.toMatchObject({ code: 'uwork-feedback/unavailable', details: { reason } })
   }
 })
 
@@ -171,13 +172,13 @@ it('reports a timeout as timeout and an unreachable console as network', async (
     if (url.endsWith('/api/me/feedback')) throw Object.assign(new Error('timed out'), { name: 'TimeoutError' })
     return base(input, init)
   })
-  await expect(ctx.uworkFeedback.submit(draft(), signal())).rejects.toMatchObject({ code: 'uwork-feedback/unavailable', details: { reason: 'timeout' } })
+  await expect(ctx.uworkFeedback.submit(draft(ctx), signal())).rejects.toMatchObject({ code: 'uwork-feedback/unavailable', details: { reason: 'timeout' } })
   request.mockImplementationOnce(async (input, init) => {
     const url = input instanceof Request ? input.url : String(input)
     if (url.endsWith('/api/me/feedback')) throw new TypeError('fetch failed')
     return base(input, init)
   })
-  await expect(ctx.uworkFeedback.submit(draft(), signal())).rejects.toMatchObject({ code: 'uwork-feedback/unavailable', details: { reason: 'network' } })
+  await expect(ctx.uworkFeedback.submit(draft(ctx), signal())).rejects.toMatchObject({ code: 'uwork-feedback/unavailable', details: { reason: 'network' } })
 })
 
 it('applies the HTTP timeout while waiting for the ticket body', async () => {
@@ -194,7 +195,7 @@ it('applies the HTTP timeout while waiting for the ticket body', async () => {
       },
     }))
   })
-  await expect(ctx.uworkFeedback.submit(draft(), signal())).rejects.toMatchObject({ details: { reason: 'timeout' } })
+  await expect(ctx.uworkFeedback.submit(draft(ctx), signal())).rejects.toMatchObject({ details: { reason: 'timeout' } })
 })
 
 it('rejects a malformed 2xx reply instead of fabricating a ticket', async () => {
@@ -207,7 +208,7 @@ it('rejects a malformed 2xx reply instead of fabricating a ticket', async () => 
     if (url.endsWith('/api/me/feedback')) return response({ ok: true }, 200)
     return base(input, init)
   })
-  await expect(ctx.uworkFeedback.submit(draft(), signal())).rejects.toMatchObject({ code: 'uwork-feedback/unavailable', details: { reason: 'server' } })
+  await expect(ctx.uworkFeedback.submit(draft(ctx), signal())).rejects.toMatchObject({ code: 'uwork-feedback/unavailable', details: { reason: 'server' } })
 })
 
 it.each([
@@ -235,7 +236,7 @@ it('enforces the response byte limit across chunks before the stream ends', asyn
     },
     cancel,
   })))
-  await expect(ctx.uworkFeedback.submit(draft(), signal())).rejects.toMatchObject({ details: { reason: 'server' } })
+  await expect(ctx.uworkFeedback.submit(draft(ctx), signal())).rejects.toMatchObject({ details: { reason: 'server' } })
   expect(cancel).toHaveBeenCalledOnce()
 })
 
@@ -244,7 +245,7 @@ it('accepts a ticket exactly at the response byte limit', async () => {
   const ctx = await harness()
   await login(ctx)
   request.mockResolvedValueOnce(new Response(JSON.stringify(ticket()).padEnd(64 * 1024)))
-  await expect(ctx.uworkFeedback.submit(draft(), signal())).resolves.toMatchObject({ id: 7 })
+  await expect(ctx.uworkFeedback.submit(draft(ctx), signal())).resolves.toMatchObject({ id: 7 })
 })
 
 it('aborts pending feedback and waits for the request to settle on unload', async () => {
@@ -260,7 +261,7 @@ it('aborts pending feedback and waits for the request to settle on unload', asyn
     started.resolve(init.signal)
     return reply.promise
   })
-  const result = expect(ctx.uworkFeedback.submit(draft(), signal())).rejects.toMatchObject({ details: { reason: 'cancelled' } })
+  const result = expect(ctx.uworkFeedback.submit(draft(ctx), signal())).rejects.toMatchObject({ details: { reason: 'cancelled' } })
   const active = await started.promise
   let disposed = false
   const disposing = Promise.resolve(plugin.dispose()).then(() => { disposed = true })
@@ -279,7 +280,116 @@ it('boots through the real Loader composition', async () => {
   const ctx = await harness(true)
   expect(ctx.get('uworkFeedback')).toBeDefined()
   await login(ctx)
-  const result = await ctx.uworkFeedback.submit(draft(), signal())
+  const result = await ctx.uworkFeedback.submit(draft(ctx), signal())
   expect(result.ticketNo).toBe('FB-20261221-000007')
   expect(submission(request)).toBeDefined()
+})
+
+it('blocks a draft when the session was replaced before the Host accepted the submission', async () => {
+  const request = external()
+  const ctx = await harness()
+  await login(ctx)
+  const stale = draft(ctx)
+  await ctx.uworkIdentity.signOut()
+  await login(ctx)
+  expect(ctx.uworkIdentity.verifiedAccount?.generation).not.toBe(stale.expectedGeneration)
+  await expect(ctx.uworkFeedback.submit(stale, signal())).rejects.toMatchObject({ details: { reason: 'identity' } })
+  expect(submission(request)).toBeUndefined()
+  await ctx.uworkFeedback.submit(draft(ctx, { requestId: stale.requestId }), signal())
+  const body = bodyOf(submission(request)![1])
+  expect(body.requestId).toBe(stale.requestId)
+  expect(body).not.toHaveProperty('expectedGeneration')
+})
+
+it('keeps offline account verification distinct from a missing login', async () => {
+  const request = external()
+  const ctx = await harness()
+  const session = vi.spyOn(ctx.uworkIdentity, 'withSession').mockRejectedValueOnce(new IdentityError('NETWORK', 'fixture offline'))
+  try {
+    await expect(ctx.uworkFeedback.submit(draft(ctx), signal())).rejects.toMatchObject({ details: { reason: 'network' } })
+    expect(submission(request)).toBeUndefined()
+  } finally { session.mockRestore() }
+})
+
+it('rejects malformed wire fields before contacting the issuer and omits unselected details', async () => {
+  const request = external()
+  const ctx = await harness()
+  await login(ctx)
+  const invalid = [null, { ...draft(ctx), diagnostics: [] }, draft(ctx, { requestId: 'bad' }), draft(ctx, { contact: 'x'.repeat(201) })]
+  for (const value of invalid) {
+    await expect(ctx.uworkFeedback.submit(value as FeedbackDraft, signal())).rejects.toMatchObject({ code: 'uwork-feedback/invalid' })
+  }
+  expect(submission(request)).toBeUndefined()
+  const { diagnostics: _diagnostics, contact: _contact, ...minimal } = draft(ctx)
+  request.mockResolvedValueOnce(response(ticket({ category: undefined })))
+  await expect(ctx.uworkFeedback.submit(minimal, signal())).resolves.toMatchObject({ category: 'other' })
+  expect(bodyOf(submission(request)![1])).toEqual({
+    requestId: minimal.requestId, category: minimal.category, content: minimal.content.trim(),
+  })
+})
+
+it('distinguishes invalid ticket documents from interrupted response streams', async () => {
+  const request = external()
+  const ctx = await harness()
+  await login(ctx)
+  for (const body of [null, '{']) {
+    request.mockResolvedValueOnce(new Response(body))
+    await expect(ctx.uworkFeedback.submit(draft(ctx), signal())).rejects.toMatchObject({ details: { reason: 'server' } })
+  }
+  request.mockResolvedValueOnce(new Response(new ReadableStream({
+    start(controller) { controller.error(new Error('fixture connection lost')) },
+  })))
+  await expect(ctx.uworkFeedback.submit(draft(ctx), signal())).rejects.toMatchObject({ details: { reason: 'network' } })
+  request.mockResolvedValueOnce(new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array())
+      controller.enqueue(new Uint8Array(65_537))
+    },
+    cancel() { throw new Error('fixture stream already closed') },
+  })))
+  await expect(ctx.uworkFeedback.submit(draft(ctx), signal())).rejects.toMatchObject({ details: { reason: 'server' } })
+})
+
+it('does not post a draft cancelled before or during account verification', async () => {
+  const request = external()
+  const ctx = await harness()
+  await login(ctx)
+  const cancelled = new AbortController()
+  cancelled.abort()
+  await expect(ctx.uworkFeedback.submit(draft(ctx), cancelled.signal)).rejects.toMatchObject({ details: { reason: 'cancelled' } })
+  const active = new AbortController()
+  const result = ctx.uworkFeedback.submit(draft(ctx), active.signal)
+  active.abort()
+  await expect(result).rejects.toMatchObject({ details: { reason: 'cancelled' } })
+  expect(submission(request)).toBeUndefined()
+})
+
+it.each(['before-response', 'reading-body', 'caller-cancelled'])('stops a submission on sign-out or cancellation (%s)', async (phase) => {
+  const request = external()
+  const ctx = await harness()
+  await login(ctx)
+  const ready = Promise.withResolvers<undefined>()
+  const active = new AbortController()
+  request.mockImplementationOnce(async (_input, init) => {
+    const deadline = init?.signal
+    if (!deadline) throw new Error('Missing HTTP deadline')
+    if (phase === 'before-response') return new Promise<Response>((_resolve, reject) => {
+      deadline.addEventListener('abort', () => { reject(new DOMException('Cancelled', 'AbortError')) }, { once: true })
+      ready.resolve(undefined)
+    })
+    return new Response(new ReadableStream({
+      start(controller) {
+        deadline.addEventListener('abort', () => { controller.error(deadline.reason) }, { once: true })
+        ready.resolve(undefined)
+      },
+    }))
+  })
+  const cancelled = phase === 'caller-cancelled'
+  const check = expect(ctx.uworkFeedback.submit(draft(ctx), active.signal)).rejects.toMatchObject({
+    details: { reason: cancelled ? 'cancelled' : 'identity' },
+  })
+  await ready.promise
+  if (cancelled) active.abort()
+  else await ctx.uworkIdentity.signOut()
+  await check
 })

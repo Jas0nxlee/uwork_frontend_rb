@@ -1,28 +1,30 @@
-/** Help and feedback settings: one draft, idempotent retry, safe diagnostics preview. */
+/** Help and feedback settings: employee drafts, idempotent retry, safe diagnostics preview. */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from 'react'
-import { Button, Checkbox, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Checkbox, Input, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { UworkFeedbackCategory, FeedbackTicket } from '@deepseek-ai/dsh-uwork-feedback/types'
+import type { EnterpriseData } from '@deepseek-ai/dsh-client-ui-uwork-enterprise/client'
+import type { FeedbackDraft, FeedbackTicket } from '@deepseek-ai/dsh-uwork-feedback/types'
 import type {} from './locales.ts'
 import { buildDiagnostics } from './diagnostics.ts'
 import {
-  CATEGORY_KEY, CATEGORY_ORDER, CONTACT_MAX, CONTENT_MAX, newRequestId, type FeedbackFace, type FeedbackSubmitOutcome,
+  CATEGORY_KEY, CATEGORY_ORDER, CONTACT_MAX, CONTENT_MAX, newRequestId, type FeedbackFace, type FeedbackFields, type FeedbackSubmitOutcome,
 } from './store.ts'
 import css from './Section.module.css'
 
 type Props = PropsRuntime<'settings.section'> & PropsLocale<'uworkFeedback'> & InjectFace<FeedbackFace>
 type FailureKey = 'failedIdentity' | 'failedInvalid' | 'failedRateLimited' | 'failedNetwork' | 'failedTimeout' | 'failedServer' | 'failedUnavailable'
 
-const FAILURE_KEY: Record<string, FailureKey> = {
+const FAILURE_KEY: Record<Extract<FeedbackSubmitOutcome, { ok: false }>['reason'], FailureKey> = {
   identity: 'failedIdentity', invalid: 'failedInvalid', 'rate-limited': 'failedRateLimited', network: 'failedNetwork',
   timeout: 'failedTimeout', server: 'failedServer', unavailable: 'failedUnavailable', cancelled: 'failedNetwork',
 }
 
 function collectDiagnostics(): Record<string, string> {
-  const version = process.env.DSH_CLIENT_VERSION
-  if (typeof navigator === 'undefined') return buildDiagnostics({ ...(version === undefined ? {} : { appVersion: version }) })
+  const installed = document.head.querySelector<HTMLMetaElement>('meta[name="application-version"]')?.content.trim()
+  const build = process.env.DSH_CLIENT_VERSION
   return buildDiagnostics({
-    ...(version === undefined ? {} : { appVersion: version }),
+    appVersion: installed || build,
+    coreVersion: installed ? build : undefined,
     // jsdom and some embedded webviews leave navigator.platform empty; keep the field present for the console.
     platform: navigator.platform || 'unknown',
     language: navigator.language,
@@ -35,17 +37,49 @@ function collectDiagnostics(): Record<string, string> {
  * @param props - Localized labels and the Host submission action.
  * @returns The settings section for help and feedback.
  */
-export function FeedbackSection({ t, submit }: Props): ReactNode {
-  const [category, setCategory] = useState<UworkFeedbackCategory>('bug')
-  const [content, setContent] = useState('')
-  const [contact, setContact] = useState('')
-  const [includeDiagnostics, setIncludeDiagnostics] = useState(true)
+export function FeedbackSection({ t, useResource, useFeedbackConnection, panelKey, submit, readDraft, saveDraft }: Props): ReactNode {
+  const connection = useFeedbackConnection(value => value?.id)
+  const resource = useResource<'uwork-enterprise'>(`dsh-resource://uwork-enterprise/account?connection=${connection}&revision=0`)
+  const [standalone] = useState(() => ({}))
+  const account: EnterpriseData['identity'] | undefined = resource.status === 'live' ? resource.value?.identity : undefined
+  if (resource.status === 'loading' || account?.status === 'restoring') {
+    return <div role="status" aria-label={t('checking')}><StateDot state="ongoing" size={20} /></div>
+  }
+  if (account?.status !== 'authenticated') {
+    let message = t('checkFailed')
+    if (account?.status === 'offline') message = t('offline')
+    if (account?.status === 'signed-out') message = t('signIn')
+    return <p role="status" className={css.body}>{message}</p>
+  }
+  const owner = JSON.stringify([account.orgId, account.userId])
+  const panel = panelKey ?? standalone
+  return <FeedbackForm key={JSON.stringify([owner, account.generation])} t={t} submit={submit} expectedGeneration={account.generation}
+    initial={readDraft(panel, owner)} saveDraft={saveDraft} panel={panel} owner={owner} />
+}
+
+type FormProps = PropsLocale<'uworkFeedback'> & Pick<FeedbackFace, 'submit' | 'saveDraft'> & {
+  expectedGeneration: FeedbackDraft['expectedGeneration']
+  initial: FeedbackFields | undefined
+  panel: object
+  owner: string
+}
+
+function FeedbackForm({ t, submit, expectedGeneration, initial, saveDraft, panel, owner }: FormProps): ReactNode {
+  const [draft, setDraft] = useState<FeedbackFields>(() => initial ?? {
+    category: 'bug', content: '', contact: '', includeDiagnostics: true, diagnostics: collectDiagnostics(),
+  })
+  const edit = useCallback((change: Partial<FeedbackFields>) => {
+    const next = { ...draft, ...change }
+    setDraft(next)
+    saveDraft(panel, owner, next)
+  }, [draft, saveDraft, panel, owner])
+  const onContactChange = useCallback((event: { target: { value: string } }) => { edit({ contact: event.target.value }) }, [edit])
+  const onDiagnosticsChange = useCallback((checked: boolean) => { edit({ includeDiagnostics: checked }) }, [edit])
+  const { category, content, contact, includeDiagnostics, diagnostics, previous } = draft
   const [pending, setPending] = useState(false)
   const [ticket, setTicket] = useState<FeedbackTicket | null>(null)
   const [failure, setFailure] = useState<FailureKey | null>(null)
-  const previous = useRef<{ payload: string; requestId: string } | null>(null)
   const controller = useRef<AbortController | null>(null)
-  const [diagnostics, setDiagnostics] = useState(collectDiagnostics)
   const trimmed = content.trim()
   const tooLong = content.length > CONTENT_MAX
   const tooLongContact = contact.length > CONTACT_MAX
@@ -55,7 +89,6 @@ export function FeedbackSection({ t, submit }: Props): ReactNode {
   const categoryGroup = useRef<HTMLDivElement>(null)
   // One-of-six choice: arrows, Home and End move the selection and the roving tab stop with it.
   const onCategoryKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
-    if (pending) return
     const at = CATEGORY_ORDER.indexOf(category)
     let index: number
     switch (event.key) {
@@ -68,20 +101,15 @@ export function FeedbackSection({ t, submit }: Props): ReactNode {
     event.preventDefault()
     const next = CATEGORY_ORDER[index]
     if (next === undefined || next === category) return
-    setCategory(next)
+    edit({ category: next })
     categoryGroup.current?.querySelector<HTMLButtonElement>(`[data-category="${next}"]`)?.focus()
   }
-  const onContentChange = useCallback((event: { target: { value: string } }) => { setContent(event.target.value) }, [])
-  const onContactChange = useCallback((event: { target: { value: string } }) => { setContact(event.target.value) }, [])
-  const onSubmit = useCallback(async (event: SyntheticEvent<HTMLFormElement>): Promise<void> => {
+  const onSubmit = async (event: SyntheticEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
-    if (pending) return
-    if (!trimmed) { setFailure('failedInvalid'); return }
-    if (tooLong || tooLongContact) { setTicket(null); setFailure('failedInvalid'); return }
+    if (controller.current || pending || !trimmed || tooLong || tooLongContact) return
     setPending(true)
     setFailure(null)
     setTicket(null)
-    controller.current?.abort()
     const active = new AbortController()
     controller.current = active
     const fields = {
@@ -91,25 +119,24 @@ export function FeedbackSection({ t, submit }: Props): ReactNode {
       ...(includeDiagnostics ? { diagnostics } : {}),
     }
     const payload = JSON.stringify(fields)
-    if (previous.current === null || previous.current.payload !== payload) previous.current = { payload, requestId: newRequestId() }
-    const outcome: FeedbackSubmitOutcome = await submit({ ...fields, requestId: previous.current.requestId }, active.signal)
+    const requestId = previous?.payload === payload ? previous.requestId : newRequestId()
+    edit({ previous: { payload, requestId } })
+    const outcome: FeedbackSubmitOutcome = await submit({ ...fields, requestId, expectedGeneration }, active.signal)
     if (active.signal.aborted) return
+    controller.current = null
     setPending(false)
     if (outcome.ok) {
       setTicket(outcome.ticket)
-      setContent('')
-      setContact('')
-      previous.current = null
-      setDiagnostics(collectDiagnostics())
+      saveDraft(panel, owner, null)
+      setDraft({ category, content: '', contact: '', includeDiagnostics, diagnostics: collectDiagnostics() })
       return
     }
-    setFailure(FAILURE_KEY[outcome.reason] ?? 'failedUnavailable')
-  }, [pending, trimmed, tooLong, tooLongContact, category, contact, includeDiagnostics, diagnostics, submit])
-  const onFormSubmit = useCallback((event: SyntheticEvent<HTMLFormElement>) => { void onSubmit(event) }, [onSubmit])
+    setFailure(FAILURE_KEY[outcome.reason])
+  }
 
   return <section className={css.section} aria-label={t('title')}>
     <p className={css.body}>{t('intro')}</p>
-    <form className={css.card} onSubmit={onFormSubmit}>
+    <form className={css.card} onSubmit={(event) => { void onSubmit(event) }}>
       <div className={css.field}>
         <span className={css.label} id="uwork-feedback-category-label">{t('category')}</span>
         {/* Labels differ in width, so the choices wrap as chips rather than sharing one single-line track. */}
@@ -117,14 +144,14 @@ export function FeedbackSection({ t, submit }: Props): ReactNode {
           {CATEGORY_ORDER.map(value => <button key={value} type="button" role="radio" data-category={value}
             aria-checked={category === value} tabIndex={category === value ? 0 : -1} disabled={pending}
             className={category === value ? `${css.category} ${css.categoryActive}` : css.category}
-            onClick={() => { setCategory(value) }} onKeyDown={onCategoryKeyDown}>{t(CATEGORY_KEY[value])}</button>)}
+            onClick={() => { edit({ category: value }) }} onKeyDown={onCategoryKeyDown}>{t(CATEGORY_KEY[value])}</button>)}
         </div>
       </div>
       <div className={css.field}>
         <label className={css.label} htmlFor="uwork-feedback-content">{t('description')}</label>
         <textarea id="uwork-feedback-content" className={css.textarea} name="feedback-content" rows={7} value={content}
           maxLength={CONTENT_MAX + 100} placeholder={t('descriptionPlaceholder')} disabled={pending}
-          onChange={onContentChange} required />
+          onChange={(event) => { edit({ content: event.target.value }) }} required />
         <small className={css.hint} aria-live="polite">{t('tooLong', { count: content.length, max: CONTENT_MAX })}</small>
       </div>
       <div className={css.field}>
@@ -134,7 +161,7 @@ export function FeedbackSection({ t, submit }: Props): ReactNode {
       </div>
       <div className={css.diagnostics}>
         <Checkbox label={t('diagnostics')} checked={includeDiagnostics} disabled={pending}
-          onChange={setIncludeDiagnostics} />
+          onChange={onDiagnosticsChange} />
         <p className={css.hint}>{t('diagnosticsHint')}</p>
         <details className={css.preview}>
           <summary>{t('diagnosticsPreview')}</summary>

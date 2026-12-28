@@ -65,7 +65,7 @@ function setup(options: { projects?: typeof defaultProjects } = {}) {
   const send = (envelope: ReturnType<typeof command>) => call(Conversation.Send, { ...target, envelope })
   const hello = { protocolVersion: 3, kind: 'clientHello', clientId }
   call(Conversation.Connect, hello)
-  return { conversation, call, send, data, start, resume, stop, changed, tasks, models, permission, lifetime, connect, hello }
+  return { conversation, call, send, commands, data, start, resume, stop, changed, tasks, models, permission, lifetime, connect, hello }
 }
 
 describe('Enterprise phone conversations', () => {
@@ -146,6 +146,54 @@ describe('Enterprise phone conversations', () => {
     expect(f.resume.mock.calls[0]?.[0]).toMatchObject({ sessionId: task.id, prompt: '继续', submissionId: followup.commandId })
     close()
     f.conversation.dispose()
+  })
+
+  test('retains the unsent draft when the connection drops before admission', async () => {
+    const f = setup()
+    const draft = await f.send(command(Command.Create, null, { workspaceId: path })) as { result: { sessionId: string } }
+    const { sessionId } = draft.result
+    const envelope = command(Command.Send, sessionId, input)
+    const terminal = new AbortController()
+    f.start.mockImplementationOnce(async (_turn, permit) => {
+      terminal.abort()
+      permit.assertCurrent()
+      return { success: true }
+    })
+    const sent = f.conversation.call(path, Conversation.Send, [{ ...target, envelope }], terminal.signal)
+    await expect(sent).rejects.toThrow()
+    expect(await f.send(envelope)).toMatchObject({ status: 'failed' })
+    expect(f.commands.read(path, sessionId).draft).toBe(true)
+    expect(f.changed).not.toHaveBeenCalled()
+    expect(await f.send(command(Command.Send, sessionId, input))).toMatchObject({ status: 'accepted' })
+    expect(f.tasks.get(sessionId)?.messages).toHaveLength(1)
+  })
+
+  test('keeps an admitted draft receipt for reconnect without replying to the disconnected terminal', async () => {
+    const f = setup()
+    const draft = await f.send(command(Command.Create, null, { workspaceId: path })) as { result: { sessionId: string } }
+    const { sessionId } = draft.result
+    const envelope = command(Command.Send, sessionId, input)
+    const request = { ...target, envelope }
+    const query = { ...target, commands: [envelope] }
+    const terminal = new AbortController()
+    const sent = f.conversation.call(path, Conversation.Send, [request], terminal.signal)
+    const queried = f.conversation.call(path, Conversation.Query, [query], terminal.signal)
+    expect(f.tasks.get(sessionId)?.messages).toHaveLength(1)
+    terminal.abort()
+    f.conversation.dispose()
+    await Promise.all([expect(sent).rejects.toThrow(), expect(queried).rejects.toThrow()])
+    const next = f.connect()
+    const call = (method: string, params: unknown) => next.call(path, method, [params], f.lifetime.signal)
+    call(Conversation.Connect, f.hello)
+    const receipt = await call(Conversation.Send, request)
+    expect(receipt).toMatchObject({ status: 'accepted', result: { inputId: envelope.commandId } })
+    expect(await call(Conversation.Query, query)).toMatchObject({ results: [{ result: receipt }] })
+    expect(f.commands.read(path, sessionId).draft).toBe(false)
+    expect(f.start).toHaveBeenCalledOnce()
+    const expired = call(Conversation.Query, query)
+    f.lifetime.abort()
+    await expect(expired).rejects.toThrow()
+    next.dispose()
   })
 
   test('replays the original ACK across reconnect, rejects changed content and credentials', async () => {

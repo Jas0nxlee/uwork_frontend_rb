@@ -77,19 +77,20 @@ interface Environment {
 }
 ```
 
-`ctx.workspaceRegistry.environments` 是环境的存储入口：`get` 和 `require` 按 id 读取环境，`mainDirectory` 读取它的会话起始的目录，`setResources` 替换它的资源，没有创建、删除或列出环境的操作。它的写入在注册表的操作队列中运行，所以写入前的检查和写入本身不会与工作区的创建或删除交错。
+`ctx.workspaceRegistry.environments` 是环境的存储入口：`get` 和 `require` 按 id 读取环境，`mainDirectory` 读取它的会话起始的目录，`setResources` 替换它的资源，没有创建、删除或列出环境的操作。它的写入在注册表的操作队列中运行，所以写入前的检查和写入本身不会与工作区的创建或删除交错。工作区删除期间，即使清理失败，也无法读取该工作区的环境。删除回滚后可重新读取。
 
 ```ts type-equiv
 /**
  * The environments of the registry (`ctx.workspaceRegistry.environments`).
- * Reads are synchronous; a write resolves after durability and is ordered
- * with the registry's workspace writes.
+ * Reads are synchronous and hide an environment pending deletion until rollback
+ * or cleanup. A write resolves after durability and is ordered with the registry's
+ * workspace writes.
  */
 interface EnvironmentStore {
   /**
    * Look up an environment by id.
    * @param id - Environment id.
-   * @returns the current snapshot, or `undefined` when no record has the id.
+   * @returns the current snapshot, or `undefined` for an unknown id or a pending deletion.
    */
   get(id: EnvironmentId): Environment | undefined
 
@@ -97,7 +98,7 @@ interface EnvironmentStore {
    * Read an environment that must exist, such as the default environment of a workspace.
    * @param id - Environment id.
    * @returns the current snapshot.
-   * @throws `EnvironmentUnknownError` when no record has the id.
+   * @throws `EnvironmentUnknownError` for an unknown id or a pending deletion.
    */
   require(id: EnvironmentId): Environment
 
@@ -108,7 +109,7 @@ interface EnvironmentStore {
    * method and do not interpret the order of `resources` themselves.
    * @param id - Environment id.
    * @returns the physical absolute path of the main directory.
-   * @throws `EnvironmentUnknownError` when no record has the id.
+   * @throws `EnvironmentUnknownError` for an unknown id or a pending deletion.
    */
   mainDirectory(id: EnvironmentId): string
 
@@ -828,10 +829,10 @@ list(): Workspace[]
  * Delete one workspace registration and its environment while retaining
  * every directory and every session log. A Session that followed the
  * environment keeps its own directory and the record in its log, and has
- * no other directory from then on. The durable order is updated before
- * the table deletion; a failed table write restores the prior order and
- * keeps the entity published. Unknown ids are an idempotent no-op for
- * domain callers.
+ * no other directory from its next turn, even if cleanup needs a retry.
+ * The registry updates the durable order before the table deletion.
+ * A failed table write restores the prior order and keeps the entity
+ * published. Unknown ids are an idempotent no-op for domain callers.
  * @param id - Workspace registration to remove.
  * @returns `true` when a record was deleted, `false` when it was unknown.
  */

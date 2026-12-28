@@ -33,7 +33,7 @@ kind: "package-reference"
 <a id="implementation"></a>
 ## 实现
 
-生成的 `uworkIdentity` Remote 仅公开 `getState`、`listOrganizations`、`signOut` 及安全的 `watchState` 流。标准 `useResource` hook 读取账户及模型 provider。账户 provider 跨窗口观察安全身份变化。资源地址包含原生连接代次，使断线或 Host 更换立即清空之前的账户与模型事实，重新连接时开启新流。资源模型负责共享、取消及过期帧拒绝，私有 store 只保存 mutation 交互状态。
+生成的 `uworkIdentity` Remote 仅公开 `getState`、`listOrganizations`、`signOut` 及安全的 `watchState` 流。标准 `useResource` hook 读取账户及模型 provider。账户 provider 跨窗口观察安全身份变化。资源地址包含原生连接代次，使断线或 Host 更换立即清空之前的账户与模型事实，重新连接时开启新流。资源模型负责共享、取消及过期帧拒绝，私有 store 只保存 mutation 交互状态。 Client 入口导出 `EnterpriseData` 类型，供使用 `uwork-enterprise` 账号资源的组件读取。
 
 资源流失败时可以保留之前的详情，并明确显示验证失败；显式刷新开启新的资源代次。退出失败或结果未知时保留账户投影并提示刷新，不假定凭据已经移除。页面不呈现诊断信息、凭据值、授权 URL 或回调数据。退出后返回登录由原生 Main 进程负责。
 

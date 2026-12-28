@@ -152,6 +152,10 @@ const QUOTA_NEGATION_PREFIX = /(?:^|[^a-z0-9])(?:not|never|no|isn't|aren't|wasn'
 /** A permission noun after the match makes the phrase a permission error, not exhausted quota. */
 const QUOTA_PERMISSION_SUFFIX = /^[\s_-]+(?:permissions?|access|scopes?|privileges?|roles?|entitlements?)\b/i
 
+/** A short time window qualifies the adjacent request limit, even without a provider code. */
+const RATE_WINDOW_PREFIX = /\bper[ -](?:second|minute|hour)(?:\s+(?:request|token)s?)?\s+$/i
+const RATE_WINDOW_SUFFIX = /^\s+(?:for\s+(?:request|token)s?\s+)?per[ -](?:second|minute|hour)\b/i
+
 /**
  * Recognize the context-overflow wording used by OpenAI-compatible providers
  * and library adapters. Adapters pass all available provider code, type, and
@@ -169,7 +173,8 @@ export function isContextWindowExceededError(detail: string): boolean {
 
 /**
  * Recognize exhausted quota in a provider error. Read structured identifiers
- * separately so permission wording in the message cannot negate a quota code.
+ * separately. A quota identifier takes precedence over a rate-limit identifier
+ * in either field. Otherwise only affirmative exhaustion wording counts.
  * @param detail - provider error object or the text of an unstructured error.
  * @returns true for terminal quota, balance, credit, budget, or usage-limit failures.
  */
@@ -177,16 +182,22 @@ export function isQuotaExceededError(detail: string | Readonly<Record<string, un
   if (typeof detail === 'string') return hasQuotaWording(detail)
   if (typeof detail.code === 'string' && hasQuotaWording(detail.code)) return true
   if (typeof detail.type === 'string' && hasQuotaWording(detail.type)) return true
-  if (detail.code === 'rate_limit_exceeded' || detail.type === 'rate_limit_error') return false
+  if (isRateLimitIdentifier(detail.code) || isRateLimitIdentifier(detail.type)) return false
   return typeof detail.message === 'string' && hasQuotaWording(detail.message)
+}
+
+function isRateLimitIdentifier(value: unknown): boolean {
+  return value === 'rate_limit_exceeded' || value === 'rate_limit_error'
 }
 
 function hasQuotaWording(detail: string): boolean {
   for (const pattern of QUOTA_WORDING_PATTERNS) {
     for (const match of detail.matchAll(pattern)) {
-      const index = match.index
-      if (QUOTA_NEGATION_PREFIX.test(detail.slice(Math.max(0, index - 24), index))) continue
-      if (QUOTA_PERMISSION_SUFFIX.test(detail.slice(index + match[0].length, index + match[0].length + 32))) continue
+      const before = detail.slice(Math.max(0, match.index - 24), match.index)
+      const end = match.index + match[0].length
+      const after = detail.slice(end, end + 32)
+      if (QUOTA_NEGATION_PREFIX.test(before) || QUOTA_PERMISSION_SUFFIX.test(after)) continue
+      if (RATE_WINDOW_PREFIX.test(before) || RATE_WINDOW_SUFFIX.test(after)) continue
       return true
     }
   }
@@ -200,9 +211,10 @@ function hasQuotaWording(detail: string): boolean {
  * @returns true only for an affirmative Chinese quota-exhaustion wording.
  */
 function hasChineseQuotaWording(detail: string): boolean {
-  for (const match of detail.matchAll(/(?:用户|订阅)?(?:额度不足|余额不足)/g)) {
-    const before = detail.slice(Math.max(0, match.index - 4), match.index)
+  for (const match of detail.matchAll(/(?:用户|订阅|账户|账号)?(?:额度不足|余额不足)/g)) {
+    const before = detail.slice(Math.max(0, match.index - 12), match.index)
     if (/(?:并非|不是|非|无|没有|不存在|未)\s*$/.test(before)) continue
+    if (/每(?:秒钟?|分钟|小时)(?:请求|调用|令牌)?\s*$/.test(before)) continue
     if (/^\s*(?:不成立|为假|不适用|不属实)/.test(detail.slice(match.index + match[0].length))) continue
     return true
   }

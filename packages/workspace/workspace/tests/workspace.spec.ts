@@ -606,6 +606,7 @@ describe('WorkspaceRegistry create and lookup', () => {
 
     await expect(result.registry.delete(workspace.id)).rejects.toThrow(/selected rollback delete failure/)
     expect(result.registry.get(workspace.id)).toBe(workspace)
+    expect(mainFolder(result.registry, workspace)).toBe(dir)
     expect(result.registry.list()).toEqual([workspace])
     expect(storedState(pool).workspaceIds).toEqual([workspace.id])
     expect(storedRecord(pool, workspace.id)).toMatchObject({ defaultEnvironmentId: workspace.defaultEnvironmentId })
@@ -644,7 +645,7 @@ describe('WorkspaceRegistry create and lookup', () => {
     expect(restarted.registry.list().map(item => item.id)).toEqual([reregistered.id])
   })
 
-  it('removes the environment of a deleted workspace at the next operation when its own deletion failed', async () => {
+  it('hides the environment at workspace deletion and retries failed cleanup at the next write', async () => {
     const dir = await makeDir('delete-environment-failure')
     const pool = new MemoryMediaPool()
     const result = await harness({
@@ -654,16 +655,29 @@ describe('WorkspaceRegistry create and lookup', () => {
     const warn = vi.spyOn(result.ctx.logger, 'warn').mockImplementation(() => {})
     const workspace = await result.registry.create(dir)
     const environmentId = workspace.defaultEnvironmentId
+    const other = await result.registry.create(await makeDir('delete-environment-unaffected'))
+    const visibleAtDeletion: boolean[] = []
+    result.ctx.on('domain/changed', (change) => {
+      if (change.table === 'workspaces' && change.operation === 'deleted') {
+        visibleAtDeletion.push(result.registry.environments.get(environmentId) !== undefined)
+      }
+    })
 
     // The workspace record is deleted first, so the deletion stands; the marker stays for recovery.
     await expect(result.registry.delete(workspace.id)).resolves.toBe(true)
-    expect(result.registry.list()).toEqual([])
+    expect(visibleAtDeletion).toEqual([false])
+    expect(result.registry.list()).toEqual([other])
+    expect(result.registry.environments.require(other.defaultEnvironmentId).id).toBe(other.defaultEnvironmentId)
     expect(storedEnvironments(pool).has(environmentId)).toBe(true)
+    expect(result.registry.environments.get(environmentId)).toBeUndefined()
+    expect(() => result.registry.environments.require(environmentId)).toThrow(EnvironmentUnknownError)
     expect(storedState(pool).pendingMutation).toEqual({ operation: 'delete', workspaceId: workspace.id })
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('its environment or pending marker could not be cleared'))
 
     const next = await result.registry.create(await makeDir('delete-environment-failure-next'))
-    expect([...storedEnvironments(pool).keys()]).toEqual([next.defaultEnvironmentId])
+    expect([...storedEnvironments(pool).keys()]).toEqual([other.defaultEnvironmentId, next.defaultEnvironmentId])
+    expect(result.registry.environments.get(environmentId)).toBeUndefined()
+    expect(result.registry.environments.require(next.defaultEnvironmentId).id).toBe(next.defaultEnvironmentId)
     expect(storedState(pool).pendingMutation).toBeUndefined()
   })
 
@@ -678,6 +692,7 @@ describe('WorkspaceRegistry create and lookup', () => {
 
     await expect(result.registry.delete(workspace.id)).rejects.toBeInstanceOf(AggregateError)
     expect(result.registry.get(workspace.id)).toBeUndefined()
+    expect(result.registry.environments.get(workspace.defaultEnvironmentId)).toBeUndefined()
     expect(storedState(pool)).toMatchObject({
       workspaceIds: [],
       pendingMutation: { operation: 'delete', workspaceId: workspace.id },

@@ -23,7 +23,7 @@ The Experts panel lists local specialists, online offers and summoned roles.
 <a id="use-this-package"></a>
 ## Use this package
 
-The panel selects the default workspace, including after a rename. Choose another workspace to see its conversations and start chats there. If the default or selected workspace is unavailable, choose a workspace before starting a chat. Search names, tags or skills and open a card for examples and conversations. Summon an expert before starting a conversation. Sign in with an eligible employee account for the company catalog. Check the online catalog explicitly and confirm the displayed revision to update.
+The panel selects the default workspace, including after a rename. When names match, the list shows the part of the primary directory that distinguishes each workspace. Hover for the full path. Matching paths also show a short workspace ID or the full ID if the prefixes match. Choose another workspace to see its conversations and start chats there. If the default or selected workspace is unavailable, choose a workspace before starting a chat. Search names, tags or skills and open a card for examples and conversations. Summon an expert before starting a conversation. Sign in with an eligible employee account for the company catalog. Check the online catalog explicitly and confirm the displayed revision to update.
 
 Choose **Unsummon** on a summoned card or its detail page and confirm the expert name. The expert leaves the summoned list and the conversation menu. Choose **Keep summoned** to keep the expert active. Summon the same expert again to continue its previous conversations.
 

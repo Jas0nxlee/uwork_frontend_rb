@@ -428,6 +428,20 @@ describe('SettingsPanel navigation', () => {
     expect(screen.queryByTestId('section-general')).toBeNull()
   })
 
+  it('keeps one key for all sections until Settings closes', () => {
+    const { renderFactorySlot } = mount()
+    const currentKey = () => (renderFactorySlot.mock.calls.findLast(([name]) => name === 'settings.section.view')![1] as { panelKey?: object }).panelKey
+    openPanel()
+    const opened = currentKey()
+    expect(opened).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Models' }))
+    expect(currentKey()).toBe(opened)
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    openPanel()
+    expect(currentKey()).toBeDefined()
+    expect(currentKey()).not.toBe(opened)
+  })
+
   it('mounts onboarding steps in order and transfers ownership only on completion', () => {
     const { renderSlot } = mount()
     const first = renderSlot.mock.calls.find(call => call[0] === 'settings.onboarding')

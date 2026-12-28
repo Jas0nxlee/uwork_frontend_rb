@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium, type Browser } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
 import { captureStableAria, compareOrRefreshGolden, launchWebScaffold, webSnapshotMode, type WebScaffold } from './scaffold.ts'
-import { connectFreshWorkspaceZh, ZH_BROWSER_LOCALE } from './support.ts'
+import { connectFreshWorkspaceZh, waitForNavigationLayout, ZH_BROWSER_LOCALE } from './support.ts'
 
 const BUNDLE = '@deepseek-ai/dsh-client-ui-connectors'
 const FEISHU = '@deepseek-ai/dsh-feishu'
@@ -243,9 +243,16 @@ it('lists official connectors in the Installed workspace section, switches an in
   await compareOrRefreshGolden(EXPECTED, await captureStableAria(page, '[data-mine-group="connectors"]', scaffold.workspaceCwd), webSnapshotMode())
   await compareOrRefreshGolden(EXPECTED_PAGE, await captureStableAria(page, '[data-connector-detail="wecom"]', scaffold.workspaceCwd), webSnapshotMode())
 
-  for (const width of [1920, 1440, 390]) {
+  // The global drawer and plugin list switch layouts independently. The selected detail stays open.
+  const resize = async (width: number) => {
     await page.setViewportSize({ width, height: 900 })
-    if (!await wecomDetail.isVisible()) await connectorsSection.getByRole('button', { name: '企业微信', exact: true }).click()
+    await waitForNavigationLayout(page)
+    const navigation = width === 390 ? panel.getByRole('button', { name: '返回插件列表', exact: true }) : connectorsSection
+    await navigation.waitFor({ state: 'visible' })
+    await wecomDetail.waitFor({ state: 'visible' })
+  }
+  for (const width of [1920, 1440, 390]) {
+    await resize(width)
     const geometry = await wecomDetail.evaluate((element) => {
       const detail = element.getBoundingClientRect()
       const pane = element.closest('[class*="detailPane"]')!.getBoundingClientRect()
@@ -255,11 +262,11 @@ it('lists official connectors in the Installed workspace section, switches an in
     expect(Math.abs(geometry.center)).toBeLessThanOrEqual(0.5)
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
   }
-  await page.setViewportSize({ width: 1920, height: 900 })
+  await resize(1920)
   await panel.evaluate((element) => { element.style.setProperty('--plugin-page-content-max', '840px') })
   expect(await wecomDetail.evaluate(element => element.getBoundingClientRect().width)).toBe(840)
   await panel.evaluate((element) => { element.style.removeProperty('--plugin-page-content-max') })
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await resize(1440)
 
   await wecomDetail.getByRole('button', { name: '安装 企业微信', exact: true }).click()
   const dialog = page.getByRole('dialog')

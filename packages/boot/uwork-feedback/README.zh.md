@@ -24,7 +24,7 @@ Host 校验反馈草稿，以当前登录员工的身份提交工单。Client �
 
 在 [UWork 桌面 bundle](../../bundle/uwork-desktop/README.zh.md) 中，将本服务加载在 `uworkIdentity` 之后。`apiBaseUrl` 必须与企业身份签发服务的 HTTPS 源相同。配置中含有不同源、凭据、路径、查询或片段时，服务拒绝启动。默认配置将反馈发送到 `https://pivot.ucas.com.cn:23090/api/me/feedback`，不跟随重定向。
 
-只有点击**提交反馈**才会发起请求。Host 在授权请求头中携带登录令牌。JSON 正文包含随机请求 ID、分类、问题描述（最多 10,000 个 UTF-16 码元）和可选联系方式（最多 200 个码元）。默认附带诊断信息。取消勾选**附带诊断信息**后，应用版本、系统平台、语言、浏览器标识与采集时间均不发送，其他字段和身份验证不变。
+只有点击**提交反馈**才会发起请求。Host 在授权请求头中携带登录令牌。JSON 正文包含随机请求 ID、分类、问题描述（最多 10,000 个 UTF-16 码元）和可选联系方式（最多 200 个码元）。默认附带诊断信息。取消勾选**附带诊断信息**后，应用版本、桌面内核版本、系统平台、语言、浏览器标识与采集时间均不发送，其他字段和身份验证不变。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -32,7 +32,7 @@ Host 校验反馈草稿，以当前登录员工的身份提交工单。Client �
 <details>
 <summary>实现细节 — 点击展开</summary>
 
-`ctx.uworkFeedback.submit(draft, signal)` 通过 `ctx.uworkIdentity.withSession` 校验账号。HTTP 超时（`timeoutMs`，默认 15 秒）包含读取响应的时间，账号验证单独计时。每个诊断字段最多 400 个 UTF-16 码元，其他诊断字段会被丢弃。读取响应时一旦累计超过 64 KiB，Host 就会停止读取。插件卸载时会取消尚未完成的请求，等它们结束后再退出。
+`ctx.uworkFeedback.submit(draft, signal)` 在发送前核对 `draft.expectedGeneration` 与 `ctx.uworkIdentity.withSession` 提供的账号代次。代次失效时拒绝发送。代次仅用于本地核对。离线验证返回网络错误，以便用户等待自动恢复。HTTP 超时（`timeoutMs`，默认 15 秒）包含读取响应的时间，账号验证单独计时。每个诊断字段最多 400 个 UTF-16 码元，其他诊断字段会被丢弃。读取响应时一旦累计超过 64 KiB，Host 就会停止读取。插件卸载时会取消尚未完成的请求，等它们结束后再退出。
 
 </details>
 

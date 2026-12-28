@@ -559,7 +559,10 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
         return rect === null ? null : { width: rect.width, height: rect.height }
       }).toEqual({ width: 36, height: 36 })
       await page.locator('button[class*="newSession"]').evaluate(async (element) => {
-        await Promise.all(element.getAnimations().map(animation => animation.finished))
+        const frame = element.closest('[data-sidebar-collapsed]')
+        if (frame === null) throw new Error('Collapsed sidebar frame is missing')
+        // The footer centers in the grid column, which can still be shrinking after the button settles.
+        await Promise.all([...element.getAnimations(), ...frame.getAnimations()].map(animation => animation.finished))
       })
       const rail = await measure()
       expect(rail.footerCenterOffset).toBe(0)

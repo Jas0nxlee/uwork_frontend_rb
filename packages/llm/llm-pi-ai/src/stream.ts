@@ -36,7 +36,7 @@ export function mapUsage(usage: PiUsage): TokenUsage {
 const LEADING_HTTP_STATUS = /^(?:HTTP\s+)?([45]\d\d)\b/i
 const API_ERROR_STATUS = /^[^{}\r\n]*?\bAPI error \(([45]\d\d)\)/i
 
-/** Extract the provider error once. Truncated or non-JSON errors keep their rendered wording. */
+/** Prefer structured error fields. JSON counters can accompany a plain-text rejection. */
 function quotaDetail(message: string): string | Readonly<Record<string, unknown>> {
   const start = message.indexOf('{')
   const end = message.lastIndexOf('}')
@@ -49,9 +49,11 @@ function quotaDetail(message: string): string | Readonly<Record<string, unknown>
   }
   const nested = envelope.error
   if (typeof nested === 'string') return nested
-  return typeof nested === 'object' && nested !== null && !Array.isArray(nested)
+  const detail = typeof nested === 'object' && nested !== null && !Array.isArray(nested)
     ? nested as Record<string, unknown>
     : envelope
+  if (['code', 'type', 'message'].some(key => typeof detail[key] === 'string' && detail[key] !== '')) return detail
+  return message.slice(0, start) + ' ' + message.slice(end + 1)
 }
 
 /**

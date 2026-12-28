@@ -4,19 +4,46 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { NativeAuthorizationPage } from '../src/client/NativeAuthorizationPage.tsx'
 import type { NativeAuthorizationState, NativeAuthorizationAttemptId } from '@deepseek-ai/dsh-native-authorization/types'
 import type { NativeAuthorizationApi } from '../src/native-authorization-api.ts'
+import type { WelcomeNotice } from '../src/welcome-api.ts'
+import { resolveDesktopLocale } from '../src/locale.ts'
 afterEach(() => { cleanup(); vi.useRealTimers() })
 const id = 'owned' as NativeAuthorizationAttemptId
 const initial: NativeAuthorizationState = { status: 'signed-out', choices: [{ id: 'first', label: 'First organization' }, { id: 'second', label: 'A long organization name for wrapping and selection' }], selectedChoiceId: 'first' }
-function setup(locale = 'en') {
+function setup(locale = 'en', takeNotice = vi.fn<() => Promise<WelcomeNotice | undefined>>().mockResolvedValue(undefined)) {
   const pending: NativeAuthorizationState = { ...initial, status: 'pending', attempt: { id, expiresAt: Date.now() + 10_000 } }
   const api: NativeAuthorizationApi = {
     state: vi.fn(async () => initial), start: vi.fn(async () => pending), poll: vi.fn(async () => pending),
     cancel: vi.fn(async () => initial),
   }
   const skip = vi.fn(async () => {})
-  render(<NativeAuthorizationPage skip={skip} skipError="Workspace unavailable" api={api} initial={initial} locale={locale} />)
+  const { messages, id: language } = resolveDesktopLocale(locale)
+  const welcome = { id: language, skip, takeNotice, messages: { ...messages, welcomeContinueFailed: 'Workspace unavailable' } }
+  render(<NativeAuthorizationPage welcome={welcome} api={api} initial={initial} />)
   return { api, pending, skip }
 }
+it('shows a credentials reset once on the enterprise sign-in page without asking for a key', async () => {
+  const read = vi.fn<() => Promise<WelcomeNotice | undefined>>().mockResolvedValue(undefined).mockResolvedValueOnce('credentials-reset')
+  setup('zh-CN', read)
+  expect(await screen.findByText('凭据已重置，请重新登录企业账号。')).toBeTruthy()
+  expect(read).toHaveBeenCalledOnce()
+  cleanup()
+  await act(async () => { setup('zh-CN', read) })
+  expect(screen.queryByText(/凭据已重置/)).toBeNull()
+})
+
+it('asks the employee to sign in again when the session expires', async () => {
+  const read = vi.fn<() => Promise<WelcomeNotice | undefined>>().mockResolvedValueOnce('session-expired')
+  setup('en', read)
+  expect(await screen.findByText(resolveDesktopLocale('en').messages.welcomeSessionExpired)).toBeTruthy()
+})
+
+it('allows enterprise sign-in when the notice channel has closed', async () => {
+  const read = vi.fn<() => Promise<WelcomeNotice | undefined>>().mockRejectedValue(new Error('closed'))
+  await act(async () => { setup('en', read) })
+  expect(read).toHaveBeenCalledOnce()
+  expect(screen.getByRole('button', { name: 'Scan to sign in' })).toHaveProperty('disabled', false)
+})
+
 it.each(['en', 'zh-CN'])('renders %s choices and safe pending/cancelled status', async (locale) => {
   const { api } = setup(locale)
   const selection = screen.getByRole('combobox')

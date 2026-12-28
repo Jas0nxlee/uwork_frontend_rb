@@ -242,6 +242,50 @@ describe('UWork phone wire', () => {
     expect(third.out.at(-1)?.zcode_type).toBe(MobilePayload.Failed)
   })
 
+  test.each(['refresh', 'reopen', 'dispatch'])('rejects a reused directory on %s until a new bridge selects its new project', (action) => {
+    const project = { workspacePath: '/a', label: 'Same', projectId: 'project-a' }
+    const { wire, host, out } = setup({ workspaces: () => [project] })
+    wire.receive({ ...open, project: { projectId: 'project-a' } })
+    project.projectId = 'project-b'
+    if (action === 'refresh') {
+      wire.updateWorkspaces()
+      expect(out.at(-2)?.zcode_type).toBe(MobilePayload.Degraded)
+      wire.receive({ zcode_type: MobilePayload.Bootstrap, requestId: 'boot' })
+      expect(out.at(-1)).toMatchObject({ result: { mobileViewState: undefined } })
+    } else if (action === 'reopen') {
+      wire.receive(open)
+      expect(out.at(-1)?.zcode_type).toBe(MobilePayload.Failed)
+    }
+    const first = packet(encodeMessage([ChannelType.Call, 1, 'zcode-agent', 'sendConversationCommandV4'], [{
+      workspacePath: '/a', envelope: {
+        clientId: 'phone', commandId: '123e4567-e89b-42d3-a456-426614174000', sessionId: null,
+        type: 'createSession', payload: { workspaceId: '/a', firstInput: { text: 'First input' } },
+      },
+    }]))
+    wire.receive(first)
+    expect(host.call).not.toHaveBeenCalled()
+    expect(out.some(entry => entry.zcode_type === MobilePayload.Degraded)).toBe(true)
+    wire.receive({ ...open, bridgeGeneration: 2, project: { projectId: 'project-b' } })
+    wire.receive({ ...first, bridgeGeneration: 2 })
+    expect(host.call).toHaveBeenCalledOnce()
+  })
+
+  test('accepts a directory-only catalog but never downgrades a project binding to a path match', () => {
+    const entry = { workspacePath: '/a', label: 'A' }
+    const legacy = setup({ workspaces: () => [entry] })
+    legacy.wire.receive(open)
+    legacy.wire.updateWorkspaces()
+    legacy.wire.receive(packet(encodeMessage(call)))
+    expect(legacy.host.call).toHaveBeenCalledOnce()
+    let tagged = true
+    const { wire, host, out } = setup({ workspaces: () => [tagged ? { ...entry, projectId: 'one' } : entry] })
+    wire.receive(open)
+    tagged = false
+    wire.receive(packet(encodeMessage(call)))
+    expect(host.call).not.toHaveBeenCalled()
+    expect(out.at(-1)?.zcode_type).toBe(MobilePayload.Degraded)
+  })
+
   test('rejects malformed open requests without disturbing an existing bridge', () => {
     const { wire, out } = setup()
     const count = out.length

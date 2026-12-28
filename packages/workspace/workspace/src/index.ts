@@ -355,6 +355,8 @@ export class WorkspaceRegistry extends Service {
   private environmentTable?: KvTable<EnvironmentId, EnvironmentRecord>
   private global?: DomainGlobal<WorkspaceDomainState>
   private state?: WorkspaceDomainState
+  /** The pending deletion's environment can outlive the workspace record that named it. */
+  private deletingEnvironment: EnvironmentId | undefined
   /** Bounds Session cwd resolutions of the history bootstrap. */
   private readonly indexLimit: LimitFunction
   private readonly deleteReleaseTimeoutMs: number
@@ -400,6 +402,7 @@ export class WorkspaceRegistry extends Service {
     this.deleteReleaseTimeoutMs = resolved.deleteReleaseTimeoutMs
     this.environmentRecords = new Environments({
       table: () => this.requireEnvironmentTable(),
+      deleting: () => this.deletingEnvironment,
       enqueue: operation => this.enqueueOperation(operation),
     })
     this.environments = this.environmentRecords
@@ -524,10 +527,10 @@ export class WorkspaceRegistry extends Service {
    * Delete one workspace registration and its environment while retaining
    * every directory and every session log. A Session that followed the
    * environment keeps its own directory and the record in its log, and has
-   * no other directory from then on. The durable order is updated before
-   * the table deletion; a failed table write restores the prior order and
-   * keeps the entity published. Unknown ids are an idempotent no-op for
-   * domain callers.
+   * no other directory from its next turn, even if cleanup needs a retry.
+   * The registry updates the durable order before the table deletion.
+   * A failed table write restores the prior order and keeps the entity
+   * published. Unknown ids are an idempotent no-op for domain callers.
    * @param id - Workspace registration to remove.
    * @returns `true` when a record was deleted, `false` when it was unknown.
    */
@@ -1451,6 +1454,10 @@ export class WorkspaceRegistry extends Service {
   private async setState(state: WorkspaceDomainState): Promise<void> {
     await (this.global as DomainGlobal<WorkspaceDomainState>).set(state)
     this.state = state
+    const pending = state.pendingMutation
+    this.deletingEnvironment = pending?.operation === 'delete'
+      ? this.entities.get(pending.workspaceId)?.defaultEnvironmentId
+      : undefined
   }
 
   private enqueueOperation<T>(operation: () => Promise<T>): Promise<T> {

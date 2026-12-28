@@ -13,6 +13,8 @@ import { EnterpriseSection } from './Section.tsx'
 import { openAccount, openModels } from './resource.ts'
 import { dictionaries } from './locales.ts'
 
+export type { EnterpriseData } from './resource.ts'
+
 export const inject = ['remote', 'connection', 'resources', 'slots', 'locale']
 
 /** Mount safe namespaces and publish observations through standard resources.

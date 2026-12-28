@@ -32,6 +32,7 @@
                 name: '@deepseek-ai/dsh-compaction-basic'
                 config:
                   headroomTokens: 8192
+                  minSummaryTokens: 6144
               - id: command-compact
                 name: '@deepseek-ai/dsh-command-compact'
           - id: persistent-shell

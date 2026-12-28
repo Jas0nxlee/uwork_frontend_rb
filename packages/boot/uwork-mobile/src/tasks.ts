@@ -319,13 +319,15 @@ export class MobileTasks {
   }
 
   private async submit(turn: Submit, permit: Permit): Promise<{ success: boolean }> {
+    // The identity check can yield while a different project takes the same directory.
+    const creating = 'cwd' in turn
+    const projectId = creating ? this.workspaces.get(turn.cwd)?.id : this.tasks.get(turn.sessionId)?.workspaceId
     await this.write(async () => {
       permit.assertCurrent()
-      const creating = 'cwd' in turn
       const task = creating ? undefined : this.current(turn.sessionId)
       const path = creating ? turn.cwd : task?.view.cwd
       const project = path && this.workspaces.get(path)
-      if (!project || (task && project.id !== task.workspaceId)
+      if (!project || project.id !== projectId || (task && project.id !== task.workspaceId)
         || (await this.ctx.workspaceRegistry.environments.unavailable([{ kind: 'dir', path }])).length) denied()
       const route = await modelRoute(this.ctx, this.signal)
       const model = creating ? turn.modelOverride.slice(prefix.length) : task?.model

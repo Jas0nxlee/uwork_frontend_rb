@@ -3,7 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { HarnessError } from '@deepseek-ai/dsh-error'
-import type {} from '@deepseek-ai/dsh-uwork-enterprise'
+import { IdentityError } from '@deepseek-ai/dsh-uwork-enterprise'
 import {
   FEEDBACK_CONTACT_MAX, FEEDBACK_CONTENT_MAX, DIAGNOSTIC_VALUE_MAX, UworkFeedbackCategoryIds,
 } from './validation.ts'
@@ -40,7 +40,7 @@ function invalid(): RemoteError<'uwork-feedback/invalid'> {
   return new RemoteError('uwork-feedback/invalid', 'Invalid feedback draft', { reason: 'invalid' })
 }
 
-const previewFields: readonly (keyof FeedbackDiagnostics)[] = ['appVersion', 'platform', 'language', 'userAgent', 'capturedAt']
+const previewFields: readonly (keyof FeedbackDiagnostics)[] = ['appVersion', 'coreVersion', 'platform', 'language', 'userAgent', 'capturedAt']
 
 function preview(value: unknown): FeedbackDiagnostics {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw invalid()
@@ -55,7 +55,7 @@ function preview(value: unknown): FeedbackDiagnostics {
 }
 
 /** Validate locally so an obvious mistake never leaves the Host and the user keeps the draft. */
-function validate(draft: unknown): FeedbackDraft {
+function validate(draft: unknown): Omit<FeedbackDraft, 'expectedGeneration'> {
   if (draft === null || typeof draft !== 'object' || Array.isArray(draft)) throw invalid()
   const { requestId, category, content, contact, diagnostics } = draft as Record<string, unknown>
   if (typeof requestId !== 'string' || !REQUEST_ID_RE.test(requestId)) throw invalid()
@@ -128,7 +128,7 @@ export default class FeedbackService extends TypertRemoteService {
 
   /**
    * Submit feedback to the issuer. Retry an unchanged draft with the same requestId for server-side deduplication.
-   * @param draft - User-written description, category and optional safe diagnostics.
+   * @param draft - Description, category, optional diagnostics and the account generation that submitted them.
    * @param signal - Caller cancellation.
    * @returns The console-assigned ticket number and status.
    */
@@ -136,9 +136,11 @@ export default class FeedbackService extends TypertRemoteService {
   async submit(draft: FeedbackDraft, signal: AbortSignal): Promise<FeedbackTicket> {
     if (signal.aborted || this.lifetime.signal.aborted) throw failure('cancelled')
     const input = validate(draft)
+    const { expectedGeneration } = draft
     const active = AbortSignal.any([signal, this.lifetime.signal])
     try {
       const operation = this.ctx.uworkIdentity.withSession(async (session): Promise<FeedbackTicket> => {
+        if (session.generation !== expectedGeneration) throw new SubmissionFailure('identity')
         const deadline = AbortSignal.any([active, session.signal, AbortSignal.timeout(this.options.timeoutMs)])
         let response: Response
         try {
@@ -177,7 +179,7 @@ export default class FeedbackService extends TypertRemoteService {
     } catch (error) {
       if (error instanceof SubmissionFailure) throw failure(error.reason)
       if (active.aborted) throw failure('cancelled')
-      // withSession rejects when signed out, revoked, expired or unable to verify the saved grant.
+      if (error instanceof IdentityError && error.reason === 'NETWORK') throw failure('network')
       throw failure('identity')
     }
   }

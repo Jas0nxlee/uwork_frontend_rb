@@ -24,7 +24,7 @@ The Host validates feedback drafts and submits tickets under the signed-in emplo
 
 Load this service after `uworkIdentity` in the [UWork desktop bundle](../../bundle/uwork-desktop/README.md). Set `apiBaseUrl` to the same HTTPS origin as the enterprise identity issuer. Startup rejects other origins, credentials, paths, queries and fragments. The default bundle sends feedback to `https://pivot.ucas.com.cn:23090/api/me/feedback` and refuses redirects.
 
-Only **Send feedback** starts a submission. The Host sends a bearer token in the authorization header. The JSON body contains a random request ID, category, description (up to 10,000 UTF-16 code units) and optional contact details (up to 200). Diagnostics are included by default. Unchecking **Send diagnostics with this report** omits the app version, platform, language, browser user agent and capture time. The other fields and authentication are unchanged.
+Only **Send feedback** starts a submission. The Host sends a bearer token in the authorization header. The JSON body contains a random request ID, category, description (up to 10,000 UTF-16 code units) and optional contact details (up to 200). Diagnostics are included by default. Unchecking **Send diagnostics with this report** omits both the app and desktop core versions, platform, language, browser user agent and capture time. The other fields and authentication are unchanged.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -32,7 +32,7 @@ Only **Send feedback** starts a submission. The Host sends a bearer token in the
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-`ctx.uworkFeedback.submit(draft, signal)` checks the account through `ctx.uworkIdentity.withSession`. The HTTP deadline (`timeoutMs`, 15 seconds by default) includes reading the reply and excludes account verification. Each diagnostic field is limited to 400 UTF-16 code units. Other diagnostic fields are discarded. The Host stops reading at the first chunk exceeding the 64 KiB response limit. Unloading cancels pending submissions and waits for settlement.
+`ctx.uworkFeedback.submit(draft, signal)` compares `draft.expectedGeneration` with the account generation supplied by `ctx.uworkIdentity.withSession` before sending. A stale generation blocks the request. The generation stays local. Offline verification returns a network failure so the user can wait for automatic recovery. The HTTP deadline (`timeoutMs`, 15 seconds by default) includes reading the reply and excludes account verification. Each diagnostic field is limited to 400 UTF-16 code units. Other diagnostic fields are discarded. The Host stops reading at the first chunk exceeding the 64 KiB response limit. Unloading cancels pending submissions and waits for settlement.
 
 </details>
 

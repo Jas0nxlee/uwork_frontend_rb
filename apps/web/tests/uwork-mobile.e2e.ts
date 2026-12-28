@@ -202,7 +202,10 @@ it.skipIf(webSnapshotMode() === 'record')('resumes a cold expert task only for i
   expect(installed.find(item => item.id === catalog.fresh)?.preset).toBeDefined()
   expect(ctx.workspaceRegistry.get(workspaceId)?.sessionIds).toContain(sessionId)
   expect(ctx.workspaceRegistry.pinnedSessionIds).toContain(sessionId)
-  await expect.poll(async () => (await ctx.uworkModelProvisioning.getState(signal)).status).toBe('ready')
+  // Sign-in starts an asynchronous refresh. Join it without retrying a failed provision.
+  const models = await ctx.uworkModelProvisioning.getState(signal)
+  const provisioned = models.status === 'syncing' ? await ctx.uworkModelProvisioning.refresh(signal) : models
+  expect(provisioned.status).toBe('ready')
   await ctx.uworkMobile.setEnabled(true, auth.generation, signal)
   await expect.poll(async () => (await ctx.uworkMobile.getState()).status).toBe('waiting')
   await phone.pair(path)

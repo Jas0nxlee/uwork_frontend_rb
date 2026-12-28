@@ -72,7 +72,9 @@ it('compares the SDK rows with the Desktop standard composition', async (test) =
   const compare = await fixture(test)
   const { sdk, desktop, differences } = await compare()
   expect(sdk.get('compaction-basic')).not.toHaveProperty('config.headroomTokens')
+  expect(sdk.get('compaction-basic')).not.toHaveProperty('config.minSummaryTokens')
   expect(desktop.get('compaction-basic')).toHaveProperty('config.headroomTokens', 8192)
+  expect(desktop.get('compaction-basic')).toHaveProperty('config.minSummaryTokens', 6144)
   assertParity(['config'], differences)
 })
 

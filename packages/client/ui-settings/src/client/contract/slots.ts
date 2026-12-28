@@ -138,11 +138,9 @@ export interface SettingsGeneralItemOwnerProps {
 }
 
 /** Caller props of the `settings.section.view` Factory. */
-export interface SettingsSectionViewProps {
+export interface SettingsSectionViewProps extends SettingsSectionOwnerProps {
   /** The `settings.section` entry id to render. */
   id: string
-  /** The rendering surface's leave action. */
-  close: () => void
 }
 
 /** Owner share of the trigger content seat: the sidebar column state. */
@@ -160,11 +158,11 @@ export interface SettingsHeaderOwnerProps {
 /**
  * Owner share of a settings section entry. The shell owns modal visibility
  * and navigation; a section's data arrives through its own inject faces and
- * stores. `close` is the one shell affordance a section receives, for flows
- * that leave settings altogether (starting a session from a section) — the
- * onboarding coordinator's `openSection`/`complete` precedent, inverted.
+ * stores. The leave action belongs to the surface that opened the page.
  */
 export interface SettingsSectionOwnerProps {
+  /** Stable key for section-local drafts across page changes in one open dialog. Absent on standalone pages. */
+  readonly panelKey?: object
   /** Leave the page: close the settings panel, or on the Plugins page return to the view the page was opened from. */
   close: () => void
 }

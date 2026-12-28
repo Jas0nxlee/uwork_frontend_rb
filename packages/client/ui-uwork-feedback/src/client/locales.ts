@@ -1,6 +1,10 @@
 /** Settings and submission text for the UWork feedback form. */
 export const en = {
   title: 'Help & feedback',
+  checking: 'Verifying your enterprise account',
+  checkFailed: 'Could not verify your account. Reopen Help & feedback to try again.',
+  offline: 'UWork will verify your account automatically when the connection returns. Leave Settings open to keep your draft.',
+  signIn: 'Sign in under Enterprise account to send feedback. Keep Settings open to return to your draft.',
   intro: 'Tell us what went wrong or what you would like to see. Your message and any diagnostics you choose to include go to your organization\'s UWork console as a ticket.',
   category: 'What is this about?',
   categoryBug: 'Something is broken',
@@ -16,7 +20,7 @@ export const en = {
   contact: 'Contact (optional)',
   contactPlaceholder: 'WeCom name, email or phone',
   diagnostics: 'Send diagnostics with this report',
-  diagnosticsHint: 'App version, platform, language, browser user agent and capture time. No chat text or sign-in details.',
+  diagnosticsHint: 'App version, desktop core version when available, platform, language, browser user agent and capture time. No chat text or sign-in details.',
   diagnosticsPreview: 'Preview diagnostics',
   submit: 'Send feedback',
   sending: 'Sending…',
@@ -33,6 +37,10 @@ export const en = {
 /** Chinese feedback form copy. */
 export const zh: Record<keyof typeof en, string> = {
   title: '帮助与反馈',
+  checking: '正在验证企业账号',
+  checkFailed: '无法验证账号，请重新打开“帮助与反馈”重试。',
+  offline: '当前无法连接企业服务。网络恢复后会自动验证账号，请保持设置窗口打开以保留草稿。',
+  signIn: '请前往“企业账号”登录后再反馈。保持设置窗口打开，即可在登录后继续编辑自己的草稿。',
   intro: '遇到问题或者想要什么功能，可以在这里告诉我们。问题描述和你选择附带的诊断信息会作为工单提交到你所在组织的 UWork 控制台。',
   category: '这是哪类问题？',
   categoryBug: '功能出故障',
@@ -48,7 +56,7 @@ export const zh: Record<keyof typeof en, string> = {
   contact: '联系方式（可选）',
   contactPlaceholder: '企业微信名、邮箱或手机号',
   diagnostics: '附带诊断信息',
-  diagnosticsHint: '包含应用版本、系统平台、语言、浏览器标识和采集时间，不含对话内容或登录凭据。',
+  diagnosticsHint: '包含应用版本、桌面内核版本（如有）、系统平台、语言、浏览器标识和采集时间，不含对话内容或登录凭据。',
   diagnosticsPreview: '展开查看诊断信息',
   submit: '提交反馈',
   sending: '正在提交…',
@@ -66,6 +74,10 @@ export const zh: Record<keyof typeof en, string> = {
 /** Japanese feedback form copy. */
 export const ja: Record<keyof typeof en, string> = {
   title: 'ヘルプとフィードバック',
+  checking: '企業アカウントを確認しています',
+  checkFailed: 'アカウントを確認できません。「ヘルプとフィードバック」を開き直してください。',
+  offline: '接続が回復するとアカウントを自動的に確認します。下書きを保持するには設定を開いたままにしてください。',
+  signIn: '企業アカウントにログインしてください。設定を開いたままにすると下書きに戻れます。',
   intro: '問題やご要望をお知らせください。メッセージと以下の診断情報は、組織の UWork コンソールにチケットとして送信されます。',
   category: 'どのような内容ですか？',
   categoryBug: '機能の不具合',
@@ -81,7 +93,7 @@ export const ja: Record<keyof typeof en, string> = {
   contact: '連絡先（任意）',
   contactPlaceholder: 'WeCom 名、メールアドレス、電話番号',
   diagnostics: '診断情報を一緒に送信',
-  diagnosticsHint: 'アプリのバージョン、環境、言語、ブラウザーのユーザーエージェント、取得日時を含みます。会話や認証情報は含みません。',
+  diagnosticsHint: 'アプリのバージョン、デスクトップ版のコアバージョン（取得可能な場合）、環境、言語、ブラウザーのユーザーエージェント、取得日時を含みます。会話や認証情報は含みません。',
   diagnosticsPreview: '診断情報を表示',
   submit: 'フィードバックを送信',
   sending: '送信中…',
@@ -99,6 +111,10 @@ export const ja: Record<keyof typeof en, string> = {
 /** Spanish feedback form copy. */
 export const es: Record<keyof typeof en, string> = {
   title: 'Ayuda y comentarios',
+  checking: 'Verificando tu cuenta de empresa',
+  checkFailed: 'No se pudo verificar tu cuenta. Vuelve a abrir la sección de ayuda y comentarios.',
+  offline: 'UWork verificará tu cuenta cuando se restablezca la conexión. Mantén los ajustes abiertos para conservar el borrador.',
+  signIn: 'Inicia sesión con tu cuenta de empresa para enviar comentarios. Mantén los ajustes abiertos para volver al borrador.',
   intro: 'Cuéntanos qué falló o qué te gustaría ver. Tu mensaje y los datos de diagnóstico siguientes se envían como un ticket a la consola UWork de tu organización.',
   category: '¿De qué se trata?',
   categoryBug: 'Algo no funciona',
@@ -114,7 +130,7 @@ export const es: Record<keyof typeof en, string> = {
   contact: 'Contacto (opcional)',
   contactPlaceholder: 'Nombre de WeCom, correo electrónico o teléfono',
   diagnostics: 'Enviar datos de diagnóstico',
-  diagnosticsHint: 'Incluye versión, plataforma, idioma, agente de usuario y hora de captura. Sin chats ni credenciales.',
+  diagnosticsHint: 'Incluye versión de la aplicación y del núcleo de escritorio (si se conoce), plataforma, idioma, agente de usuario y hora de captura. Sin chats ni credenciales.',
   diagnosticsPreview: 'Ver datos de diagnóstico',
   submit: 'Enviar comentarios',
   sending: 'Enviando…',
@@ -132,6 +148,10 @@ export const es: Record<keyof typeof en, string> = {
 /** French feedback form copy. */
 export const fr: Record<keyof typeof en, string> = {
   title: 'Aide et commentaires',
+  checking: 'Vérification du compte professionnel',
+  checkFailed: 'Vérification impossible. Rouvrez la rubrique d’aide et de commentaires pour réessayer.',
+  offline: 'UWork vérifiera votre compte dès le retour de la connexion. Gardez les paramètres ouverts pour conserver votre brouillon.',
+  signIn: 'Connectez-vous à votre compte professionnel pour envoyer des commentaires. Gardez les paramètres ouverts pour revenir au brouillon.',
   intro: 'Dites-nous ce qui ne va pas ou ce que vous souhaitez. Votre message et les diagnostics ci-dessous sont envoyés sous forme de ticket à la console UWork de votre organisation.',
   category: 'Quel est le sujet ?',
   categoryBug: 'Un élément ne fonctionne pas',
@@ -147,7 +167,7 @@ export const fr: Record<keyof typeof en, string> = {
   contact: 'Contact (facultatif)',
   contactPlaceholder: 'Nom WeCom, adresse e-mail ou numéro de téléphone',
   diagnostics: 'Envoyer les diagnostics',
-  diagnosticsHint: 'Version, plateforme, langue, agent utilisateur et heure de collecte. Aucun message ni identifiant de connexion.',
+  diagnosticsHint: 'Version de l’application et du noyau de bureau (si disponible), plateforme, langue, agent utilisateur et heure de collecte. Aucun message ni identifiant de connexion.',
   diagnosticsPreview: 'Afficher les diagnostics',
   submit: 'Envoyer les commentaires',
   sending: 'Envoi en cours…',
@@ -165,6 +185,10 @@ export const fr: Record<keyof typeof en, string> = {
 /** German feedback form copy. */
 export const de: Record<keyof typeof en, string> = {
   title: 'Hilfe und Feedback',
+  checking: 'Unternehmenskonto wird überprüft',
+  checkFailed: 'Das Konto konnte nicht bestätigt werden. Öffnen Sie den Bereich für Hilfe und Feedback erneut.',
+  offline: 'UWork prüft Ihr Konto automatisch, sobald die Verbindung wiederhergestellt ist. Lassen Sie die Einstellungen geöffnet, um Ihren Entwurf zu behalten.',
+  signIn: 'Melden Sie sich mit Ihrem Unternehmenskonto an, um Feedback zu senden. Lassen Sie die Einstellungen geöffnet, um zum Entwurf zurückzukehren.',
   intro: 'Teilen Sie uns Probleme oder Wünsche mit. Ihre Nachricht und die folgenden Diagnosedaten werden als Ticket an die UWork-Konsole Ihrer Organisation gesendet.',
   category: 'Worum geht es?',
   categoryBug: 'Etwas funktioniert nicht',
@@ -180,7 +204,7 @@ export const de: Record<keyof typeof en, string> = {
   contact: 'Kontakt (optional)',
   contactPlaceholder: 'WeCom-Name, E-Mail-Adresse oder Telefonnummer',
   diagnostics: 'Diagnosedaten mitsenden',
-  diagnosticsHint: 'Version, Plattform, Sprache, Browserkennung und Erfassungszeit. Ohne Chattexte oder Anmeldedaten.',
+  diagnosticsHint: 'App-Version, ggf. Desktop-Kernversion, Plattform, Sprache, Browserkennung und Erfassungszeit. Ohne Chattexte oder Anmeldedaten.',
   diagnosticsPreview: 'Diagnosedaten anzeigen',
   submit: 'Feedback senden',
   sending: 'Wird gesendet…',
@@ -198,6 +222,10 @@ export const de: Record<keyof typeof en, string> = {
 /** Russian feedback form copy. */
 export const ru: Record<keyof typeof en, string> = {
   title: 'Помощь и обратная связь',
+  checking: 'Проверка корпоративной учётной записи',
+  checkFailed: 'Не удалось проверить учётную запись. Откройте раздел обратной связи ещё раз.',
+  offline: 'UWork проверит учётную запись после восстановления связи. Чтобы сохранить черновик, не закрывайте настройки.',
+  signIn: 'Войдите в корпоративную учётную запись, чтобы отправить отзыв. Не закрывайте настройки, чтобы вернуться к черновику.',
   intro: 'Сообщите о проблеме или пожелании. Ваше сообщение и приведённые ниже диагностические данные будут отправлены в консоль UWork вашей организации как обращение.',
   category: 'О чём обращение?',
   categoryBug: 'Что-то не работает',
@@ -213,7 +241,7 @@ export const ru: Record<keyof typeof en, string> = {
   contact: 'Контакт (необязательно)',
   contactPlaceholder: 'Имя WeCom, адрес электронной почты или телефон',
   diagnostics: 'Отправить диагностические данные',
-  diagnosticsHint: 'Версия, платформа, язык, идентификатор браузера и время сбора. Без переписки и данных для входа.',
+  diagnosticsHint: 'Версия приложения, версия ядра настольного клиента (если доступна), платформа, язык, идентификатор браузера и время сбора. Без переписки и данных для входа.',
   diagnosticsPreview: 'Просмотреть диагностику',
   submit: 'Отправить отзыв',
   sending: 'Отправка…',
@@ -231,6 +259,10 @@ export const ru: Record<keyof typeof en, string> = {
 /** Portuguese feedback form copy. */
 export const pt: Record<keyof typeof en, string> = {
   title: 'Ajuda e feedback',
+  checking: 'Verificando a conta corporativa',
+  checkFailed: 'Não foi possível verificar a conta. Abra novamente a seção de ajuda e feedback.',
+  offline: 'O UWork verificará a conta quando a conexão for restabelecida. Mantenha as configurações abertas para preservar o rascunho.',
+  signIn: 'Entre na conta corporativa para enviar feedback. Mantenha as configurações abertas para voltar ao rascunho.',
   intro: 'Conte o que deu errado ou o que gostaria de ver. Sua mensagem e os diagnósticos abaixo são enviados como um chamado ao console UWork da sua organização.',
   category: 'Qual é o assunto?',
   categoryBug: 'Algo não funciona',
@@ -246,7 +278,7 @@ export const pt: Record<keyof typeof en, string> = {
   contact: 'Contato (opcional)',
   contactPlaceholder: 'Nome no WeCom, e-mail ou telefone',
   diagnostics: 'Enviar diagnósticos',
-  diagnosticsHint: 'Versão, plataforma, idioma, agente de usuário e hora da coleta. Sem conversas nem credenciais.',
+  diagnosticsHint: 'Versão do aplicativo e do núcleo de desktop (se disponível), plataforma, idioma, agente de usuário e hora da coleta. Sem conversas nem credenciais.',
   diagnosticsPreview: 'Visualizar diagnósticos',
   submit: 'Enviar feedback',
   sending: 'Enviando…',

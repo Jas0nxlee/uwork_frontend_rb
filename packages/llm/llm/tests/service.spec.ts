@@ -146,6 +146,9 @@ describe('LlmRuntime', () => {
       'no active subscription',
       'Not enough quota to pre-consume for this request: 0 remaining, 100 required',
       '用户额度不足, 剩余额度: 0',
+      '账户额度不足，需先充值',
+      '每分钟请求额度不足，且账户余额不足',
+      'Quota exceeded per minute. Account balance depleted.',
       '用户额度不足, 剩余额度: ＄0.000000',
       '订阅额度不足或未配置订阅: no active subscription',
       '订阅额度不足或未配置订阅',
@@ -168,6 +171,13 @@ describe('LlmRuntime', () => {
       'quota is not exceeded',
       'not an insufficient quota error',
       'not out of credits',
+      'per-minute request quota exceeded',
+      'Quota exceeded for requests per minute',
+      'Quota exceeded per second',
+      '每分钟请求额度不足，请稍后重试',
+      '每秒调用额度不足',
+      '并非账户额度不足，而是权限不足',
+      '不是账号余额不足',
       '并非额度不足',
       '不是额度不足',
       '非额度不足',
@@ -186,6 +196,12 @@ describe('LlmRuntime', () => {
     expect(isQuotaExceededError({ code: 'insufficient_user_quota', message: 'Access denied' })).toBe(true)
     expect(isQuotaExceededError({ type: 'quota_exceeded', message: 'Access denied' })).toBe(true)
     expect(isQuotaExceededError({ code: 'insufficient_quota', type: 'rate_limit_error' })).toBe(true)
+    expect(isQuotaExceededError({ type: 'insufficient_quota', code: 'rate_limit_error' })).toBe(true)
+    for (const key of ['code', 'type']) {
+      for (const value of ['rate_limit_error', 'rate_limit_exceeded']) {
+        expect(isQuotaExceededError({ [key]: value, message: '用户额度不足' })).toBe(false)
+      }
+    }
     expect(isQuotaExceededError({ code: 'rate_limit_exceeded', message: '每分钟请求额度不足' })).toBe(false)
     expect(isQuotaExceededError({ type: 'rate_limit_error', message: '每分钟请求额度不足' })).toBe(false)
     expect(isQuotaExceededError({ param: 'insufficient_user_quota', message: 'Invalid token' })).toBe(false)

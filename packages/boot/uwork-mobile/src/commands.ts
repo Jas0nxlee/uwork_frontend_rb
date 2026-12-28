@@ -66,7 +66,7 @@ function blank(id: string, cwd: string, model: string): CoworkSession {
  * @returns Dispatcher and replay lookup for this opt-in.
  */
 export function createCommands(data: MobileRuntime): MobileCommands {
-  const drafts = new Map<string, CoworkSession>()
+  const drafts = new Map<string, { projectId: string; session: CoworkSession }>()
   const inFlight = new Set<string>()
   const history = new Map<string, { hash: string; result: Promise<Ack> }>()
   const bucket = (path: string, client: string, item: z.infer<typeof key>) =>
@@ -82,10 +82,24 @@ export function createCommands(data: MobileRuntime): MobileCommands {
     return selected.level
   }
 
+  const projectAt = (path: string) => data.workspaces().find(w => w.workspacePath === path)
+  function reserveDraftSlot() {
+    if (drafts.size < 32) return
+    const owners = new Map(data.workspaces().map(w => [w.workspacePath, w.projectId]))
+    for (const [id, draft] of drafts) {
+      const owner = owners.get(draft.session.cwd)
+      if (owner && owner !== draft.projectId && !inFlight.has(id)) {
+        drafts.delete(id)
+        return
+      }
+    }
+    throw new MobileError('Draft limit')
+  }
+
   function read(path: string, id: string) {
     const draft = drafts.get(id)
-    if (draft && draft.cwd !== path) throw new MobileError('Task unavailable')
-    const session = draft ?? data.session(path, id)
+    if (draft && (draft.session.cwd !== path || draft.projectId !== projectAt(path)?.projectId)) throw new MobileError('Task unavailable')
+    const session = draft?.session ?? data.session(path, id)
     const model = session.modelOverride
       ? data.models().find(m => UWORK_PROVIDER_ID + '/' + m.id === session.modelOverride)?.id ?? ''
       : data.defaultModel()
@@ -100,7 +114,8 @@ export function createCommands(data: MobileRuntime): MobileCommands {
     if (inFlight.has(id) || inFlight.size >= 8) throw new MobileError('Task busy')
     check()
     const requested = creating ? create.parse(payload) : undefined
-    if (!data.workspaces().some(w => w.workspacePath === path)) throw new MobileError('Workspace unavailable')
+    const project = projectAt(path)
+    if (!project) throw new MobileError('Workspace unavailable')
     if (requested && requested.workspaceId !== path) throw new MobileError('Wrong workspace')
     const existing = !creating ? read(path, id) : undefined
     if (type === Command.Delete && existing?.draft) {
@@ -127,8 +142,8 @@ export function createCommands(data: MobileRuntime): MobileCommands {
       ?? config?.thought ?? (existing?.model === model ? existing.session.thinkingLevel : undefined)
     const thinkingLevel = level(model, thought)
     if (!message) {
-      if (drafts.size >= 32) throw new MobileError('Draft limit')
-      drafts.set(id, { ...blank(id, path, model), thinkingLevel })
+      reserveDraftSlot()
+      drafts.set(id, { projectId: project.projectId, session: { ...blank(id, path, model), thinkingLevel } })
       return { type: Command.Create, sessionId: id }
     }
 

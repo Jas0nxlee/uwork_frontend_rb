@@ -701,19 +701,25 @@ export default class OfficePreview extends TypertRemoteService {
     await document.attachSurfaceTransport(tx, { timeoutMs: this.config.channelConnectTimeoutMs })
   }
 
-  /** Close the current engine's producer connection and keep the channel; an exited engine has none to close. */
+  /** Detach the current engine's producer. An exited engine has no connection to detach. */
   private async disconnectProducer(record: DocumentRecord): Promise<void> {
     if (!record.attached) return
     record.attached = false
     await record.document.detachSurfaceTransport()
   }
 
-  /** Destroy the document view's channel; releasing, reattaching, or reconnecting the view does this. */
+  /** Close the owned channel before Kit can report a transport loss. Replacement waits for both endpoints. */
   private async closeChannel(record: DocumentRecord): Promise<void> {
     const channel = record.channel
     if (channel === undefined) return
     delete record.channel
-    try { await this.disconnectProducer(record) } finally { await this.frames().close(channel.rx) }
+    const closeReceiver = async () => this.frames().close(channel.rx)
+    const [detached, closed] = await Promise.allSettled([this.disconnectProducer(record), closeReceiver()])
+    if (closed.status === 'rejected') {
+      if (detached.status === 'rejected') this.ctx.logger.warn(detached.reason)
+      throw closed.reason
+    }
+    if (detached.status === 'rejected') throw detached.reason
   }
 
   private scheduleOrphan(record: DocumentRecord): void {

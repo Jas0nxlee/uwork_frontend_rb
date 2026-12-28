@@ -85,6 +85,33 @@ describe('Desktop Host update task protection', () => {
     expect(submit).toHaveBeenCalledOnce()
   })
 
+  it('defers installation while a phone write outlives the HTTP drain deadline', async () => {
+    vi.useFakeTimers()
+    const finish = Promise.withResolvers<undefined>()
+    const entered = Promise.withResolvers<undefined>()
+    const write = ctx.waterfall('uwork-mobile/write', async () => { entered.resolve(undefined); await finish.promise })
+    try {
+      await entered.promise
+      const lock = inspect('lock')
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(await lock).toBe('session')
+      await inspect('unlock')
+      await ctx.waterfall('uwork-mobile/write', async () => {})
+      expect(await inspect('inspect')).toBe('session')
+      finish.resolve(undefined)
+      await write
+      expect(await inspect('inspect')).toBeNull()
+      const retry = inspect('lock')
+      await vi.advanceTimersByTimeAsync(500)
+      expect(await retry).toBeNull()
+    } finally { finish.resolve(undefined); await write; vi.useRealTimers() }
+  })
+
+  it('releases phone write accounting after a rejected operation', async () => {
+    await expect(ctx.waterfall('uwork-mobile/write', async () => { throw new Error('write refused') })).rejects.toThrow('write refused')
+    expect(await inspect('inspect')).toBeNull()
+  })
+
   it.each(['running', 'nextTurn', 'nextStep'] as const)('counts %s agent work without stopping it', async (kind) => {
     const agent = idleAgent()
     if (kind === 'running') agent.status = 'running'

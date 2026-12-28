@@ -70,9 +70,10 @@ function resolveWorkspace(host: MobileWireHost, request: OpenRequest) {
   return workspaces.find(w => w.workspacePath === path)
 }
 
-function openBridge(host: MobileWireHost, identity: BridgeId, path: string, initialTaskId?: string) {
+function openBridge(host: MobileWireHost, identity: BridgeId, { workspacePath: path, projectId }: MobileWorkspace, initialTaskId?: string) {
   let closed = false
   const live = () => !closed
+  const matches = (workspace: MobileWorkspace) => workspace.workspacePath === path && workspace.projectId === projectId
   let initialized = false
   let readyRetry: NodeJS.Timeout | undefined
   const active = new Map<number, () => void>()
@@ -97,6 +98,8 @@ function openBridge(host: MobileWireHost, identity: BridgeId, path: string, init
     try { frames.sendMessage(encodeMessage(header, value)) } catch (_error) { degrade() }
   }
   function dispatch(message: Buffer) {
+    // A first input can arrive without a project id before the next catalog refresh.
+    if (!host.workspaces().some(matches)) { degrade(); return }
     const { header, value } = decodeMessage(message)
     const [type, id, channel, method] = header
     if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 0) { degrade(); return }
@@ -161,7 +164,7 @@ function openBridge(host: MobileWireHost, identity: BridgeId, path: string, init
     return true
   }
   return {
-    identity, path, initialTaskId, dispose, degrade, ready,
+    identity, path, matches, initialTaskId, dispose, degrade, ready,
     receive(payload: Record<string, unknown>) {
       if (closed || !initialized) return
       try {
@@ -190,12 +193,16 @@ export function createMobileWire(host: MobileWireHost): MobileWire {
   let view: { activeWorkspaceKey: string; activeTaskId: string | undefined; updatedAt: number } | undefined
   const epoch = randomUUID()
   const list = () => {
-    const workspaces = host.workspaces().map(({ label, workspacePath }) => ({ label, workspacePath, kind: local }))
-    const selected = workspaces.find(w => w.workspacePath === view?.activeWorkspaceKey)
+    const available = host.workspaces()
+    if (current && !available.some(current.matches)) {
+      view = undefined
+      current.degrade()
+    }
+    const workspaces = available.map(({ label, workspacePath }) => ({ label, workspacePath, kind: local }))
     return {
       workspaces,
-      activeWorkspaceKey: selected?.workspacePath ?? workspaces[0]?.workspacePath,
-      activeTaskId: selected ? view?.activeTaskId : undefined,
+      activeWorkspaceKey: view?.activeWorkspaceKey ?? workspaces[0]?.workspacePath,
+      activeTaskId: view?.activeTaskId,
     }
   }
 
@@ -210,7 +217,7 @@ export function createMobileWire(host: MobileWireHost): MobileWire {
     const target = resolveWorkspace(host, request)
     if (!target) return fail()
     if (current && matchesBridge(current.identity, payload)) {
-      if (current.path !== target.workspacePath || current.initialTaskId !== request.taskId
+      if (!current.matches(target) || current.initialTaskId !== request.taskId
         || !current.ready(request)) fail()
       return
     }
@@ -218,7 +225,7 @@ export function createMobileWire(host: MobileWireHost): MobileWire {
       && (request.bridgeGeneration ?? -1) <= current.identity.bridgeGeneration) return fail()
     current?.dispose()
     view = { activeWorkspaceKey: target.workspacePath, activeTaskId: request.taskId, updatedAt: Date.now() }
-    current = openBridge(host, identity.data, target.workspacePath, request.taskId)
+    current = openBridge(host, identity.data, target, request.taskId)
     current.ready(request)
   }
 
@@ -274,8 +281,6 @@ export function createMobileWire(host: MobileWireHost): MobileWire {
     updateWorkspaces() {
       if (disposed) return
       const result = list()
-      const selected = current
-      if (selected && !result.workspaces.some(w => w.workspacePath === selected.path)) selected.degrade()
       host.send({ zcode_type: MobilePayload.Updated, result })
     },
     dispose() {

@@ -2,8 +2,8 @@
  * The installed LibreOffice Kit producer renders a two-slide deck through the built receiver and the Host forwarder,
  * with Desktop's sink replaced by an in-process native sink that can hold every presented texture. Covers requested frames and
  * credit return; a slideshow whose state advances while every credit is held and whose newest slide is delivered once
- * credit returns; replacing the engine process, normally and after a crash, on the same channel: the replacement
- * connects only after the previous engine's frames are released and receives the channel's viewport; two engines on
+ * credit returns; reattaching the engine or replacing it after an owned close or crash on a fresh channel;
+ * held frames staying readable until Desktop releases them; two engines on
  * two channels at once; and an engine whose viewport turns invisible returning its idle surfaces to the shared budget.
  */
 import { receiverAddon } from './desktop-receiver.ts'
@@ -71,7 +71,6 @@ let fakes: FakeSinkAddon
 function desktop(read: (handle: Buffer, width: number, height: number) => number) {
   const fake = fakes.create()
   const released = new Set<string>()
-  const pixels = new Map<string, number>()
   const sharedTexture = {
     capabilities: async () => ({ supported: true }),
     adapterLuid: async () => null,
@@ -79,11 +78,10 @@ function desktop(read: (handle: Buffer, width: number, height: number) => number
   } satisfies SharedTextureService
   /** Presentations Desktop still holds, oldest first; each read returns a new array. */
   const held = (): Presented[] => fakes.presented(fake.native).filter(entry => !released.has(entry.id)).map((entry) => {
-    // A held texture stays valid, so its pixel is read when the test first observes it.
-    if (!pixels.has(entry.id)) pixels.set(entry.id, read(entry.handle, entry.width, entry.height))
     return {
       metadata: JSON.parse(entry.metadata) as FrameForwardingFrameMetadata,
-      pixel: pixels.get(entry.id)!,
+      // A post-detach observation must read the held surface, even if Desktop saw this frame before teardown.
+      pixel: read(entry.handle, entry.width, entry.height),
       release: () => {
         if (released.has(entry.id)) return
         released.add(entry.id)
@@ -204,23 +202,31 @@ describe.skipIf(!available)('LibreOffice Kit frames through the built receiver a
   it('closes the old channel on detach or crash and serves a replacement engine on a fresh channel', async () => {
     const info = await document.getInfo()
     const area = { x: 0, y: 0, width: info.width, height: info.height }
+    const attach = async (requestId: string) => {
+      channel = await forwarder.channel()
+      await document.attachSurfaceTransport(channel.tx, { timeoutMs: 10_000 })
+      await vi.waitFor(() => { expect(state()).toEqual({ state: 'connected', connectionId: 1 }) })
+      await forwarder.setViewport(channel.rx, { version: 2, width: 320, height: 240, deviceScaleFactor: 1, visible: true })
+      await document.renderSurface(area, 320, 240, { requestId, generation: 2 })
+      await vi.waitFor(() => { expect(host.held.map(entry => entry.metadata.requestId)).toEqual([requestId]) })
+      expect(host.held[0]!.metadata).toMatchObject({ rx: channel.rx, connectionId: 1, generation: 2 })
+    }
+    const detach = async () => {
+      // Office owns both endpoints. Kit can drop the transport without sending a goodbye.
+      const results = await Promise.allSettled([document.detachSurfaceTransport(), forwarder.close(channel.rx)])
+      for (const result of results) if (result.status === 'rejected') throw result.reason
+      await vi.waitFor(() => { expect(state()).toMatchObject({ state: 'closed', cause: 'closed' }) })
+      expect(host.held[0]!.pixel).toBe(BLUE)
+      host.held[0]!.release()
+    }
     await document.renderSurface(area, 320, 240, { requestId: 'held', generation: 2 })
     await vi.waitFor(() => { expect(host.held).toHaveLength(1) })
-    // Normal detach closes the channel while the held frame stays valid until Desktop releases it.
-    await document.detachSurfaceTransport()
-    await vi.waitFor(() => { expect(state()).toMatchObject({ state: 'closed', cause: 'closed' }) })
-    expect(host.held[0]!.pixel).toBe(BLUE)
-    host.held[0]!.release()
+    await detach()
+    await attach('after-reattach')
+    await detach()
     await document.close()
-    const replacement = await open()
-    channel = await forwarder.channel()
-    await replacement.attachSurfaceTransport(channel.tx, { timeoutMs: 10_000 })
-    document = replacement
-    await vi.waitFor(() => { expect(state()).toEqual({ state: 'connected', connectionId: 1 }) })
-    await forwarder.setViewport(channel.rx, { version: 2, width: 320, height: 240, deviceScaleFactor: 1, visible: true })
-    await document.renderSurface(area, 320, 240, { requestId: 'after-replace', generation: 2 })
-    await vi.waitFor(() => { expect(host.held.map(entry => entry.metadata.requestId)).toEqual(['after-replace']) })
-    expect(host.held[0]!.metadata).toMatchObject({ connectionId: 1, generation: 2 })
+    document = await open()
+    await attach('after-replace')
     // Crash closes the channel as failed; a successor connects to a new channel.
     const crashed = document
     const failed = new Promise<void>((resolve) => { crashed.onEvent((event) => { if (event.kind === 'failure') resolve() }) })
@@ -229,14 +235,8 @@ describe.skipIf(!available)('LibreOffice Kit frames through the built receiver a
     await vi.waitFor(() => { expect(state()).toMatchObject({ state: 'closed', cause: 'failed' }) })
     host.held[0]!.release()
     await crashed.close().catch(() => {})
-    const successor = await open()
-    channel = await forwarder.channel()
-    await successor.attachSurfaceTransport(channel.tx, { timeoutMs: 10_000 })
-    document = successor
-    await vi.waitFor(() => { expect(state()).toEqual({ state: 'connected', connectionId: 1 }) })
-    await forwarder.setViewport(channel.rx, { version: 2, width: 320, height: 240, deviceScaleFactor: 1, visible: true })
-    await document.renderSurface(area, 320, 240, { requestId: 'after-crash', generation: 2 })
-    await vi.waitFor(() => { expect(host.held.map(entry => entry.metadata.requestId)).toEqual(['after-crash']) })
+    document = await open()
+    await attach('after-crash')
     host.held[0]!.release()
     expect(failures()).toEqual([])
   }, 90_000)

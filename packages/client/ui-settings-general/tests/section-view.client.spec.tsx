@@ -16,4 +16,15 @@ describe('SettingsSectionView', () => {
     expect(screen.getByText('page body')).toBeTruthy()
     expect(renderSlot).toHaveBeenCalledExactlyOnceWith('settings.section', { close }, { only: 'timeline' })
   })
+
+  it('passes the open dialog key through unchanged', () => {
+    const panelKey = {}
+    const renderSlot = vi.fn((_name: string, owner: { panelKey?: object }) => {
+      expect(owner.panelKey).toBe(panelKey)
+      return null
+    })
+    const props = { id: 'timeline', close: vi.fn(), panelKey, renderSlot } as Partial<FactoryComponentPropsOf<'settings.section.view'>>
+    render(<SettingsSectionView {...props as FactoryComponentPropsOf<'settings.section.view'>} />)
+    expect(renderSlot).toHaveBeenCalledOnce()
+  })
 })

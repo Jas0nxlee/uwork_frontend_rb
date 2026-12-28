@@ -52,6 +52,15 @@
     },
     {
       "path": "../../util/crypto"
+    },
+    {
+      "path": "../connection/tsconfig.client.json"
+    },
+    {
+      "path": "../ui-uwork-enterprise"
+    },
+    {
+      "path": "../resources"
     }
   ]
 }

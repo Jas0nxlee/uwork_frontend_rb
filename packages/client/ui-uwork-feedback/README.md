@@ -22,7 +22,7 @@ Adds **Help & feedback** to Settings. The user picks a category, describes the p
 <a id="use-this-package"></a>
 ## Use this package
 
-Open **Settings → Help & feedback**. Choose a category, describe the issue and optionally add contact details. Diagnostics are included by default. Expand the preview to see the app version, platform, language, browser user agent and capture time. Uncheck **Send diagnostics with this report** to omit those fields. **Send feedback** asks the [Host](../../boot/uwork-feedback/README.md#use-this-package) to submit the report under your enterprise account and displays the returned ticket number.
+Sign in to your enterprise account and open **Settings → Help & feedback**. Choose a category, describe the issue and optionally add contact details. Diagnostics are included by default. Expand the preview to see the app version, desktop core version when available, platform, language, browser user agent and capture time. Uncheck **Send diagnostics with this report** to omit those fields. **Send feedback** asks the [Host](../../boot/uwork-feedback/README.md#use-this-package) to submit the report under your enterprise account and displays the returned ticket number.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -30,7 +30,7 @@ Open **Settings → Help & feedback**. Choose a category, describe the issue and
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The section registers in `settings.section` at order `30`. The form retains the draft and the diagnostic preview in memory until a successful submission or the panel closes. A failure keeps the draft and shows localized guidance. The form does not display raw error responses.
+Within one open Settings dialog, each employee in each organization has a separate draft, preview and retry key in memory. These survive navigation and signing in again. The form stays hidden while account verification is pending, unavailable or offline. A successful submission clears that employee’s draft. Closing Settings clears all drafts. Desktop previews and sends the installed version as `appVersion` and the DSH build version as `coreVersion`. Without an installed version, the build version supplies `appVersion` alone.
 
 </details>
 

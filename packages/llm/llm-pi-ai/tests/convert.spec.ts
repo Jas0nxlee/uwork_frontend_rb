@@ -1009,6 +1009,12 @@ describe('mapStopReason / mapUsage', () => {
       ['a 413 the body does not name', '{"error":{"message":"body rejected"}}', 413, 'INVALID_REQUEST'],
       ['a 404 quoting a 403', 'gateway API error (404): {"message":"upstream status 403"}', 404, 'PI_AI_ERROR'],
       ['a 429 whose body reports an exhausted quota', 'gateway API error (429): insufficient_quota', 429, 'QUOTA'],
+      ['a quota failure followed by counters', '429 Insufficient quota: {"remaining":0}', 429, 'QUOTA'],
+      ['a quota failure before JSON with no error message', '403 用户额度不足: {"remaining":0}', 403, 'QUOTA'],
+      ['a 403 with ignored JSON metadata', '403 {"param":"insufficient_user_quota"}', 403, 'AUTH'],
+      ['a 429 with an explicit rate-limit type', '429 {"error":{"type":"rate_limit_exceeded","message":"用户额度不足"}}', 429, 'RATE_LIMIT'],
+      ['a rate limit with no identifier', '429 每分钟请求额度不足，请稍后重试', 429, 'RATE_LIMIT'],
+      ['a permission denial mentioning account quota', '403 并非账户额度不足，而是权限不足', 403, 'AUTH'],
       ['a 403 carrying the gateway quota code', '403 {"error":{"message":"用户额度不足, 剩余额度: ＄0.000000","type":"gateway_error","param":"","code":"insufficient_user_quota"}}', 403, 'QUOTA'],
       ['a 402 canonical quota response', '402 {"error":{"type":"quota_exceeded","message":"quota exhausted for day: used 0.0110 of 0.0100 points","retryable":false,"code":"quota_exceeded"}}', 402, 'QUOTA'],
     ] as const)('classifies %s by the reported status', (_label, errorMessage, status, code) => {

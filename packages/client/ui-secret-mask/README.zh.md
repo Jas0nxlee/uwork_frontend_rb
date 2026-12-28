@@ -54,7 +54,7 @@ kind: "package-reference"
 
 本插件注册一个 UserText 匹配器 `secret` 及其 keyed `conversation.user.text.node` renderer；`/client` 导出只有插件主体（`apply`/`inject`）。匹配器不读取 Facts，因此 Facts 更新不会再次查询它。每次查询返回请求偏移处或之后最近的凭据，返回节点之前不分配内存。识别由 [`dsh-util-text-secrets`](../../util/text-secrets/README.zh.md#recognized-formats) 的 `CredentialScanner` 完成，格式和线性扫描归它所有；本包为每个范围加上显示形式。`apply` 创建的匹配器实例持有一个扫描器，扫描器对一段文本的测量结果供这段文本的每次查询使用，因此一段文本的全部查询合计线性；实例保留最近一次查询的文本，直到查询另一段文本。所有重叠的候选都并入最早的候选，并使用其遮挡方式。[user-text benchmark](../../../benchmarks/user-text/user-text.bench.client.ts) 约束无凭据与含凭据文本的求值耗时、线性增长和匹配器的内存分配。
 
-节点 payload 只携带遮挡后的显示文本。renderer 把每段 `*` 绘制为垂直居中的标记，同时保留字符本身供复制与辅助技术读取，因为字体自带的星号靠近大写字母顶部。renderer 在该文本与节点原文之间切换，并记住已显示的原文值而不是一个开关，因此同一位置换成另一个凭据时会从遮挡状态开始。
+节点 payload 只携带遮挡后的显示文本。renderer 把每段 `*` 绘制为垂直居中的标记，同时保留字符本身供复制与辅助技术读取，因为字体自带的星号靠近大写字母顶部。遮挡文本与原文的 UTF-16 长度相同时，显示原文沿用相同的行内分段，让浏览器以相同方式对宽度取整。长度不同时直接显示整段原文，避免拆开代理对。渲染器记住已显示的原文值，因此同一位置换成另一个凭据时会从遮挡状态开始。
 
 </details>
 
