@@ -97,8 +97,13 @@ function createFixture() {
   let ownerValue = owner
   let ownerImpl: () => Promise<string> = async () => ownerValue
   let ownerCalls = 0
-  let scopeForConfigure = (): Context => ({ get: (name: string) => name === 'systemPrompt' ? services.systemPrompt
-    : name === 'skills' ? services.skillRegistry : undefined }) as never
+  let scopeForConfigure = (): Context => ({
+    get: (name: string) => {
+      if (name === 'systemPrompt') return services.systemPrompt
+      if (name === 'skills') return services.skillRegistry
+      return undefined
+    },
+  }) as never
 
   const agentPresets = {
     registerVariant: async (template: string, identity: { id: string; name?: string; description?: string },

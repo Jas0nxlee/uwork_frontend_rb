@@ -27,6 +27,12 @@ vi.mock('node:fs', async (importOriginal) => {
   }
 })
 
+function requestUrl(input: string | URL | Request): string {
+  if (typeof input === 'string') return input
+  if (input instanceof URL) return input.href
+  return input.url
+}
+
 const id = brandString<ExpertId>('software-test-planner')
 const origin = 'https://pivot.example.com:23090'
 const owner = 'a'.repeat(64)
@@ -185,7 +191,7 @@ describe('public experts source', () => {
     const publicKey = key.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
     const seen: string[] = []
     const fetcher: typeof fetch = async (input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      const url = requestUrl(input)
       seen.push(url)
       return respond(signed.bytes)
     }
@@ -206,7 +212,7 @@ describe('public experts source', () => {
     const publicKey = key.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
     const seen: string[] = []
     const fetcher: typeof fetch = async (input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      const url = requestUrl(input)
       seen.push(url)
       return respond(url.endsWith('/latest.json') ? signed.bytes : pack.bytes)
     }
@@ -232,7 +238,7 @@ describe('public experts source', () => {
     const signed = signedCatalog([pack.entry], key.privateKey)
     const publicKey = key.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
     const fetcher: typeof fetch = async (input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      const url = requestUrl(input)
       return respond(url.endsWith('/latest.json') ? signed.bytes : Buffer.from('{}'))
     }
     const source = new PublicExperts(fetcher, publicKey)

@@ -443,7 +443,11 @@ describe('UWork phone wire', () => {
 
   test('records validated view updates and ignores unrelated ones', () => {
     const { wire, out } = setup({
-      taskWorkspace: (task: string) => task === 'second-task' ? '/b' : task === 'first-task' ? '/a' : undefined,
+      taskWorkspace: (task: string) => {
+        if (task === 'second-task') return '/b'
+        if (task === 'first-task') return '/a'
+        return undefined
+      },
     })
     wire.receive(open)
     wire.receive({ zcode_type: MobilePayload.View, viewState: { activeWorkspaceKey: '/a' } })
