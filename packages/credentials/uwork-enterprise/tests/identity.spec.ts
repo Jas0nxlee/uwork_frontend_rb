@@ -12,7 +12,9 @@ import { parseConfiguration, parseHandoff, parseIdentity, request } from '../src
 
 const config = { apiBaseUrl: 'https://issuer.example', organizations: [{ orgId: 'org', corpId: 'corp-id', agentId: '123', callbackUrl: 'https://callback.example/callback', label: 'Organization' }], defaultOrgId: 'org', observationIntervalMs: 10 }
 const key = credentialKey('uwork-enterprise', 'identity')
-const token = (user = 'user') => `${Buffer.from('{}').toString('base64url')}.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600, user })).toString('base64url')}.signature`
+// One load-time expiry keeps token comparisons deterministic across a second boundary.
+const tokenExpiry = Math.floor(Date.now() / 1000) + 3600
+const token = (user = 'user') => `${Buffer.from('{}').toString('base64url')}.${Buffer.from(JSON.stringify({ exp: tokenExpiry, user })).toString('base64url')}.signature`
 const auth = (user = 'user', org = 'org') => ({ token: token(user), user: { id: user, org_id: org, name: 'Employee' } })
 const reply = (body: unknown, status = 200) => new Response(
   status === 202 || status === 404 || status === 500 || status === 401 ? null : JSON.stringify(body), { status },
