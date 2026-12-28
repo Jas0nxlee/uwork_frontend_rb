@@ -116,6 +116,7 @@ export function createFrames(identity: BridgeId, send: Send, fault: () => void):
       for (const batch of pending.values()) {
         while (batch.next < batch.frames.length && live()) {
           const piece = batch.frames[batch.next]
+          /* v8 ignore next -- batch.next only advances within the frames buffered by sendMessage */
           if (!piece) throw new MobileError('Missing outbound frame')
           if (batch.next + 1 === batch.frames.length) highestSent = Math.max(highestSent, piece.messageSeq)
           if (send(piece) === false) {
