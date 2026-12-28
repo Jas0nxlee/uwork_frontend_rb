@@ -66,6 +66,26 @@ it.each([true, false])('owns safe namespace and resource lifetimes (declaration 
   await fiber.dispose(); expect(slots.entries('settings.section')).toHaveLength(0)
   expect(unmount).toHaveBeenCalledTimes(2)
 })
+it('omits the sign-in bridge when the desktop shell does not expose one', async () => {
+  const ctx = new Context(); onTestFinished(() => ctx.fiber.dispose())
+  vi.stubGlobal('dshDesktop', undefined)
+  onTestFinished(() => { vi.unstubAllGlobals() })
+  await ctx.plugin(SlotRegistry).await()
+  const slots = ctx.get('slots') as SlotRegistry
+  ctx.provide('locale', new LocaleRuntime(ctx))
+  const identity = { signOut: vi.fn().mockResolvedValue({ ok: true, value: undefined }) }
+  const models = { refresh: vi.fn(), createManagedKey: vi.fn() }
+  ctx.provide('remote', { $mount: vi.fn(async () => vi.fn(async () => {})), uworkIdentity: identity, uworkModelProvisioning: models } as never)
+  ctx.provide('remote:uworkIdentity', identity as never); ctx.provide('remote:uworkModelProvisioning', models as never)
+  ctx.provide('connection', { generation: createSnapshotStore(undefined) } as never)
+  ctx.provide('resources', { register: () => () => {} } as never)
+  const declare = () => ctx.effect(() => slots.register({ name: 'root', children: { 'settings.section': { kind: 'list', scope: 'root' } } } as never, () => null))
+  declare()
+  const fiber = ctx.plugin({ inject, apply }); await fiber.await()
+  const face = slots.entries('settings.section')[0]!.inject!() as Partial<EnterpriseFace>
+  expect(face.openSignIn).toBeUndefined()
+  expect(typeof face.createManagedKey).toBe('function')
+})
 it('withdraws the identity namespace if model namespace mounting fails', async () => {
   const ctx = new Context(); onTestFinished(() => ctx.fiber.dispose())
   const unmount = vi.fn(async () => {})

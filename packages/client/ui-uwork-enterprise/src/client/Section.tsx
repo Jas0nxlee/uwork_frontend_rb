@@ -15,6 +15,7 @@ function SignIn({ t, openSignIn, busy }: PropsLocale<'uworkEnterprise'> & {
 }): ReactNode {
   const [state, setState] = useState<'idle' | 'opening' | 'failed'>('idle')
   const signIn = useCallback(() => {
+    /* v8 ignore if -- this control renders only with the desktop bridge and stays disabled while busy or opening. */
     if (openSignIn === undefined || busy || state === 'opening') return
     setState('opening')
     void openSignIn().then(() => { setState('idle') }, () => { setState('failed') })
@@ -65,10 +66,12 @@ export function EnterpriseSection({
   const refresh = useCallback(() => { setRevision(value => value + 1) }, [])
   const disconnect = useCallback(() => { void signOut(owner).then(refresh) }, [owner, refresh, signOut])
   const ask = useCallback(() => {
+    /* v8 ignore if -- the create-key button renders only for an authenticated binding. */
     if (binding !== null) setConfirmation({ owner, binding })
   }, [binding, owner])
   const cancel = useCallback(() => { setConfirmation(null) }, [])
   const confirm = useCallback(() => {
+    /* v8 ignore if -- the dialog opens for this owner and creation control, and its button disables while busy. */
     if (confirmation?.owner !== owner || !canCreate || busy) return
     setConfirmation(null)
     void createManagedKey(confirmation.owner, confirmation.binding).then(refresh)
