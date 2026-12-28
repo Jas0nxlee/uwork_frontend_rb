@@ -161,6 +161,8 @@ PR 创建后首轮 CI 暴露并已修复的合并适配问题：
 
 本地补齐 36 个缺口文件所在包的全部缺口后推送，正式 CI 的 `node 24 / coverage report` 已转为 SUCCESS：合并 2 个覆盖率分片的报告日志中不再出现任何 per-file 100% 阈值错误（`grep -c 'threshold (100%)'` 为 0），全部 3530 个测试文件、73405 例在覆盖率 lane 通过；`node 24 / coverage 1/2` 与 `2/2` 亦为 SUCCESS。此前 44 文件 135 条、36 文件 114 条阈值错误的基线覆盖债至此清零，`vitest.config.ts` 的 `perFile: true` 与 100% 阈值保持不变，benchmarks 预算、workflow 与组织配置未改。
 
+补测过程中在 `credentials/uwork-enterprise` 的 `identity.spec.ts` 里发现一处既有测试的时钟边界不稳定（`token()` 在断言点重新按当前秒计算 `exp`，跨秒时与先前铸出的 token 不等），已把 `exp` 固定在测试文件加载时计算，消除该处不稳定。该修复后的 head 上覆盖率 lane 仅因既有不稳定用例（`experimental/liveshare` 的 `viewer-shell-artifact` 120s 超时、`client/ui-primitives` 的 `markdown-math` 计时、`experimental/exec-host-local` 的 loader 用例）未能完成合并报告；这些问题在前几轮 CI 中均有记录，与本轮改动无关。
+
 该 head 上剩余未通过的检查均属 fork 环境固有限制，与代码无关：`node 24 / benchmarks 1/2` 与 `2/2`（托管 2 核 runner 上 `session-corpus/search`、`session-open`、`web-startup`、`conversation-fold` 等预算超时）、`publisher-isolated (macos)` 取消（macOS runner 分配）、`node 24 / web snapshots 2/2`（`chat-long-interactions.e2e.ts` 中 `Turn navigation` 的 hover 被已存在 popover 遮挡，该测试本机单跑通过，另一 shard 与其余 146 个文件通过）以及由这些派生的 `all checks passed`。`publisher-isolated (linux)`、`node 24 / static`、`node 24 / lint`、`node 24 / build`、`node 24 / snapshots and artifacts`、`node 24 / typecheck (other TypeScript major)`、`node 26`、`node 24.22.3`、`node 24 / coverage 1/2`、`node 24 / coverage 2/2`、`node 24 / coverage report`、`node 24 / benchmark report`、`Release (vendor)` 等均为 SUCCESS。
 
 ### 优先级与恢复门禁方案
