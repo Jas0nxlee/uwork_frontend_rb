@@ -1,10 +1,19 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import * as yaml from 'js-yaml'
 import { expect, it } from 'vitest'
 
-it('delegates only master push tips and manual refreshes with exactly the two Pages App secrets', () => {
-  const workflow = yaml.load(readFileSync(resolve(import.meta.dirname, '../.github/workflows/api-map-master.yml'), 'utf8')) as {
+// GitHub resolves reusable workflows before evaluating job conditions. This fork cannot read the private publisher.
+it('keeps the upstream-only API Map publisher outside the active workflows', () => {
+  const directory = resolve(import.meta.dirname, '../.github/workflows')
+  for (const file of readdirSync(directory).filter(name => /\.ya?ml$/.test(name))) {
+    const source = readFileSync(resolve(directory, file), 'utf8')
+    expect(source, file).not.toMatch(/uses:\s*['"]?deepseek-harness\/dsh-api-map-pages\//)
+  }
+})
+
+it('retains the upstream template for master push tips and manual refreshes with only the two Pages App secrets', () => {
+  const workflow = yaml.load(readFileSync(resolve(import.meta.dirname, '../.github/upstream/api-map-master.yml'), 'utf8')) as {
     on: Record<string, unknown>
     permissions: unknown
     concurrency?: unknown
