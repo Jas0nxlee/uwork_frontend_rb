@@ -43,6 +43,13 @@ describe('toAssistantBlock', () => {
 
   it('redacts auth failures and presents the remaining durable values', () => {
     expect(displayFailure({ code: 'AUTH', message: 'secret' })).toEqual({ code: 'AUTH', message: '' })
+    expect(displayFailure({
+      code: 'QUOTA',
+      message: '403 {"error":{"message":"用户额度不足, 剩余额度: ＄0.000000","type":"gateway_error","param":"","code":"insufficient_user_quota"}}',
+    })).toEqual({
+      code: 'QUOTA',
+      message: '403 {"error":{"message":"用户额度不足, 剩余额度: ＄0.000000","type":"gateway_error","param":"","code":"insufficient_user_quota"}}',
+    })
     expect(displayFailure({ code: 'TRANSPORT', message: 'offline' }))
       .toEqual({ code: 'TRANSPORT', message: 'offline' })
     expect(displayFailure({ code: 'UNKNOWN' })).toEqual({ code: 'UNKNOWN', message: '{"code":"UNKNOWN"}' })

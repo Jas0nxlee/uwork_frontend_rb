@@ -31,12 +31,28 @@ export function mapUsage(usage: PiUsage): TokenUsage {
   }
 }
 
-// pi-ai's SDK-backed providers render an HTTP failure as `<status> <body>`
-// (Anthropic and OpenAI SDK `APIError`, pi-messages `<status> <statusText>: …`).
-// The body can quote another hop's status, such as a gateway 500 that embeds its
-// upstream's 401, so when a message leads with a status the status rules read
-// only that status; other wordings scan the whole message.
-const LEADING_HTTP_STATUS = /^[45]\d\d\b/
+// SDK errors lead with a status, HTTP <status>, or <provider> API error (<status>).
+// A quoted upstream status or a retry delay in the body belongs to a different field.
+const LEADING_HTTP_STATUS = /^(?:HTTP\s+)?([45]\d\d)\b/i
+const API_ERROR_STATUS = /^[^{}\r\n]*?\bAPI error \(([45]\d\d)\)/i
+
+/** Extract the provider error once. Truncated or non-JSON errors keep their rendered wording. */
+function quotaDetail(message: string): string | Readonly<Record<string, unknown>> {
+  const start = message.indexOf('{')
+  const end = message.lastIndexOf('}')
+  if (start === -1 || end < start) return message
+  let envelope: Record<string, unknown>
+  try {
+    envelope = JSON.parse(message.slice(start, end + 1)) as Record<string, unknown>
+  } catch (_invalidEmbeddedErrorBody) {
+    return message
+  }
+  const nested = envelope.error
+  if (typeof nested === 'string') return nested
+  return typeof nested === 'object' && nested !== null && !Array.isArray(nested)
+    ? nested as Record<string, unknown>
+    : envelope
+}
 
 /**
  * Read a failure that never produced an HTTP status from its wording.
@@ -74,12 +90,13 @@ function transportCode(message: string): Extract<BuiltinLlmFailureCode, 'TIMEOUT
  * @returns the harness failure code.
  */
 function classifyPiAiError(message: string, status?: number, rawStopReason?: string): BuiltinLlmFailureCode {
-  // Not every protocol leads its text with the status: `openai-responses`
-  // renders `<provider> API error (<status>): <body>` and Gemini renders the
-  // JSON body alone, so a reported status replaces the scan of quoted bodies.
-  const statusSource = status === undefined ? LEADING_HTTP_STATUS.exec(message)?.[0] ?? message : String(status)
-  if (/\b(?:401|403)\b/.test(statusSource)) return 'AUTH'
-  if (isQuotaExceededError(message)) return QUOTA_EXCEEDED_CODE
+  const statusSource = status === undefined
+    ? LEADING_HTTP_STATUS.exec(message)?.[1] ?? API_ERROR_STATUS.exec(message)?.[1] ?? message
+    : String(status)
+  if (/\b401\b/.test(statusSource)) return 'AUTH'
+  // Only a reported or prefixed 402 identifies payment failure. A gateway 403 may carry a quota rejection.
+  if (statusSource === '402' || isQuotaExceededError(quotaDetail(message))) return QUOTA_EXCEEDED_CODE
+  if (/\b403\b/.test(statusSource)) return 'AUTH'
   if (/\b429\b/.test(statusSource) || /rate.?limit/i.test(message)) return 'RATE_LIMIT'
   // A rejected request body (gateway or provider size cap): resending the
   // same request cannot succeed, so it is invalid, not transient.
