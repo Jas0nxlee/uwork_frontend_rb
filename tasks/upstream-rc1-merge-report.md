@@ -157,11 +157,17 @@ PR 创建后首轮 CI 暴露并已修复的合并适配问题：
 - 测试中出现的嵌套条件表达式改写为语句或辅助函数，`verify-no-nested-ternary` 通过。
 - 本地定向 v8 结果：`boot/uwork-mobile` 19 个文件、`boot/uwork-experts` 5 个文件、`client/ui-uwork-*` 目标文件、`llm/uwork-model-provisioning`、`credentials/uwork-enterprise`、`util/uwork-distribution` 全部 100% 语句/分支/函数/行；`tsc -p tsconfig.host.json` 与 `tsconfig.client.json` 均 0 错误；`run-oxlint.ts` 0 错误；`verify-no-unknown-casts`、`verify-empty-catch`、`verify-no-nested-ternary`、`verify-md-wrap`、`verify-repository-references`、`verify-doc-budgets` 通过；各相关测试套件全绿（`uwork-mobile` 233、`uwork-experts` 94、`ui-uwork-*` 合计 220）。
 
+### 12-28 收尾：覆盖率门禁已恢复（正式 CI 复核）
+
+本地补齐 36 个缺口文件所在包的全部缺口后推送，正式 CI 的 `node 24 / coverage report` 已转为 SUCCESS：合并 2 个覆盖率分片的报告日志中不再出现任何 per-file 100% 阈值错误（`grep -c 'threshold (100%)'` 为 0），全部 3530 个测试文件、73405 例在覆盖率 lane 通过；`node 24 / coverage 1/2` 与 `2/2` 亦为 SUCCESS。此前 44 文件 135 条、36 文件 114 条阈值错误的基线覆盖债至此清零，`vitest.config.ts` 的 `perFile: true` 与 100% 阈值保持不变，benchmarks 预算、workflow 与组织配置未改。
+
+该 head 上剩余未通过的检查均属 fork 环境固有限制，与代码无关：`node 24 / benchmarks 1/2` 与 `2/2`（托管 2 核 runner 上 `session-corpus/search`、`session-open`、`web-startup`、`conversation-fold` 等预算超时）、`publisher-isolated (macos)` 取消（macOS runner 分配）、`node 24 / web snapshots 2/2`（`chat-long-interactions.e2e.ts` 中 `Turn navigation` 的 hover 被已存在 popover 遮挡，该测试本机单跑通过，另一 shard 与其余 146 个文件通过）以及由这些派生的 `all checks passed`。`publisher-isolated (linux)`、`node 24 / static`、`node 24 / lint`、`node 24 / build`、`node 24 / snapshots and artifacts`、`node 24 / typecheck (other TypeScript major)`、`node 26`、`node 24.22.3`、`node 24 / coverage 1/2`、`node 24 / coverage 2/2`、`node 24 / coverage report`、`node 24 / benchmark report`、`Release (vendor)` 等均为 SUCCESS。
+
 ### 优先级与恢复门禁方案
 
 - P0（本次已完成，`merge_new` 5 文件）：5 个文件剩余的 31 个 merge_new 行已全部被新增测试覆盖，本地定向 v8 报告对 merge_new 行无语句/分支缺口。
-- P1（共享包的基线缺口，与本次合并无关但影响 `coverage` job 转绿）：`packages/api/session-controller/src/index.ts`（`queueText` 352-354）、`packages/client/ui-workspace/src/client/navigation.ts`（`openFresh`/`openWorkspace`/`switchPreset` 的 draft 分支 383-434 等）、`packages/preset/agent-preset-registry/src/index.ts`、`packages/client/ui-agent-preset/src/client/index.ts`、`packages/client/ui-uwork-enterprise/src/client/index.ts`。
-- P2（UWork 扩展包基线覆盖债）：`packages/boot/uwork-experts`、`packages/boot/uwork-mobile`（`tasks.ts` 剩余基线分支与 `index.ts`/`connection.ts`）、`packages/client/ui-uwork-experts`（`Page.tsx`/`store.ts`）、`packages/client/ui-uwork-workbench`、`packages/client/ui-uwork-usage`、`packages/client/ui-uwork-enterprise` 等按包补测。
+- P1（共享包的基线缺口，与本次合并无关但影响 `coverage` job 转绿；12-28 已全部补齐并使该作业转绿）：`packages/api/session-controller/src/index.ts`（`queueText`）、`packages/client/ui-workspace/src/client/navigation.ts`（`openFresh`/`openWorkspace`/`switchPreset` 的 draft 分支）、`packages/preset/agent-preset-registry/src/index.ts`、`packages/client/ui-agent-preset/src/client/*`、`packages/client/ui-settings-general/src/client/DesktopUpdateIndicator.tsx`。
+- P2（UWork 扩展包基线覆盖债；12-28 已补齐其余全部缺口文件所在包并使 `coverage report` 转绿）：`packages/boot/uwork-experts`、`packages/boot/uwork-mobile`、`packages/client/ui-uwork-experts`、`packages/client/ui-uwork-mobile`、`packages/client/ui-uwork-enterprise`、`packages/client/ui-uwork-company-market`、`packages/llm/uwork-model-provisioning`、`packages/credentials/uwork-enterprise`、`packages/util/uwork-distribution`。
 - 恢复门禁不降低阈值的做法：本次只新增测试，不抬高也不放宽 `vitest.config.ts` 的 `perFile: true` 100% 阈值；补完 P0 后 `node 24 / coverage report` 仍会因 P1/P2 的基线缺口失败，后续需按包拆分 PR 逐步补齐，或按仓库既有豁免政策（`vitest.config.ts` 的 `exclude` 清单，每项带理由）由维护者显式豁免；除此之外 `merge_new` 不再贡献任何阈值错误。
 - 可复核命令：
   - 147 条阈值错误计数：`sed -e 's/\x1b\[[0-9;]*m//g' /tmp/covreport.log | grep -c 'threshold (100%)'`。
