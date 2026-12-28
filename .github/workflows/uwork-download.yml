@@ -20,6 +20,9 @@ concurrency:
   queue: max
   cancel-in-progress: false
 
+env:
+  DSH_LEGACY_TYPESCRIPT_COMPILER: ${{ vars.DSH_LEGACY_TYPESCRIPT_COMPILER }}
+
 jobs:
   generate:
     if: github.ref == 'refs/heads/master' && github.repository == 'Jas0nxlee/uwork_frontend_rb' && vars.UWORK_NEXT_OSS_ENABLED == 'true'

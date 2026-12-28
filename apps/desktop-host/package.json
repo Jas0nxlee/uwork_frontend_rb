@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-desktop-host",
   "description": "Private Node-mode host process for the Electron desktop application",
-  "version": "0.3.0-rc.4",
+  "version": "0.4.0-rc.1",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -40,7 +40,8 @@
     "@deepseek-ai/dsh-plugin-manager": "workspace:*",
     "@deepseek-ai/dsh-shared-texture": "workspace:*",
     "@deepseek-ai/dsh-native-authorization": "workspace:*",
-    "@deepseek-ai/dsh-remote-config": "workspace:*"
+    "@deepseek-ai/dsh-remote-config": "workspace:*",
+    "@deepseek-ai/dsh-credentials-local": "workspace:*"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-uwork-mobile": "workspace:*",

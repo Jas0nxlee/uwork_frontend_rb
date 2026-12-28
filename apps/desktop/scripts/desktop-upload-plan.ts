@@ -14,22 +14,13 @@ import {
   resolveDesktopAutoUpdateConfig,
   resolveDesktopUploadConfig,
 } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
-import { desktopTargetBuildPaths } from './desktop-build-paths.mjs'
+import { desktopTargetBuildPaths, desktopTargetPlatform } from './desktop-build-paths.mjs'
 import { validateDesktopBuildVersion } from './desktop-build-version.mjs'
 
 export type { DesktopUploadArtifact, DesktopUploadPlan } from '@deepseek-ai/dsh-desktop-publisher/desktop-upload-types.ts'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
-const TARGETS = {
-  'mac-arm64': { platform: 'darwin', arch: 'arm64' },
-  'mac-x64': { platform: 'darwin', arch: 'x64' },
-  'linux-x64': { platform: 'linux', arch: 'x64' },
-  'win-x64': { platform: 'win32', arch: 'x64' },
-} as const satisfies Record<DesktopPackageTargetName, {
-  readonly platform: NodeJS.Platform
-  readonly arch: string
-}>
 
 /** Filesystem and environment inputs used to validate one upload. */
 export interface DesktopUploadPlanOptions {
@@ -183,10 +174,7 @@ export async function createDesktopUploadPlan(
   targetName: DesktopPackageTargetName,
   options: DesktopUploadPlanOptions = {},
 ): Promise<DesktopUploadPlan> {
-  const target = TARGETS[targetName]
-  if (target === undefined) {
-    throw new Error(`desktop upload: unsupported target ${String(targetName)}`)
-  }
+  const target = desktopTargetPlatform(targetName)
   const packagedDistribution = await uploadDistribution(options)
   const update = resolveDesktopUploadConfig(
     options.environment ?? process.env, target.platform, target.arch, packagedDistribution ?? undefined,
@@ -202,7 +190,7 @@ export async function createDesktopUploadPlan(
  * @returns Verified artifacts and build identity.
  */
 export async function validateDesktopUploadFiles(targetName: DesktopPackageTargetName, options: DesktopUploadPlanOptions) {
-  const target = TARGETS[targetName]
+  const target = desktopTargetPlatform(targetName)
   const environment = options.environment ?? process.env
   const repositoryRoot = options.repositoryRoot ?? REPOSITORY_ROOT
   const appRoot = options.appRoot ?? APP_ROOT

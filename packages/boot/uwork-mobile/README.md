@@ -56,6 +56,7 @@ An accepted prompt appends to the original Session. Browsing or connecting adds 
 
 <a id="known-limitations-and-deferred-work"></a>
 
+- The phone identifies a project by one directory. Use the desktop when a workspace has several directories, shares its main directory with another workspace, or starts in a different directory from the conversation.
 - Tasks without employee ownership, archived tasks and delegated children are unavailable on the phone. New expert conversations, file attachments and permission decisions require the desktop.
 - Each phone snapshot carries at most 98,304 UTF-16 code units of conversation text, with at most 32,768 per row. For a longer reply the phone marks the omission and shows the end when safe. Read the full reply on the desktop.
 - The phone view filters known credential patterns. It may still contain sensitive business text and project paths.

@@ -23,7 +23,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const unmountIdentity = await ctx.remote.$mount(identityRemote)
   let unmountModels: () => Promise<void>
   try { unmountModels = await ctx.remote.$mount(modelRemote) } catch (error) { await unmountIdentity(); throw error }
-  ctx.inject(['remote.uworkIdentity', 'remote.uworkModelProvisioning'], (scope) => {
+  ctx.inject(['remote:uworkIdentity', 'remote:uworkModelProvisioning'], (scope) => {
     const connection = scope.get('connection') as ConnectionHandle
     const mutations = new EnterpriseMutations(scope.remote.uworkIdentity, scope.remote.uworkModelProvisioning)
     scope.effect(() => () => { mutations.dispose() }, 'uwork.enterprise.mutations')

@@ -146,6 +146,7 @@ async function harness(logged?: {
     runMaintenance: async () => { throw new Error('unexpected maintenance') },
     send: vi.fn(),
     inject: vi.fn(),
+    wake: vi.fn(),
     cancel: vi.fn(),
     followup: vi.fn(),
     steer: vi.fn(),
@@ -177,7 +178,8 @@ function currentSelection(ctx: Context, sessionId: SessionId) {
 
 function installCreationFactory(ctx: Context, template: Agent): void {
   ctx.agents.setFactory({
-    async createAgent(ownerCtx, options) {
+    async start(ownerCtx, options) {
+      if (options.kind !== 'create') throw new Error('expected a new Session')
       const session = await createLiveSession(ctx, { id: options.sessionId })
       const agentOptions = options.agentOptions ?? {}
       const projection = await ownerCtx.sessionProjections.register(modelSelectionProjectionDefinition)
@@ -187,8 +189,6 @@ function installCreationFactory(ctx: Context, template: Agent): void {
       await registerTestAgent(ctx, agent)
       return { agent, dispose: () => Promise.resolve() }
     },
-    resume: () => Promise.reject(new Error('unexpected resume')),
-    createFromData: () => Promise.reject(new Error('unexpected createFromData')),
   })
 }
 

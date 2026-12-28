@@ -47,9 +47,32 @@ type ModelRoute = { provider: string; models: UworkModel[] }
 
 function denied(): never { throw new MobileError('Task unavailable') }
 
+/** The phone addresses one directory by path and cannot distinguish projects that share it. */
+function phoneProjects(ctx: Context): Map<string, Workspace> {
+  const projects = new Map<string, Workspace>()
+  const seen = new Set<string>()
+  const { environments } = ctx.workspaceRegistry
+  for (const project of ctx.workspaceRegistry.list()) {
+    const environment = environments.get(project.defaultEnvironmentId)
+    if (!environment) continue
+    const path = environments.mainDirectory(environment.id)
+    if (seen.has(path)) projects.delete(path)
+    else if (environment.resources.length === 1) projects.set(path, project)
+    seen.add(path)
+  }
+  return projects
+}
+
+async function availableProjects(ctx: Context): Promise<Map<string, Workspace>> {
+  const projects = phoneProjects(ctx)
+  await Promise.all([...projects.keys()].map(async (path) => {
+    if ((await ctx.workspaceRegistry.environments.unavailable([{ kind: 'dir', path }])).length) projects.delete(path)
+  }))
+  return projects
+}
+
 function workspaceContains(ctx: Context, project: Workspace, sessionId: SessionId): boolean {
-  return ctx.workspaceRegistry.get(project.id)?.path === project.path
-    && project.sessionIds.includes(sessionId) && !ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)
+  return project.sessionIds.includes(sessionId) && !ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)
 }
 
 async function modelRoute(ctx: Context, signal: AbortSignal): Promise<ModelRoute> {
@@ -91,7 +114,7 @@ function activeUser(ctx: Context, agent: Agent, task: Task): boolean {
 /** One opt-in owns the command history and the selected phone windows across relay reconnects. */
 export class MobileTasks {
   private readonly tasks = new Map<string, Task>()
-  private workspaces: Workspace[] = []
+  private workspaces = new Map<string, Workspace>()
   private route: ModelRoute = { provider: '', models: [] }
   private refreshTail: Promise<void> = Promise.resolve()
   private readonly reads = new Set<string>()
@@ -107,7 +130,10 @@ export class MobileTasks {
       projects: () => this.projects(),
       store: () => ({
         getSession: id => this.current(id)?.view ?? null,
-        listSessions: () => [...this.tasks.values()].filter(task => this.current(task.sessionId)).map(task => task.view),
+        listSessions: () => {
+          const projects = phoneProjects(this.ctx)
+          return [...this.tasks.values()].filter(task => this.current(task.sessionId, projects)).map(task => task.view)
+        },
       }),
       canView: id => Boolean(this.current(id)),
       defaultModel: () => {
@@ -137,15 +163,16 @@ export class MobileTasks {
 
   private projects() {
     this.check()
-    return this.workspaces.filter(item => this.ctx.workspaceRegistry.get(item.id)?.path === item.path)
-      .map(item => ({ projectId: item.id, workspacePath: item.path, label: truncateRedactedChars(item.title, 128) }))
+    const projects = phoneProjects(this.ctx)
+    return [...this.workspaces].filter(([path, item]) => projects.get(path)?.id === item.id)
+      .map(([path, item]) => ({ projectId: item.id, workspacePath: path, label: truncateRedactedChars(item.title, 128) }))
   }
 
-  private current(id: string): Task | undefined {
+  private current(id: string, projects = phoneProjects(this.ctx)): Task | undefined {
     this.check()
     const task = this.tasks.get(id)
-    const project = task && this.ctx.workspaceRegistry.get(task.workspaceId)
-    return task && project && project.path === task.view.cwd && workspaceContains(this.ctx, project, task.sessionId)
+    const project = task && projects.get(task.view.cwd)
+    return task && project && project.id === task.workspaceId && workspaceContains(this.ctx, project, task.sessionId)
       ? task : undefined
   }
 
@@ -166,8 +193,8 @@ export class MobileTasks {
     } }
   }
 
-  private async describe(item: SessionSummary, project: Workspace, route: ModelRoute): Promise<Task | undefined> {
-    if (item.origin || item.parentSessionId || item.formatStatus === 'migration-required' || item.cwd !== project.path) return
+  private async describe(item: SessionSummary, project: Workspace, path: string, route: ModelRoute): Promise<Task | undefined> {
+    if (item.origin || item.parentSessionId || item.formatStatus === 'migration-required' || item.cwd !== path) return
     const { sessionId } = item
     const previous = this.tasks.get(sessionId)
     const summary = await this.summary(item, previous)
@@ -183,7 +210,7 @@ export class MobileTasks {
     const ready = provider === route.provider && route.models.some(value => value.id === model?.model)
     const agentPreset = summary.values.agentPreset
     const view: CoworkSession = {
-      id: sessionId, cwd: project.path, agentId: AgentId.Main,
+      id: sessionId, cwd: path, agentId: AgentId.Main,
       title: name ? '【' + name + '】' + title : title,
       updatedAt: item.updatedAt, createdAt: live?.session.header.createdAt ?? previous?.view.createdAt ?? item.updatedAt,
       pinned: this.ctx.workspaceRegistry.pinnedSessionIds.includes(sessionId),
@@ -246,23 +273,24 @@ export class MobileTasks {
     const next = this.refreshTail.then(async () => {
       this.check()
       const ctx = this.ctx
-      const [route, sessions, available] = await Promise.all([
+      const [route, sessions, projects] = await Promise.all([
         modelRoute(ctx, this.signal), ctx.sessionController.list({}, this.signal),
-        Promise.all(ctx.workspaceRegistry.list().map(async project => await project.status() === 'ok' ? project : undefined)),
+        availableProjects(ctx),
       ])
       this.check()
-      const memberships = new Map<SessionId, Workspace>()
-      const projects = available.filter((item): item is Workspace => Boolean(item))
-      for (const project of projects) {
-        for (const id of project.sessionIds) if (!ctx.workspaceRegistry.archivedSessionIds.includes(id)) memberships.set(id, project)
+      const memberships = new Map<SessionId, { path: string; project: Workspace }>()
+      for (const [path, project] of projects) {
+        const membership = { path, project }
+        for (const id of project.sessionIds) if (!ctx.workspaceRegistry.archivedSessionIds.includes(id)) memberships.set(id, membership)
       }
       const nextTasks = new Map<string, Task>()
       const visible = new Set<WorkspaceId>()
       for (const item of sessions.items) {
         if (nextTasks.size >= 100) break
-        const project = memberships.get(item.sessionId)
-        if (!project) continue
-        const task = await this.describe(item, project, route)
+        const membership = memberships.get(item.sessionId)
+        if (!membership) continue
+        const { path, project } = membership
+        const task = await this.describe(item, project, path, route)
         if (!task) continue
         visible.add(project.id)
         if (!task.blank || this.reads.has(task.sessionId)) nextTasks.set(item.sessionId, task)
@@ -270,12 +298,12 @@ export class MobileTasks {
       this.check()
       this.tasks.clear()
       for (const [id, task] of nextTasks) this.tasks.set(id, task)
-      this.workspaces = projects.filter(item => visible.has(item.id) || !item.sessionIds.length)
+      this.workspaces = new Map([...projects].filter(([, item]) => visible.has(item.id) || !item.sessionIds.length))
       this.route = route
     })
     this.refreshTail = next.catch(() => {
       this.tasks.clear()
-      this.workspaces = []
+      this.workspaces.clear()
       this.route = { provider: '', models: [] }
     })
     return next
@@ -295,9 +323,10 @@ export class MobileTasks {
       permit.assertCurrent()
       const creating = 'cwd' in turn
       const task = creating ? undefined : this.current(turn.sessionId) ?? denied()
-      const project = creating ? this.workspaces.find(item => item.path === turn.cwd)
-        : task && this.ctx.workspaceRegistry.get(task.workspaceId)
-      if (!project || await project.status() !== 'ok') denied()
+      const path = creating ? turn.cwd : task?.view.cwd ?? denied()
+      const project = this.workspaces.get(path)
+      if (!project || (task && project.id !== task.workspaceId)
+        || (await this.ctx.workspaceRegistry.environments.unavailable([{ kind: 'dir', path }])).length) denied()
       const route = await modelRoute(this.ctx, this.signal)
       const model = creating ? turn.modelOverride.slice(prefix.length) : task?.model
       const effort = creating ? turn.thinkingLevel : task?.effort
@@ -307,6 +336,7 @@ export class MobileTasks {
       await this.ctx.llm.resolveCallConfig(selected, this.signal)
       this.check()
       permit.assertCurrent()
+      if (phoneProjects(this.ctx).get(path)?.id !== project.id) denied()
       const sessionId = task?.sessionId ?? brandString<SessionId>(permit.draftId ?? denied())
       if (creating) {
         if (this.ctx.sessions.get(sessionId)) denied()
@@ -322,7 +352,8 @@ export class MobileTasks {
       const verify = (target: Agent) => {
         this.check()
         permit.assertCurrent()
-        if (agent !== target || !workspaceContains(this.ctx, project, sessionId) || agent.session.header.cwd !== project.path
+        if (agent !== target || phoneProjects(this.ctx).get(path)?.id !== project.id
+          || !workspaceContains(this.ctx, project, sessionId) || agent.session.header.cwd !== path
           || agent.status === 'running' || agent.inbox.nextStep.length || agent.inbox.nextTurn.length
           || this.ctx.agentPresets.composedPreset(agent.ctx) !== preset
           || safePermission(this.ctx, this.ctx.permissionPresets.current(agent.session)) === Permission.Blocked) denied()

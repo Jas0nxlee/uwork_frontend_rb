@@ -7,7 +7,10 @@ import { fileURLToPath } from 'node:url'
 import { chromium, type Browser, type Page } from 'playwright'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
 import { launchWebScaffold, seedSession, watchConsole } from './scaffold.ts'
-import { connectFreshWorkspace, expandOwningTurnProcess, newEnglishPage, saveFailureShot, writeComposerDraft } from './support.ts'
+import {
+  connectFreshWorkspace, expandOwningTurnProcess, newEnglishPage, saveFailureShot,
+  scrollIntoView, waitForNavigationLayout, writeComposerDraft,
+} from './support.ts'
 
 const bundle = fileURLToPath(new URL('../../../packages/bundle/uwork-desktop', import.meta.url))
 const artifacts = fileURLToPath(new URL('../../../.artifacts/uwork-conversation/', import.meta.url))
@@ -72,6 +75,7 @@ it('renders compact source surfaces while retaining native messages, tool disclo
     await expect.poll(() => page.locator('body').evaluate(element => element.hasAttribute('data-ds-dark-theme'))).toBe(colorScheme === 'dark')
     for (const width of [1280, 760, 390]) {
       await page.setViewportSize({ width, height: 900 })
+      await waitForNavigationLayout(page)
       expect(await composer.innerText()).toBe(draft)
       expect(await composer.evaluate(element => element.isConnected)).toBe(true)
       expect(await composer.evaluate((element) => {
@@ -98,10 +102,11 @@ it('renders compact source surfaces while retaining native messages, tool disclo
     }
   }
   await page.setViewportSize({ width: 1280, height: 900 })
+  await waitForNavigationLayout(page)
   await submit.hover()
   await expect.poll(() => submit.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(229, 229, 229)')
   await page.mouse.move(0, 0)
-  await bubble.scrollIntoViewIfNeeded()
+  await scrollIntoView(bubble)
   await page.screenshot({ path: join(captures, 'dark-message-tool.png'), animations: 'disabled' })
   await page.getByRole('button', { name: 'Remove image uwork-red.png', exact: true }).click()
   await expect.poll(() => rail.locator(':scope > *').count()).toBe(1)

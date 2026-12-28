@@ -19,7 +19,7 @@ export const inject = ['remote', 'slots', 'locale']
  */
 export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const unmount = await ctx.remote.$mount(companyMarketRemote)
-  ctx.inject(['remote.uworkCompanyMarket'], (scope) => {
+  ctx.inject(['remote:uworkCompanyMarket'], (scope) => {
     const controller = new MarketController(scope.remote.uworkCompanyMarket)
     scope.effect(() => () => { controller.dispose() }, 'uwork.company-market.requests')
     scope.effect(() => scope.locale.register('uworkCompanyMarket', dictionaries), 'uwork.company-market.copy')

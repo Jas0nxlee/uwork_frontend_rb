@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  DSH_LEGACY_TYPESCRIPT_COMPILER: ${{ vars.DSH_LEGACY_TYPESCRIPT_COMPILER }}
   UWORK_NEXT_EXPERT_PUBLIC_KEY: ${{ vars.UWORK_NEXT_EXPERT_PUBLIC_KEY }}
 
 jobs:

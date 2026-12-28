@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-uwork-desktop",
   "description": "UWork product layer over the standard dsh desktop profile",
-  "version": "0.3.0-rc.4",
+  "version": "0.4.0-rc.1",
   "publishConfig": {
     "access": "public"
   },
@@ -41,7 +41,7 @@
   "dependencies": {
     "@deepseek-ai/dsh-settings": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
-    "dshmarket": "1.88.2",
+    "dshmarket": "1.89.1",
     "@deepseek-ai/dsh-client-ui-uwork": "workspace:*",
     "@deepseek-ai/dsh-uwork-company-market": "workspace:*",
     "@deepseek-ai/dsh-client-ui-uwork-company-market": "workspace:*",

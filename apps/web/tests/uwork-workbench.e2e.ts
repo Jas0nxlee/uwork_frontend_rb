@@ -222,8 +222,9 @@ it('preserves native file and browser navigation across themes, fullscreen, spli
   const conversion = await converted
   expect(conversion.headers()['content-type']).toMatch(/^multipart\/form-data;/u)
   const wordPreview = column.locator('[data-textpreview-url]:visible')
-  await wordPreview.getByRole('img', { name: 'PDF page 1', exact: true }).waitFor({ timeout: 60_000 })
-  await expect.poll(() => wordPreview.locator('[data-pdf-text]').first().textContent()).toContain('中文文档')
+  const firstPage = wordPreview.getByRole('region', { name: 'PDF page 1', exact: true })
+  await firstPage.locator('.canvasWrapper > canvas[role="presentation"]').waitFor({ state: 'visible', timeout: 60_000 })
+  await expect.poll(() => firstPage.locator('.textLayer').textContent()).toContain('中文文档')
   expect(await wordPreview.locator('[contenteditable="true"]').count()).toBe(0)
   expect(Buffer.from(await readFile(documentPath))).toEqual(Buffer.from(documentBytes))
   await page.screenshot({ path: join(captures, 'dark-word-readonly.png'), animations: 'disabled' })

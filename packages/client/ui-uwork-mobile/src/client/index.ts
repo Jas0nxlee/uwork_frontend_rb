@@ -20,7 +20,7 @@ export const inject = ['slots', 'locale', 'connection', 'remote']
  */
 export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const unmount = await ctx.remote.$mount(mobileRemote)
-  ctx.inject(['remote.uworkMobile'], (scope) => {
+  ctx.inject(['remote:uworkMobile'], (scope) => {
     scope.effect(() => scope.locale.register('uworkMobile', dictionaries), 'uwork.mobile.copy')
     const controller = new MobileStore(scope)
     scope.effect(() => () => { controller.dispose() }, 'uwork.mobile.requests')

@@ -20,7 +20,7 @@ import { publicExpertsFixture } from './uwork-public-experts.ts'
 import { employeeFixture } from './uwork-employee-fixture.ts'
 import { phoneFixture } from './uwork-phone-fixture.ts'
 import { newEnglishPage, openSettings, saveFailureShot } from './support.ts'
-import { captureStableAria, compareOrRefreshGolden, rawSessionLog, webSnapshotMode } from './scaffold.ts'
+import { captureStableAria, compareOrRefreshGolden, rawSessionLog, webSnapshotMode, workspaceMainDirectory } from './scaffold.ts'
 
 const expected = fileURLToPath(new URL('./expected/uwork-mobile/', import.meta.url))
 
@@ -36,7 +36,7 @@ it.skipIf(webSnapshotMode() === 'record')('continues the selected same-title exp
   const key = await ctx.uworkModelProvisioning.createManagedKey(auth, signal)
   if (key.status !== 'ready') throw new Error('Test provider unavailable: ' + key.status)
   const project = await ctx.workspaceRegistry.create(scaffold.workspaceCwd, 'Mobile workspace')
-  const { path } = project
+  const path = workspaceMainDirectory(scaffold, project)
   const catalog = await ctx.uworkExperts.list(false, signal)
   const title = '登录流程'
   async function direct(id: string) {
@@ -142,7 +142,9 @@ it.skipIf(webSnapshotMode() === 'record')('resumes a cold expert task only for i
   if (key.status !== 'ready') throw new Error('No route')
   const directory = join(saved, 'project')
   await mkdir(directory)
-  const { id: workspaceId, path } = await original.workspaceRegistry.create(directory, 'Shared project')
+  const project = await original.workspaceRegistry.create(directory, 'Shared project')
+  const { id: workspaceId } = project
+  const path = workspaceMainDirectory(scaffold, project)
   const role = (await original.uworkExperts.list(false, signal)).experts.find(item => item.id === 'software-test-planner')
   if (!role) throw new Error('No expert')
   const { preset } = await original.uworkExperts.summon({ ...role, online: false }, signal)

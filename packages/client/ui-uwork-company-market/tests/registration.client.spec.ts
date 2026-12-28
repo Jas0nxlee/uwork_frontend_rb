@@ -18,7 +18,7 @@ it.each([true, false])('waits for the Plugins tab declaration and releases it (d
   const unmount = vi.fn(async () => {})
   const mount = vi.fn(async () => unmount)
   ctx.provide('remote', { $mount: mount, uworkCompanyMarket: { search: vi.fn() } } as never)
-  ctx.provide('remote.uworkCompanyMarket', {} as never)
+  ctx.provide('remote:uworkCompanyMarket', {} as never)
   const declare = () => ctx.effect(() => slots.register({ name: 'root', children: {
     'plugins.tab': { kind: 'list', scope: 'root' },
   } } as never, () => null))

@@ -9,7 +9,7 @@ import type {} from '@deepseek-ai/dsh-uwork-model-provisioning'
 import { employeeFixture } from './uwork-employee-fixture.ts'
 import { phoneFixture } from './uwork-phone-fixture.ts'
 import { connectFreshWorkspaceZh, saveFailureShot, startWithComposerPresetNoticeDismissed, ZH_BROWSER_LOCALE } from './support.ts'
-import { webSnapshotMode } from './scaffold.ts'
+import { webSnapshotMode, workspaceMainDirectory } from './scaffold.ts'
 
 it.skipIf(webSnapshotMode() === 'record')('continues a limited enterprise reply and stops it from either device', async () => {
   const phone = await phoneFixture()
@@ -31,8 +31,9 @@ it.skipIf(webSnapshotMode() === 'record')('continues a limited enterprise reply 
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
   await page.locator('[data-uwork-title]').waitFor()
   await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
-  const project = ctx.workspaceRegistry.list().find(entry => entry.path.endsWith('workspace'))
+  const project = ctx.workspaceRegistry.list().find(entry => workspaceMainDirectory(scaffold, entry).endsWith('workspace'))
   if (!project) throw new Error('No test workspace')
+  const path = workspaceMainDirectory(scaffold, project)
   const editor = page.locator('[data-composer-input][contenteditable="true"]:visible').last()
   const stop = page.getByRole('button', { name: '停止生成', exact: true })
   const resume = page.getByRole('button', { name: '继续生成', exact: true })
@@ -58,8 +59,8 @@ it.skipIf(webSnapshotMode() === 'record')('continues a limited enterprise reply 
   await page.screenshot({ path: join(captures, 'continuing.png'), animations: 'disabled' })
   await ctx.uworkMobile.setEnabled(true, auth.generation, signal)
   await expect.poll(async () => (await ctx.uworkMobile.getState()).status).toBe('waiting')
-  await phone.pair(project.path)
-  await phone.rpc('zcode-agent', 'subscribeConversationV4', { sessionId: agent.id, workspacePath: project.path })
+  await phone.pair(path)
+  await phone.rpc('zcode-agent', 'subscribeConversationV4', { sessionId: agent.id, workspacePath: path })
   await expect.poll(messages).toContain(continuing)
   expect(messages()).toContain('第一部分的正文。')
   const execution = /"foregroundExecutionId":"([^"]+)"/u.exec(messages())?.[1]

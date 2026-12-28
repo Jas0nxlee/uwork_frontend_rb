@@ -14,6 +14,9 @@ on:
 permissions:
   contents: read
 
+env:
+  DSH_LEGACY_TYPESCRIPT_COMPILER: ${{ vars.DSH_LEGACY_TYPESCRIPT_COMPILER }}
+
 jobs:
   # Release events run on tag refs. Only master can assume the OSS publisher role.
   dispatch:

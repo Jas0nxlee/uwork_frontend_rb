@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-uwork-experts'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
 import { chromium } from 'playwright'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
-import { captureStableAria, compareOrRefreshGolden, launchWebScaffold, rawSessionLog, webSnapshotMode } from './scaffold.ts'
+import { captureStableAria, compareOrRefreshGolden, launchWebScaffold, rawSessionLog, webSnapshotMode, workspaceMainDirectory } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, revealNavigationDrawer, saveFailureShot, writeComposerDraft } from './support.ts'
 
 const bundle = fileURLToPath(new URL('../../../packages/bundle/uwork-desktop', import.meta.url))
@@ -205,7 +205,9 @@ it.skipIf(webSnapshotMode() === 'record')('keeps the selected expert and model a
     await start.waitFor()
     return start
   }
-  expect(ctx.workspaceRegistry.list()[0]?.path).toBe(existing)
+  const firstWorkspace = ctx.workspaceRegistry.list()[0]
+  if (!firstWorkspace) throw new Error('No test workspace')
+  expect(workspaceMainDirectory(scaffold, firstWorkspace)).toBe(existing)
   await expect.poll(() => project.locator('option:checked').textContent()).toBe('Default workspace')
   await summon('Application Builder')
   const start = await summon('Software Acceptance Partner')
@@ -251,7 +253,7 @@ it.skipIf(webSnapshotMode() === 'record')('keeps the selected expert and model a
   await chooseWorkspace('workspace')
   await verify(existing, testPreset, draft)
   await chooseWorkspace('Add workspace…')
-  const dialog = page.getByRole('dialog', { name: 'Select Workspace Directory' })
+  const dialog = page.getByRole('dialog', { name: 'Select folder', exact: true })
   await dialog.getByRole('button', { name: 'Edit path' }).click()
   const pathInput = dialog.getByRole('textbox', { name: 'Edit path' })
   await pathInput.fill(workspaceCwd)

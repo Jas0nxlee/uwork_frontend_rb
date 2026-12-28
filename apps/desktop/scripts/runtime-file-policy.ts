@@ -29,6 +29,10 @@ export function desktopRuntimeFileExclusion(
   const entry = packageParts.slice(nameParts).join('/')
   // electron-builder drops Git placeholders from ASAR even when an explicit files glob matches them.
   if (name === 'undici' && entry === 'lib/llhttp/.gitkeep') return 'undici source placeholder'
+  if (name === '@deepseek-ai/dsh-cua-macos' && entry.startsWith('native/bin/')) {
+    const platform = packageParts[nameParts + 2]
+    if (platform !== `${target.platform}-${target.arch}`) return 'Computer Use helper for another target'
+  }
   if (name.startsWith('@deepseek-ai/libreoffice-kit-')) {
     if (name !== `@deepseek-ai/libreoffice-kit-${officeEngine}`) return 'LibreOffice other platform'
   }
@@ -48,6 +52,6 @@ export function desktopRuntimeFileExclusion(
     if (platform !== undefined && platform !== `${target.platform}-${target.arch}`) return 'node-pty other platform'
     if (file.endsWith('.pdb')) return 'node-pty debug symbols'
   }
-  if (name === '@koromix/koffi-win32-x64' && entry === 'win32_x64/koffi.lib') return 'Koffi import library'
+  if (file === 'koffi.lib') return 'Koffi import library'
   return undefined
 }
