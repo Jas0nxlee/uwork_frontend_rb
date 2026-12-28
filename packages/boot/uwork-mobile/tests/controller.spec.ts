@@ -23,9 +23,11 @@ function fixture() {
   })
   const connection = () => ({ dispose: vi.fn(), receive: vi.fn() })
   const wires: ReturnType<typeof connection>[] = []
+  const proxies: Parameters<Parameters<typeof createMobileController>[0]['connect']>[0][] = []
   const connect = vi.fn((relay: Relay, assertCurrent: () => void) => {
     assertCurrent()
     relay.send({ view: true })
+    proxies.push(relay)
     const wire = connection()
     wires.push(wire)
     return wire
@@ -42,7 +44,7 @@ function fixture() {
     if (!value) throw new Error('Missing wire')
     return value
   }
-  return { controller, session, owner, account, blocked, start, stop, send, connect, enable, wire }
+  return { controller, session, owner, account, blocked, start, stop, send, connect, enable, wire, proxies }
 }
 
 describe('UWork mobile controller', () => {
@@ -140,5 +142,116 @@ describe('UWork mobile controller', () => {
     final.onStatus(MobileStatus.Connected)
     expect(f.controller.state()).toMatchObject({ enabled: true, status: MobileStatus.Connected })
     await f.controller.stop()
+  })
+
+  test('reports the live identity and adopts a non-connecting status published during start', () => {
+    const f = fixture()
+    f.start.mockImplementationOnce((options: RelayOptions) => {
+      options.onStatus(MobileStatus.Waiting)
+      return { send: f.send, stop: f.stop, deviceSid: 'internal-device' }
+    })
+    const relay = f.enable()
+    expect(relay.currentIdentity?.()).toEqual(f.session.identity)
+    expect(f.controller.state()).toEqual({
+      status: MobileStatus.Waiting, enabled: true, generation: f.session.generation, deviceName: 'Desktop',
+    })
+    relay.onStatus(MobileStatus.Off)
+    expect(f.controller.state()).toEqual({
+      status: MobileStatus.Off, enabled: false, generation: f.session.generation, deviceName: 'Desktop',
+    })
+  })
+
+  test('fails closed when the transport never publishes a device id after connecting', () => {
+    const f = fixture()
+    f.start.mockImplementationOnce((options: RelayOptions) => {
+      options.onStatus(MobileStatus.Connecting)
+      return { send: f.send, stop: f.stop, deviceSid: '' }
+    })
+    const relay = f.enable()
+    relay.onStatus(MobileStatus.Connected)
+    expect(f.controller.state()).toMatchObject({
+      status: MobileStatus.Failed, detail: MobileFailure.Relay, enabled: false,
+    })
+    expect(f.connect).not.toHaveBeenCalled()
+  })
+
+  test('shuts the controller down when a live wire requests transport stop', async () => {
+    const f = fixture()
+    const relay = f.enable()
+    relay.onStatus(MobileStatus.Connected)
+    const proxy = f.proxies[0]
+    if (!proxy) throw new Error('Missing relay proxy')
+    await proxy.stop()
+    expect(f.stop).toHaveBeenCalledOnce()
+    expect(relay.signal.aborted).toBe(true)
+    expect(f.wire(0).dispose).toHaveBeenCalledOnce()
+    expect(f.controller.state()).toEqual({
+      status: MobileStatus.Off, enabled: false, generation: f.session.generation, deviceName: 'Desktop',
+    })
+  })
+
+  test('disposes a wire returned after the run is invalidated during connect', () => {
+    const f = fixture()
+    const invalidated = { dispose: vi.fn(), receive: vi.fn() }
+    f.connect.mockImplementationOnce(() => {
+      f.owner.abort()
+      return invalidated
+    })
+    f.enable().onStatus(MobileStatus.Connected)
+    expect(invalidated.dispose).toHaveBeenCalledOnce()
+    expect(invalidated.receive).not.toHaveBeenCalled()
+    expect(f.controller.state()).toMatchObject({ status: MobileStatus.Off, enabled: false })
+  })
+
+  test('ends a failed connect run only once when the session ends during connect', async () => {
+    const f = fixture()
+    const relay = f.enable()
+    f.connect.mockImplementationOnce(() => {
+      f.owner.abort()
+      throw new Error('stale')
+    })
+    relay.onStatus(MobileStatus.Connected)
+    expect(f.controller.state()).toMatchObject({ status: MobileStatus.Off, enabled: false })
+    expect(f.stop).toHaveBeenCalledOnce()
+    expect(relay.currentIdentity?.()).toBeNull()
+    await f.controller.stop()
+  })
+
+  test('clears a retained failure when the account moves to another generation', () => {
+    const f = fixture()
+    f.enable().onStatus(MobileStatus.Failed, MobileFailure.Session)
+    expect(f.controller.state()).toMatchObject({ status: MobileStatus.Failed, detail: MobileFailure.Session })
+    const next = randomUUID()
+    f.account.mobileSession.mockReturnValue({ ...f.session, generation: next })
+    expect(f.controller.state()).toEqual({
+      status: MobileStatus.Off, enabled: false, generation: next, deviceName: 'Desktop',
+    })
+  })
+
+  test('reports a failing transport start and clears the failure on stop', async () => {
+    const f = fixture()
+    f.start.mockImplementationOnce(() => { throw new Error('private') })
+    expect(f.controller.setEnabled(true, f.session.generation)).toEqual({
+      status: MobileStatus.Failed, enabled: false, generation: f.session.generation,
+      deviceName: 'Desktop', detail: MobileFailure.Relay,
+    })
+    expect(f.start).toHaveBeenCalledOnce()
+    await f.controller.stop()
+    expect(f.controller.state()).toEqual({
+      status: MobileStatus.Off, enabled: false, generation: f.session.generation, deviceName: 'Desktop',
+    })
+  })
+
+  test('swallows a relay shutdown rejection and clears the recorded failure', async () => {
+    const f = fixture()
+    f.stop.mockRejectedValueOnce(new Error('private'))
+    const relay = f.enable()
+    relay.onStatus(MobileStatus.Failed, MobileFailure.Directory)
+    expect(f.controller.state()).toMatchObject({ status: MobileStatus.Failed, detail: MobileFailure.Directory })
+    await expect(f.controller.stop()).resolves.toBeUndefined()
+    expect(f.stop).toHaveBeenCalledOnce()
+    expect(f.controller.state()).toEqual({
+      status: MobileStatus.Off, enabled: false, generation: f.session.generation, deviceName: 'Desktop',
+    })
   })
 })

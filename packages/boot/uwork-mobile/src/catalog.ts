@@ -173,6 +173,7 @@ export function createCatalog(data: MobileData): {
   }
   function publish(sub: Subscription) {
     const targets = matching(sub)
+    /* v8 ignore next -- listen's disposer removes the subscription with its last matching listener. */
     if (!targets.length) return
     const body = snapshotFor(data, active(sub.path).all, sub)
     const key = JSON.stringify(body)

@@ -73,6 +73,7 @@ export function createMobileController(
   }
 
   function onLogout() {
+    /* v8 ignore next -- registered on the active session signal and removed by end(), so the run is still active. */
     if (active) end(active)
   }
 

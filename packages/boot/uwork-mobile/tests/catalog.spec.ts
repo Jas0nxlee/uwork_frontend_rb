@@ -6,6 +6,9 @@ import {
   CatalogTopic as Topic, createCatalog, isCatalogAgentMethod,
 } from '../src/catalog.ts'
 import type { MobileData } from '../src/data.ts'
+import type { UworkModel } from '../src/protocol.ts'
+import { Local } from '../src/catalogViews.ts'
+import { phoneCopy } from '../src/protocol.ts'
 import { DeliveryKind } from '../src/frame.ts'
 
 const path = '/workspace'
@@ -27,7 +30,7 @@ function fixture() {
     { ...base, id: 'second', title: 'Closed', pinned: true, status: Status.Completed, cwd: other },
     { ...base, id: 'excluded', status: Status.Idle, cwd: '/unavailable' },
   ]
-  const models = [{ id: 'pro', name: 'Pro', supportsImage: true }, { id: flash, name: 'Flash', supportsImage: false }]
+  const models: UworkModel[] = [{ id: 'pro', name: 'Pro', supportsImage: true }, { id: flash, name: 'Flash', supportsImage: false }]
   const data: MobileData = {
     workspaces: vi.fn(() => projects), sessions: vi.fn(() => sessions), models: () => models, defaultModel: () => flash,
   }
@@ -148,6 +151,181 @@ describe('UWork mobile catalog', () => {
     expect(vi.getTimerCount()).toBe(0)
     expect(emit).toHaveBeenCalledTimes(3)
     expect(() => call(Channel.Project, Method.Tree)).toThrow()
+  })
+
+  test('serves projects, prepares and resolves directories with local targets only', () => {
+    const { call, raw } = fixture()
+    expect(call(Channel.Project, Method.Projects)).toMatchObject([
+      { id: 'one', hostId: Local, roots: [{ rootPath: path }] },
+      { id: 'two', hostId: Local, roots: [{ rootPath: other }] },
+    ])
+    expect(call(Channel.Project, Method.Prepare)).toMatchObject({ workspacePath: path, projectId: 'one' })
+    expect(() => call(Channel.Project, Method.Prepare, { projectId: 'unknown' })).toThrow()
+    expect(() => call(Channel.Project, Method.Directories, { taskId: 'missing' })).toThrow()
+    expect(() => raw(path, Channel.Project, Method.Tree, [{}, 'remote'])).toThrow()
+    expect(raw(path, Channel.Project, Method.Tree, [{}, Local])).toMatchObject({ projects: expect.any(Array) as object[] })
+  })
+
+  test('serves pinned, archived, deleted, unread, list and rejects unknown task methods', () => {
+    const { call, sessions } = fixture()
+    const first = sessions[0]
+    if (!first) throw new Error('Missing first task')
+    first.pinned = true
+    sessions.push({ ...first, id: 'idle', title: 'Idle', pinned: false, status: Status.Idle })
+    expect(call(Channel.Task, Method.Pinned, target)).toMatchObject([{ taskId }])
+    expect(call(Channel.Task, Method.PinnedIds, target)).toEqual([taskId])
+    expect(call(Channel.Task, Method.Archived, target)).toEqual([])
+    expect(call(Channel.Task, Method.Deleted, target)).toEqual([])
+    expect(call(Channel.Task, Method.Unread, { ...target, taskId, unread: false })).toMatchObject({ taskId })
+    expect(call(Channel.Task, Method.List, { kind: 'pinned' })).toMatchObject({ items: [{ taskId }], total: 1 })
+    expect(() => call(Channel.Task, 'deleteTask', target)).toThrow()
+  })
+
+  test('serves read-only stub channels and rejects unsupported methods', () => {
+    const { call } = fixture()
+    for (const channel of [Channel.Remote, Channel.WindowRemote]) {
+      expect(call(channel, Method.Directory)).toEqual({ hosts: [], entries: [] })
+      expect(() => call(channel, Method.Tree)).toThrow()
+    }
+    expect(call(Channel.Changes, Method.Capabilities)).toEqual({ version: 1 })
+    expect(() => call(Channel.Changes, Method.Tree)).toThrow()
+    expect(call(Channel.Groups, Method.Read)).toEqual({ groups: [], members: [], order: [] })
+    expect(() => call(Channel.Groups, Method.Tree)).toThrow()
+    expect(call(Channel.Setting, Method.Get)).toEqual({ recentProjects: [path, other], locale: phoneCopy.locale })
+    expect(() => call(Channel.Identity, Method.Get)).toThrow()
+    expect(call(Channel.Model, Method.View)).toMatchObject({ providers: expect.any(Array) as object[] })
+    expect(() => call(Channel.Model, Method.Get)).toThrow()
+    expect(() => call(Channel.Controller, Method.Tasks)).toThrow()
+  })
+
+  test('publishes workspace facts and completed session summaries for agent and controller topics', () => {
+    const { call, listen, sessions } = fixture()
+    const first = sessions[0]
+    if (!first) throw new Error('Missing first task')
+    first.status = Status.Completed
+    sessions.push({ ...first, id: 'idle', title: 'Idle', cwd: path, status: Status.Idle })
+    const controller = vi.fn()
+    const agent = vi.fn()
+    const stopController = listen(path, Channel.Controller, Method.Frame, undefined, controller)
+    const stopAgent = listen(path, Channel.Agent, Agent.SessionsFrame, target, agent)
+    call(Channel.Controller, Method.Subscribe, { topic: Topic.Workspaces })
+    call(Channel.Agent, Agent.Sessions, target)
+    vi.advanceTimersByTime(0)
+    expect(controller.mock.calls[0]?.[0]).toMatchObject({
+      payload: { kind: 'snapshot', snapshot: {
+        workspaces: [
+          { workspacePath: path, sourceAvailability: 'online', connectionState: 'online' },
+          { workspacePath: other, sourceAvailability: 'online', connectionState: 'online' },
+        ],
+      } },
+    })
+    expect(agent.mock.calls[0]?.[0]).toMatchObject({
+      frame: { payload: { snapshot: {
+        sessions: [
+          { sessionId: taskId, sessionEnded: true, phase: 'completedSuccess' },
+          { sessionId: 'idle', sessionEnded: false, phase: 'completedSuccess' },
+        ],
+      } } },
+    })
+    stopController()
+    stopAgent()
+  })
+
+  test('limits concurrent catalog subscriptions and requires a matching listener', () => {
+    const { call, listen } = fixture()
+    expect(() => call(Channel.Controller, Method.Subscribe, { topic: Topic.Tasks })).toThrow()
+    const stop = listen(path, Channel.Controller, Method.Frame, undefined, vi.fn())
+    for (let index = 0; index < 16; index++) call(Channel.Controller, Method.Subscribe, { topic: Topic.Tasks })
+    expect(() => call(Channel.Controller, Method.Subscribe, { topic: Topic.Tasks })).toThrow()
+    stop()
+  })
+
+  test('rejects invalid listeners and drops matching subscriptions when the last listener closes', () => {
+    const { call, listen, raw } = fixture()
+    const emit = vi.fn()
+    expect(() => listen(path, Channel.Task, Method.Change, undefined, emit)).toThrow()
+    expect(() => listen(path, Channel.Controller, 'unknown', undefined, emit)).toThrow()
+    expect(() => listen(path, Channel.Model, 'unknown', undefined, emit)).toThrow()
+    const stopOther = listen(other, Channel.Controller, Method.Frame, undefined, emit)
+    const stopPath = listen(path, Channel.Controller, Method.Frame, undefined, emit)
+    const stopAgent = listen(path, Channel.Agent, Agent.SessionsFrame, target, emit)
+    call(Channel.Controller, Method.Subscribe, { topic: Topic.Tasks })
+    const controller = call(Channel.Controller, Method.Subscribe, { topic: Topic.Tasks }) as {
+      ack: { subscriptionId: string }
+    }
+    raw(other, Channel.Controller, Method.Subscribe, [{ topic: Topic.Workspaces }])
+    const agent = call(Channel.Agent, Agent.Sessions, target) as { ack: { subscriptionId: string } }
+    stopPath()
+    expect(() => call(Channel.Controller, Method.Resync, { subscriptionId: controller.ack.subscriptionId })).toThrow()
+    expect(call(Channel.Agent, Agent.ResyncSessions, { ...target, subscriptionId: agent.ack.subscriptionId }))
+      .toMatchObject({ ack: { subscriptionId: agent.ack.subscriptionId } })
+    stopAgent()
+    stopOther()
+  })
+
+  test('publishes without listeners or on refresh errors to state subscriptions cleanly', () => {
+    const { call, listen, data } = fixture()
+    const emit = vi.fn()
+    const stop = listen(path, Channel.Controller, Method.Frame, undefined, emit)
+    call(Channel.Controller, Method.Subscribe, { topic: Topic.Tasks })
+    stop()
+    expect(() => call(Channel.Controller, Method.Resync, { subscriptionId: 'missing' })).toThrow()
+    const second = listen(path, Channel.Model, Method.Change, undefined, vi.fn())
+    const previous = data.workspaces
+    data.workspaces = vi.fn(() => { throw new Error('gone') })
+    vi.advanceTimersByTime(2000)
+    data.workspaces = previous
+    second()
+  })
+
+  test('validates model selections and lists tasks with created order and scoped filters', () => {
+    const { call, models, sessions } = fixture()
+    const base = { providerId, modelId: flash }
+    expect(call(Channel.Model, Method.View, { selection: null })).toMatchObject({ selectionIssue: 'selection-missing' })
+    expect(call(Channel.Model, Method.View, { selection: { ...base, modelId: 'missing' } }))
+      .toMatchObject({ selectionIssue: 'model-not-found' })
+    expect(call(Channel.Model, Method.View, { selection: base })).toMatchObject({ selectionIssue: 'reasoning-level-missing' })
+    expect(call(Channel.Model, Method.View, { selection: { ...base, options: { reasoningLevel: 'high' } } }))
+      .toMatchObject({ selectionIssue: 'reasoning-level-not-supported' })
+    models.pop()
+    models.pop()
+    expect(call(Channel.Model, Method.View)).toMatchObject({ providers: [], preferredSelection: null })
+    const second = sessions[1]
+    if (!second) throw new Error('Missing second task')
+    second.createdAt = 5
+    expect(call(Channel.Controller, Method.List, { kind: 'active', sortBy: 'created' }))
+      .toMatchObject({ items: [{ taskId: 'second' }, { taskId }] })
+    expect(call(Channel.Controller, Method.List, {
+      kind: 'active', workspaceScopes: [{ workspacePath: other }],
+    })).toMatchObject({ items: [{ taskId: 'second' }] })
+    expect(call(Channel.Task, Method.List, {
+      kind: 'active', workspaceScopes: [{ workspacePath: other }],
+    })).toMatchObject({ items: [], total: 0 })
+    expect(call(Channel.Task, Method.Meta, { taskId })).toMatchObject({ taskId, workspacePath: path })
+    models.push({ id: 'think', name: 'Think', thinkingConfig: { defaultLevel: 'high', options: [{ level: 'off' }, { level: 'high' }] } })
+    expect(call(Channel.Model, Method.View, { selection: {
+      providerId, modelId: 'think', options: { reasoningLevel: 'high' },
+    } })).toMatchObject({ providers: [{ models: [{ modelId: 'think', config: {
+      optionSpecs: { reasoningLevel: { values: ['off', 'high'] } },
+    } }] }] })
+  })
+
+  test('skips listeners removed mid-refresh and subscriptions left without a listener', () => {
+    const { call, listen } = fixture()
+    const emitted = vi.fn()
+    const stops: (() => void)[] = []
+    const stopFirst = listen(path, Channel.Controller, Method.Frame, undefined, () => { stops[1]?.() })
+    stops.push(stopFirst)
+    stops.push(listen(path, Channel.Controller, Method.Frame, undefined, emitted))
+    const stopSecond = stops[1]!
+    call(Channel.Controller, Method.Subscribe, { topic: Topic.Tasks })
+    vi.advanceTimersByTime(0)
+    expect(emitted).not.toHaveBeenCalled()
+    stopFirst()
+    const stopChange = listen(path, Channel.Model, Method.Change, undefined, vi.fn())
+    vi.advanceTimersByTime(2000)
+    stopSecond()
+    stopChange()
   })
 
   test('projects the desktop default and only emits changed provider and project views while subscribed', () => {

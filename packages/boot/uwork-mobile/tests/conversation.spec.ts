@@ -25,7 +25,9 @@ const command = (type: string, sessionId: string | null, payload: unknown) => ({
   commandId: randomUUID(), clientId, type, sessionId, payload,
 })
 
-function setup() {
+const defaultProjects = [{ projectId: 'one', label: 'Test', workspacePath: path }]
+
+function setup(options: { projects?: typeof defaultProjects } = {}) {
   const tasks = new Map<string, CoworkSession>()
   const store = { getSession: (id: string) => tasks.get(id) ?? null,
     remoteCreationOwner: () => null, listSessions: () => [...tasks.values()] }
@@ -52,7 +54,7 @@ function setup() {
   const changed = vi.fn()
   const data = createMobileData({
     start, resume, stop, permission, store: () => store, canView: id => tasks.has(id),
-    projects: () => [{ projectId: 'one', label: 'Test', workspacePath: path }], defaultModel: () => modelOverride,
+    projects: () => options.projects ?? defaultProjects, defaultModel: () => modelOverride,
   }, () => models, changed)
   const commands = createCommands(data)
   const lifetime = new AbortController()
@@ -179,6 +181,205 @@ describe('Enterprise phone conversations', () => {
     f.permission.mockReturnValue(DshPermissionPreset.FullAccess)
     expect(await f.send(command(Command.Create, null, initial))).toMatchObject({ status: 'failed' })
     expect(f.start).not.toHaveBeenCalled()
+  })
+
+  test('answers hello and initialize, rejects changed projects and unknown methods', async () => {
+    const f = setup()
+    expect(f.call(Conversation.Hello)).toMatchObject({
+      kind: 'hello', protocolVersion: 3, clientMode: 'web-remote-replayable',
+      capabilities: { nativeDialogs: false, localTerminal: false, binaryFrames: false, compression: 'none' },
+    })
+    expect(f.call(Conversation.Initialize, target)).toEqual({ available: true, workspaceKey: path })
+    expect(() => f.call(Conversation.Initialize, { workspacePath: '/private' })).toThrow('Workspace unavailable')
+    expect(() => f.call(Conversation.Send, {
+      ...target, projectId: 'two', envelope: command(Command.Create, null, initial),
+    })).toThrow('Project unavailable')
+    await expect(f.call(Conversation.Send, {
+      ...target, projectId: 'one', envelope: command(Command.Create, null, initial),
+    })).resolves.toMatchObject({ status: 'accepted' })
+    expect(() => f.call('unknownMethod', target)).toThrow('Unsupported method')
+  })
+
+  test('requires a handshake and rejects unsupported listener events', () => {
+    const f = setup()
+    const fresh = f.connect()
+    const call = (method: string, params?: unknown) => fresh.call(path, method, [params], f.lifetime.signal)
+    expect(() => call(Conversation.Send, { ...target, envelope: command(Command.Create, null, initial) }))
+      .toThrow('Handshake required')
+    expect(call(Conversation.Initialize, target)).toEqual({ available: true, workspaceKey: path })
+    expect(() => fresh.listen(path, 'unsupportedEvent', target, vi.fn())).toThrow('Unsupported event')
+  })
+
+  test('serves rows and plans only for a subscribed session and honors row windows', async () => {
+    const f = setup()
+    await f.send(command(Command.Create, null, initial))
+    const task = [...f.tasks.values()][0]
+    if (!task) throw new Error('Missing task')
+    task.messages = [
+      { id: 'prompt', timestamp: 1, type: 'user', content: 'Hello' },
+      { id: 'answer', timestamp: 2, type: 'assistant', content: 'World' },
+    ]
+    expect(() => f.call(Conversation.Rows, { ...target, sessionId: task.id, limit: 2 }))
+      .toThrow('Subscription unavailable')
+    expect(() => f.call(Conversation.Plans, { ...target, sessionId: task.id }))
+      .toThrow('Subscription unavailable')
+    const emit = vi.fn()
+    const close = f.conversation.listen(path, Conversation.Event, target, emit)
+    const sub = f.call(Conversation.Subscribe, { ...target, sessionId: task.id }) as { ack: { subscriptionId: string } }
+    const plans = f.call(Conversation.Plans, { ...target, sessionId: task.id }) as {
+      plans: readonly unknown[]
+      atSeq: number
+      atLogEpoch: string
+    }
+    expect(plans.plans).toEqual([])
+    expect(plans.atSeq).toBe(0)
+    expect(typeof plans.atLogEpoch).toBe('string')
+    const all = f.call(Conversation.Rows, { ...target, sessionId: task.id, limit: 100 }) as {
+      rows: { rowId: number }[]
+      hasMore: boolean
+      atSeq: number
+    }
+    expect(all.rows.length).toBeGreaterThan(1)
+    expect(all.hasMore).toBe(false)
+    const limited = f.call(Conversation.Rows, { ...target, sessionId: task.id, limit: 1 }) as {
+      rows: { rowId: number }[]
+      hasMore: boolean
+    }
+    expect(limited.rows).toHaveLength(1)
+    expect(limited.hasMore).toBe(true)
+    const firstRow = all.rows[0]
+    if (!firstRow) throw new Error('Missing row')
+    const before = f.call(Conversation.Rows, {
+      ...target, sessionId: task.id, beforeRowId: firstRow.rowId + 1, limit: 2,
+    }) as { rows: { rowId: number }[] }
+    expect(before.rows.every(row => row.rowId < firstRow.rowId + 1)).toBe(true)
+    const latest = all.rows.at(-1)
+    if (!latest) throw new Error('Missing last row')
+    expect((f.call(Conversation.Rows, { ...target, sessionId: task.id, beforeRowId: latest.rowId, limit: 2 }) as {
+      rows: { rowId: number }[]
+    }).rows.every(row => row.rowId < latest.rowId)).toBe(true)
+    f.call(Conversation.Unsubscribe, { ...target, subscriptionId: sub.ack.subscriptionId })
+    close()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  test('replaces duplicate session subscriptions and enforces the subscription limit', async () => {
+    const f = setup()
+    for (let index = 0; index < 13; index++) {
+      const sessionId = `session-${index}`
+      f.tasks.set(sessionId, {
+        id: sessionId, title: '', cwd: path, agentId: AgentId.Main, status: Status.Idle, pinned: false,
+        scheduledTaskId: null, messages: [], messagesOffset: 0, createdAt: 1, updatedAt: 2,
+      })
+    }
+    const close = f.conversation.listen(path, Conversation.Event, target, vi.fn())
+    const first = f.call(Conversation.Subscribe, { ...target, sessionId: 'session-0' }) as { ack: { subscriptionId: string } }
+    const duplicate = f.call(Conversation.Subscribe, { ...target, sessionId: 'session-0' }) as {
+      ack: { subscriptionId: string }
+    }
+    expect(duplicate.ack.subscriptionId).not.toBe(first.ack.subscriptionId)
+    expect(() => f.call(Conversation.Resync, { ...target, subscriptionId: first.ack.subscriptionId }))
+      .toThrow('Subscription unavailable')
+    for (let index = 1; index < 12; index++) {
+      f.call(Conversation.Subscribe, { ...target, sessionId: `session-${index}` })
+    }
+    expect(() => f.call(Conversation.Subscribe, { ...target, sessionId: 'session-12' }))
+      .toThrow('Subscription limit')
+    close()
+  })
+
+  test('drops subscriptions for a missing session or stale path and unsubscribes only matching ones', async () => {
+    const f = setup()
+    f.tasks.set('task', {
+      id: 'task', title: '', cwd: path, agentId: AgentId.Main, status: Status.Idle, pinned: false,
+      scheduledTaskId: null, messages: [], messagesOffset: 0, createdAt: 1, updatedAt: 2,
+    })
+    const emit = vi.fn()
+    const close = f.conversation.listen(path, Conversation.Event, target, emit)
+    const sub = f.call(Conversation.Subscribe, { ...target, sessionId: 'task' }) as { ack: { subscriptionId: string } }
+    const otherPath = '/workspace-other'
+    expect(() => f.call(Conversation.Resync, { ...target, subscriptionId: 'missing' }))
+      .toThrow('Subscription unavailable')
+    expect(() => f.conversation.call(otherPath, Conversation.Resync, [{ subscriptionId: sub.ack.subscriptionId }],
+      f.lifetime.signal)).toThrow('Subscription unavailable')
+    expect(() => f.conversation.call(otherPath, Conversation.Unsubscribe, [{ subscriptionId: sub.ack.subscriptionId }],
+      f.lifetime.signal)).toThrow('Subscription unavailable')
+    await vi.advanceTimersByTimeAsync(0)
+    const polls = emit.mock.calls.length
+    await vi.advanceTimersByTimeAsync(750)
+    expect(emit.mock.calls.length).toBe(polls)
+    f.tasks.delete('task')
+    await vi.advanceTimersByTimeAsync(750)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(() => f.call(Conversation.Unsubscribe, { ...target, subscriptionId: sub.ack.subscriptionId }))
+      .toThrow('Subscription unavailable')
+    close()
+    f.conversation.dispose()
+  })
+
+  test('skips subscriptions without a sink and stops the timer when the last listener closes', async () => {
+    const f = setup()
+    f.tasks.set('task', {
+      id: 'task', title: '', cwd: path, agentId: AgentId.Main, status: Status.Idle, pinned: false,
+      scheduledTaskId: null, messages: [], messagesOffset: 0, createdAt: 1, updatedAt: 2,
+    })
+    const otherPath = '/other'
+    const emit = vi.fn()
+    const stop = f.conversation.listen(otherPath, Conversation.Event, { workspacePath: otherPath }, emit)
+    const sub = f.call(Conversation.Subscribe, { ...target, sessionId: 'task' }) as { ack: { subscriptionId: string } }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(emit).not.toHaveBeenCalled()
+    f.call(Conversation.Unsubscribe, { ...target, subscriptionId: sub.ack.subscriptionId })
+    stop()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  test('keeps other listeners and subscriptions while dropping a closed path', async () => {
+    const otherPath = '/other'
+    const f = setup({ projects: [...defaultProjects, { projectId: 'two', label: 'Other', workspacePath: otherPath }] })
+    const task = {
+      id: 'task', title: '', cwd: path, agentId: AgentId.Main, status: Status.Idle, pinned: false,
+      scheduledTaskId: null, messages: [], messagesOffset: 0, createdAt: 1, updatedAt: 2,
+    }
+    const otherTask = { ...task, id: 'other-task', cwd: otherPath }
+    f.tasks.set(task.id, task)
+    f.tasks.set(otherTask.id, otherTask)
+    const emit = vi.fn()
+    const stopFirst = f.conversation.listen(path, Conversation.Event, { workspacePath: path }, emit)
+    const stopOther = f.conversation.listen(otherPath, Conversation.Event, { workspacePath: otherPath }, emit)
+    const subPath = f.call(Conversation.Subscribe, { ...target, sessionId: task.id }) as { ack: { subscriptionId: string } }
+    const subOther = f.conversation.call(otherPath, Conversation.Subscribe,
+      [{ workspacePath: otherPath, sessionId: otherTask.id }], f.lifetime.signal) as { ack: { subscriptionId: string } }
+    stopFirst()
+    expect(() => f.call(Conversation.Resync, { subscriptionId: subPath.ack.subscriptionId }))
+      .toThrow('Subscription unavailable')
+    f.conversation.call(otherPath, Conversation.Unsubscribe,
+      [{ subscriptionId: subOther.ack.subscriptionId }], f.lifetime.signal)
+    expect(vi.getTimerCount()).toBe(0)
+    stopOther()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  test('keeps timers while another listener or subscription remains', async () => {
+    const f = setup()
+    const tasks = ['first-task', 'second-task'].map(id => ({
+      id, title: '', cwd: path, agentId: AgentId.Main, status: Status.Idle, pinned: false,
+      scheduledTaskId: null, messages: [], messagesOffset: 0, createdAt: 1, updatedAt: 2,
+    }))
+    for (const task of tasks) f.tasks.set(task.id, task)
+    const stopFirst = f.conversation.listen(path, Conversation.Event, { workspacePath: path }, vi.fn())
+    const stopSecond = f.conversation.listen(path, Conversation.Event, { workspacePath: path }, vi.fn())
+    const first = f.call(Conversation.Subscribe, { ...target, sessionId: 'first-task' }) as { ack: { subscriptionId: string } }
+    const second = f.call(Conversation.Subscribe, { ...target, sessionId: 'second-task' }) as {
+      ack: { subscriptionId: string }
+    }
+    stopFirst()
+    f.call(Conversation.Unsubscribe, { subscriptionId: first.ack.subscriptionId })
+    expect(f.call(Conversation.Resync, { subscriptionId: second.ack.subscriptionId }))
+      .toMatchObject({ ack: { subscriptionId: second.ack.subscriptionId, mode: 'snapshot' } })
+    expect(vi.getTimerCount()).toBeGreaterThan(0)
+    stopSecond()
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   test('protects running and existing tasks, checks the foreground ID, and excludes other task sources', async () => {

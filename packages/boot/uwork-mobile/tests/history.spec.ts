@@ -111,3 +111,22 @@ describe('Phone output continuation', () => {
     expect(phoneReplyText(nested, 100)).toBe(phoneCopy.partialReply)
   })
 })
+
+describe('Phone history edge cases', () => {
+  test('keeps the source rpc id and skips malformed assistant and invisible replies', () => {
+    const withRpc = record(2, 'user/message', {
+      role: 'user', id: 'rpc-prompt', source: { kind: 'user', rpcId: 'request-1' },
+      content: [{ type: 'text', text: '写报告' }],
+    })
+    const malformed = record(3, 'assistant/message', {
+      message: { role: 'assistant', id: 'bad', source: { kind: 'user' }, content: [{ type: 'text', text: 'private' }] },
+    })
+    const invisible = record(4, 'assistant/message', {
+      message: { role: 'assistant', id: 'hidden', source: { kind: 'model' },
+        content: [{ type: 'text', text: 'private', hidden: true }] },
+    })
+    const history = phoneHistory([withRpc, malformed, invisible, end('completed')])
+    expect(history).toMatchObject([{ type: 'user', id: 'rpc-prompt', metadata: { requestId: 'request-1' } }])
+    expect(history).toHaveLength(1)
+  })
+})
