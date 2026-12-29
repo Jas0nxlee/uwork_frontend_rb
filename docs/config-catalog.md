@@ -4551,9 +4551,8 @@ export interface Config {
   /** Physical encoding; defaults to checksummed Zstandard frames. */
   compression?: JsonlCompression
   /**
-   * Maximum directory, header, and stat reads in flight across all concurrent
-   * listings of this backend (`list()`, the root encoding check, and historical
-   * fingerprints). Defaults to 3.
+   * Maximum concurrent filesystem probes across listings, Session id lookups,
+   * root encoding checks, and historical fingerprints on this backend. Defaults to 3.
    */
   listConcurrency?: number
 }

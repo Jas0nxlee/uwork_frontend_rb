@@ -122,9 +122,8 @@ export interface Config {
   /** Physical encoding; defaults to checksummed Zstandard frames. */
   compression?: JsonlCompression
   /**
-   * Maximum directory, header, and stat reads in flight across all concurrent
-   * listings of this backend (`list()`, the root encoding check, and historical
-   * fingerprints). Defaults to 3.
+   * Maximum concurrent filesystem probes across listings, Session id lookups,
+   * root encoding checks, and historical fingerprints on this backend. Defaults to 3.
    */
   listConcurrency?: number
 }
@@ -1837,15 +1836,12 @@ export class JsonlSessionPersistence extends SessionPersistence {
 
   /** Find the unique authoritative generation for an id across project directories. */
   private async findLog(id: SessionId, signal?: AbortSignal): Promise<ResolvedJsonlGeneration | undefined> {
-    const matches: ResolvedJsonlGeneration[] = []
-    for (const project of await this.listProjectDirs(signal)) {
-      signal?.throwIfAborted()
+    const projects = await this.listLimit(() => this.listProjectDirs(signal))
+    const selected = await settleLimited(this.listLimit, projects, async (project) => {
       await this.rejectLegacyFlatArtifact(project, id, signal)
-      signal?.throwIfAborted()
-      const dir = join(project, encodeSegment(id))
-      const selected = await this.resolveGenerationInDirectory(dir, signal)
-      if (selected !== undefined) matches.push(selected)
-    }
+      return this.resolveGenerationInDirectory(join(project, encodeSegment(id)), signal)
+    })
+    const matches = settledValues(selected).filter(source => source !== undefined)
     if (matches.length > 1) {
       throw new Error(`duplicate JSONL session id "${id}" appears in multiple project directories`)
     }

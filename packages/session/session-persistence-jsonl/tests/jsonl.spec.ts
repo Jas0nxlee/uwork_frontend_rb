@@ -2956,6 +2956,24 @@ describe('JsonlSessionPersistence listing concurrency', () => {
     expect(() => JsonlSessionPersistence.Config({ root: listingRoot, listConcurrency: 1.5 })).toThrow()
   })
 
+  it('bounds project probes when locating a Session by id and drains them after a failure', async () => {
+    await seed('/work-a', ['lookup-a'])
+    await seed('/work-b', ['lookup-b'])
+    await seed('/work-c', ['lookup-c'])
+    const id = meta('lookup-b', '/work-b').id
+    listingProbe.delayMs = 5
+    listingProbe.active = true
+    const handle = await listingCtx.sessionPersistence.open(id, 'read')
+    await handle.close()
+    expect(listingProbe.maxInFlight).toBe(2)
+    const [first, second] = await directoriesOf(listingRoot) as [string, string]
+    const denied = Object.assign(new Error('first probe failed'), { code: 'EACCES' })
+    listingProbe.failures.set(join(first, encodeSegment(id)), denied)
+    listingProbe.failures.set(join(second, encodeSegment(id)), Object.assign(new Error('second probe failed'), { code: 'EACCES' }))
+    await expect(listingCtx.sessionPersistence.open(id, 'read')).rejects.toBe(denied)
+    expect(listingProbe.inFlight).toBe(0)
+  })
+
   it('bounds directory and stat reads across concurrent listings of one backend', async () => {
     await seed('/work-a', ['bound-a1', 'bound-a2', 'bound-a3'])
     await seed('/work-b', ['bound-b1', 'bound-b2', 'bound-b3'])
