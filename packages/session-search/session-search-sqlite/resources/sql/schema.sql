@@ -31,6 +31,9 @@ CREATE INDEX IF NOT EXISTS paths_by_session ON paths (session_key, owner);
 -- One row per searchable field of one event; field 0 is a title and has no postings.
 CREATE TABLE IF NOT EXISTS docs (
   doc_id INTEGER PRIMARY KEY,
+  -- A copy always has a higher rowid than the original, so the id stays reserved until the last copy is gone.
+  source_doc_id INTEGER,
+  posting_id INTEGER GENERATED ALWAYS AS (coalesce(source_doc_id, doc_id)) VIRTUAL,
   owner  INTEGER NOT NULL,
   seq    INTEGER NOT NULL,
   time   INTEGER NOT NULL,
@@ -41,6 +44,8 @@ CREATE TABLE IF NOT EXISTS docs (
 -- Candidate reads walk the newest texts first, so a query that runs while the build
 -- is still going answers from the part of the history the build reached first.
 CREATE INDEX IF NOT EXISTS docs_by_recency ON docs (time DESC, doc_id DESC);
+
+CREATE INDEX IF NOT EXISTS docs_by_posting ON docs (posting_id);
 
 CREATE INDEX IF NOT EXISTS docs_by_owner ON docs (owner, seq);
 
@@ -79,6 +84,10 @@ CREATE TABLE IF NOT EXISTS stored_sessions (
   inherited     INTEGER NOT NULL,
   live_writer   TEXT
 ) STRICT;
+
+-- Only complete, independently indexed histories can supply another copy's postings.
+CREATE INDEX IF NOT EXISTS stored_by_content ON stored_sessions (stored_count, prefix_hash)
+WHERE revision IS NOT NULL AND inherited = 0;
 
 -- Open provider instances and their process IDs on this host; a live tail names its writer here.
 CREATE TABLE IF NOT EXISTS writers (

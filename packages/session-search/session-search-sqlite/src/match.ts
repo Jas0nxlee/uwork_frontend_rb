@@ -5,7 +5,7 @@
  */
 
 import type { SessionSearchHighlightSpan } from '@deepseek-ai/dsh-session-search'
-import { cleanText, codePointLength, isCjk, type TextFolder } from './text.ts'
+import { cleanText, codePointLength, isAscii, isCjk, type TextFolder } from './text.ts'
 
 /** Folded terms shorter than this many code points have no trigram and are verified by scanning. */
 const TRIGRAM_LENGTH = 3
@@ -284,26 +284,31 @@ export function buildExcerpt(
   folder: TextFolder,
 ): { snippet: string; highlights: SessionSearchHighlightSpan[] } {
   if (text === '') return { snippet: '', highlights: [] }
-  const { folded, starts, ends } = folder.foldWithOffsets(text)
+  // ASCII code points, UTF-16 units and folded units all have the same offsets.
+  const mapped = isAscii(text) ? undefined : folder.foldWithOffsets(text)
+  const folded = mapped?.folded ?? text.toLowerCase()
   const spans: SessionSearchHighlightSpan[] = []
   for (const { folded: term } of terms) {
     for (let at = folded.indexOf(term); at !== -1; at = folded.indexOf(term, at + term.length)) {
-      spans.push({ start: starts[at] as number, end: ends[at + term.length - 1] as number })
+      spans.push(mapped === undefined
+        ? { start: at, end: at + term.length }
+        : { start: mapped.starts[at] as number, end: mapped.ends[at + term.length - 1] as number })
     }
   }
   const all = mergeSpans(spans)
-  const points = Array.from(text)
-  if (points.length <= maxChars) return { snippet: text, highlights: all }
+  const offsets = mapped === undefined ? undefined : codePointOffsets(text)
+  const total = offsets === undefined ? text.length : offsets.length - 1
+  if (total <= maxChars) return { snippet: text, highlights: all }
 
-  const offsets: number[] = [0]
-  for (const point of points) offsets.push((offsets[offsets.length - 1] as number) + point.length)
   const focus = analyze(folded, terms)?.focus
-  const focusUnit = focus === undefined ? all[0]?.start ?? 0 : starts[focus] as number
-  let matchPoint = 0
-  while (matchPoint + 1 < points.length && (offsets[matchPoint + 1] as number) <= focusUnit) matchPoint += 1
+  const focusUnit = focus === undefined ? all[0]?.start ?? 0 : mapped?.starts[focus] ?? focus
+  let matchPoint = focusUnit
+  if (offsets !== undefined) {
+    matchPoint = 0
+    while (matchPoint + 1 < total && (offsets[matchPoint + 1] as number) <= focusUnit) matchPoint += 1
+  }
 
   // Mark each trimmed end with an ellipsis; the ellipses count toward the bound.
-  const total = points.length
   const fits = (start: number, end: number): boolean => end - start + (start > 0 ? 1 : 0) + (end < total ? 1 : 0) <= maxChars
   let startPoint = Math.max(0, matchPoint - Math.floor(maxChars / 4))
   let endPoint = Math.min(total, startPoint + maxChars)
@@ -314,8 +319,8 @@ export function buildExcerpt(
   }
   const prefix = startPoint > 0 ? '…' : ''
   const suffix = endPoint < total ? '…' : ''
-  const from = offsets[startPoint] as number
-  const to = offsets[endPoint] as number
+  const from = offsets?.[startPoint] ?? startPoint
+  const to = offsets?.[endPoint] ?? endPoint
   const core = text.slice(from, to)
   const snippet = `${prefix}${core}${suffix}`
   const shift = prefix.length - from
@@ -323,6 +328,17 @@ export function buildExcerpt(
     .filter(span => span.end > from && span.start < to)
     .map(span => ({ start: Math.max(from, span.start) + shift, end: Math.min(to, span.end) + shift }))
   return { snippet, highlights: mergeSpans(visible) }
+}
+
+/** UTF-16 offsets of code-point boundaries, including the end of the text. */
+function codePointOffsets(text: string): number[] {
+  const offsets = [0]
+  let offset = 0
+  for (const point of text) {
+    offset += point.length
+    offsets.push(offset)
+  }
+  return offsets
 }
 
 /**

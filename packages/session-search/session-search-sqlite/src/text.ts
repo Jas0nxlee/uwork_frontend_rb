@@ -14,6 +14,15 @@ export const TEXT_FOLD_VERSION = `nfkc-${process.versions.unicode}-fold-${CASE_F
 
 const NON_ASCII_RE = /[^\x00-\x7F]/u
 
+/**
+ * ASCII folding preserves each UTF-16 offset.
+ * @param text - stored text or a query.
+ * @returns whether every character is ASCII.
+ */
+export function isAscii(text: string): boolean {
+  return !NON_ASCII_RE.test(text)
+}
+
 /** Folded text with the stored-text offset each folded UTF-16 unit came from. */
 export interface FoldedText {
   /** Folded text, equal to {@link TextFolder.foldText} of the source. */
@@ -58,7 +67,7 @@ export class TextFolder {
    */
   foldText(text: string): string {
     // Native lowercase equals the fold for ASCII text.
-    if (!NON_ASCII_RE.test(text)) return text.toLowerCase()
+    if (isAscii(text)) return text.toLowerCase()
     let out = ''
     let last = 0
     for (let index = 0; index < text.length; index += 1) {
@@ -92,7 +101,7 @@ export class TextFolder {
    * @returns `true` when the full fold may differ from the lowercase.
    */
   foldsBeyondLowercase(text: string): boolean {
-    if (!NON_ASCII_RE.test(text)) return false
+    if (isAscii(text)) return false
     for (let index = 0; index < text.length; index += 1) {
       const code = text.charCodeAt(index)
       // Astral code points are rare; any of them takes the full fold.

@@ -663,6 +663,19 @@ export class PersistenceSource {
         writer.removeDocs(key, indexed, live === undefined ? undefined : events.length)
       }
       let end = Math.max(indexed, start)
+      // Imported copies retain their own header, paths and ranking. A shared fork prefix has no independent rows.
+      if (state === undefined && inherited === 0 && events.length > 0 && budget.ms > 0
+        && this.sql.prepare(db, 'persistence/history-length').get(events.length) !== undefined) {
+        const complete = this.hashEvents(events, 0, events.length)
+        const source = readRow(this.sql.prepare(db, 'persistence/matching-history').get(
+          events.length, complete.copy().digest('hex')), { session_key: 'int' })
+        if (source !== undefined) {
+          writer.copyHistory(key, source.session_key, events.length)
+          end = events.length
+          hashed = end
+          hash = complete
+        }
+      }
       while (end < events.length) {
         const event = events[end] as SessionEvent
         writer.addEvent(key, end, event.time, extractEventFields(event.type, event.data, this.extraction))
@@ -678,6 +691,7 @@ export class PersistenceSource {
       runStatement(this.sql.prepare(db, 'persistence/record-revision'),
         key, whole ? revision : null, end, digest, headerHash, live?.indexed_count ?? end, start, live?.live_writer ?? null)
       budget.ms -= this.options.now() - started
+      if (budget.ms <= 0) budget.spent = true
       return { whole, through: end, hash: prefix }
     })
     this.partial = result.whole ? undefined : { id: header.id, revision, inherited, events, through: result.through, hash: result.hash }

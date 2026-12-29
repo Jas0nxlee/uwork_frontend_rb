@@ -129,6 +129,17 @@ export class IndexWriter {
   }
 
   /**
+   * Copy the searchable prefix of a verified duplicate without tokenizing its text again.
+   * @param owner - new independent Session.
+   * @param source - complete indexed Session with the same searchable history.
+   * @param count - persisted events, excluding any later live suffix.
+   */
+  copyHistory(owner: number, source: number, count: number): void {
+    runStatement(this.sql.prepare(this.db, 'index/copy-history'), owner, source, count)
+    this.refreshTitle(owner)
+  }
+
+  /**
    * Remove an owner's docs in a sequence range and re-derive the titles that pointed at them.
    * @param owner - history owner.
    * @param fromSeq - first removed sequence.

@@ -45,6 +45,7 @@ describe('folding', () => {
 
   it('compresses long stored text', () => {
     expect(encodeStoredText('short', 2048)).toBe('short')
+    expect(decodeStoredText('short')).toBe('short')
     expect(encodeStoredText('é'.repeat(700), 2048)).toBe('é'.repeat(700))
     const repetitive = 'abc '.repeat(1000)
     expect(encodeStoredText(repetitive, 0)).toBe(repetitive)
@@ -72,6 +73,7 @@ describe('query terms', () => {
     expect(compile('""')).toBeUndefined()
     expect(compile('Foo foo "exact  one" "open phrase')?.terms.map(term => term.folded)).toEqual(['foo', 'exact one', 'open phrase'])
     expect(compile('会话 ab')).toEqual({ terms: [{ folded: '会话', length: 2 }, { folded: 'ab', length: 2 }], trigrams: undefined })
+    expect(compile('搜 会话')?.cjk).toBe('"搜"* AND "会话"')
     expect(compile('a "b"c')?.trigrams).toBeUndefined()
   })
 
@@ -146,6 +148,17 @@ describe('verification and scoring', () => {
 })
 
 describe('excerpts', () => {
+  it('keeps original case and clips highlights in long ASCII text', () => {
+    const text = `${'x'.repeat(5000)}NeEdLe${'y'.repeat(5000)}`
+    expect(excerpt(text, 'ＮＥＥＤＬＥ', 12)).toEqual({ snippet: '…xxxNeEdLey…', highlights: [{ start: 4, end: 10 }] })
+    expect(excerpt(text, 'NEEDLE', 8)).toEqual({ snippet: '…xxNeEd…', highlights: [{ start: 3, end: 7 }] })
+  })
+
+  it('counts emoji as one code point and highlights expanded folds in UTF-16 units', () => {
+    const text = `${'甲'.repeat(60)}😀中文ß📎${'乙'.repeat(60)}`
+    expect(excerpt(text, '中文ss📎', 12)).toEqual({ snippet: '…甲甲😀中文ß📎乙乙乙…', highlights: [{ start: 5, end: 10 }] })
+  })
+
   it('highlights every occurrence in stored-text offsets', () => {
     expect(excerpt('', 'a', 20)).toEqual({ snippet: '', highlights: [] })
     expect(excerpt('Straße und Strasse', 'strasse', 40))

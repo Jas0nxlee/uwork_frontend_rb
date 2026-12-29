@@ -13,7 +13,7 @@ import { readOne, readRows } from './rows.ts'
 import type { SearchSqlFiles } from './sql.ts'
 
 /** Schema version of the disposable FTS5 search database; an index of another version is reset in place. */
-const SESSION_SEARCH_SQLITE_SCHEMA_VERSION = 2
+const SESSION_SEARCH_SQLITE_SCHEMA_VERSION = 3
 
 /** SQLite `application_id` (`DSHS`) protecting canonical databases from derived resets. */
 export const SESSION_SEARCH_SQLITE_APPLICATION_ID = 0x44534853

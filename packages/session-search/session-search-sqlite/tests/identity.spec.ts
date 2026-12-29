@@ -34,7 +34,7 @@ describe('index ownership', () => {
       expect(index.prepare('PRAGMA user_version').get()).toEqual({ user_version: 1 })
       index.prepare('UPDATE writers SET pid = ?').run(2 ** 31 - 1)
       expect(await ids(search, { query: 'needle' })).toEqual([])
-      expect(index.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2 })
+      expect(index.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 })
     } finally {
       index.close()
     }
