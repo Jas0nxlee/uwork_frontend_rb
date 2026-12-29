@@ -6,6 +6,7 @@ import { Context } from '@deepseek-ai/cordis'
 import type { PtcBindingFunction, PtcRunRequest } from '@deepseek-ai/dsh-ptc-runtime'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Config } from '../src/index.ts'
+import { OutputLedger } from '../src/output-ledger.ts'
 import { mountRuntime } from './setup.ts'
 
 async function setupRuntime(config: Config = {}) {
@@ -256,12 +257,18 @@ describe('retained Node scoped-repl', () => {
     ctx.on('ptc-runtime/state-lost', ({ owner: stateOwner }) => { lost(stateOwner) })
     await run('var kept = 42; var fs = await import("node:fs");')
     const controller = new AbortController()
+    const admitted = action === 'abort' ? vi.spyOn(OutputLedger.prototype, 'admit') : undefined
+    onTestFinished(() => { admitted?.mockRestore() })
     const pending = run(`${prefix} inspect("before stop"); fs.writeFileSync("entered-loop", "ready"); while (true) {}`, {
       timeoutMs: action === 'timeout' ? 1000 : null, signal: controller.signal,
     })
     try {
       await expect.poll(async () => readFile(join(cwd, 'entered-loop'), 'utf8')).toBe('ready')
-      if (action === 'abort') controller.abort()
+      if (admitted !== undefined) {
+        // The file marks loop entry, but abort discards logs still queued on the independent control pipe.
+        await expect.poll(() => admitted).toHaveBeenCalledWith({ type: 'text', text: 'before stop\n' }, expect.any(Array))
+        controller.abort()
+      }
       const result = await pending
       expect(result.output.filter(block => block.type === 'text').map(block => block.text)).toEqual(['before stop\n'])
       expect(result.error?.kind).toBe(action)

@@ -13,6 +13,9 @@ import type { WorkspaceChangesSummary } from '../src/types.ts'
 
 let callNumber = 0
 
+/** Real Git snapshot fixtures allow for process startup under concurrent coverage workers. */
+export const TEST_GIT_TIMEOUT_MS = 30_000
+
 /** Run git synchronously inside a fixture repository. */
 export function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], {

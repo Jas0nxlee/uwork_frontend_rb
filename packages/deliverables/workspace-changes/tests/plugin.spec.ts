@@ -1,5 +1,5 @@
 /** The plugin records each top-level turn's file changes from real git snapshots and whole-file captures, and serves their comparisons. */
-import { mkdir, mkdtemp, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +11,7 @@ import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-ag
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import * as WorkspaceChanges from '../src/index.ts'
-import { changes, endTurn, git, mutate, scratchDir, settle, startTurn, toolCall } from './support.ts'
+import { changes, endTurn, git, mutate, scratchDir, settle, startTurn, TEST_GIT_TIMEOUT_MS, toolCall } from './support.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
 const cleanups: Array<() => Promise<unknown>> = []
@@ -30,7 +30,7 @@ async function boot(config: Partial<WorkspaceChanges.Config> = {}) {
   await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(LocalFileSystem)
-  const fiber = await ctx.plugin(WorkspaceChanges, config as WorkspaceChanges.Config)
+  const fiber = await ctx.plugin(WorkspaceChanges, { timeoutMs: TEST_GIT_TIMEOUT_MS, ...config } as WorkspaceChanges.Config)
   return { ctx, fiber }
 }
 
@@ -232,6 +232,7 @@ describe('workspace-changes in a repository', () => {
   it('records inside the turn when the agent stops, and again after turn/end only when tools settled later', async () => {
     const cwd = await repository()
     const { ctx } = await boot()
+    const warn = vi.spyOn(ctx.logger, 'warn')
     const session = await createLiveSession(ctx, { id: brandString<SessionId>('stopping'), meta: { cwd } })
     const agent = { session } as never
     startTurn(session, 1)
@@ -241,12 +242,13 @@ describe('workspace-changes in a repository', () => {
     toolCall(session, 1, 'bash', { command: 'x' })
     await ctx.serial('agent/turn-stopping', { agent, turn: 7, signal })
     await ctx.serial('agent/turn-stopping', { agent, turn: 1, signal })
-    const inTurn = session.snapshotEvents().find(event => event.type === 'workspace/changes')
-    expect(ctx.workspaceChanges.summary(session.id, inTurn!.seq)).toMatchObject({ turn: 1, total: 1 })
+    expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/^workspace-changes:/u))
+    const inTurnSeq = announcedSeq(session)
+    expect(ctx.workspaceChanges.summary(session.id, inTurnSeq)).toMatchObject({ turn: 1, total: 1 })
     endTurn(session, 1)
     await settle(ctx, session)
     expect(changes(ctx, session)).toHaveLength(1)
-    expect(session.snapshotEvents().find(event => event.type === 'turn/end')!.seq).toBeGreaterThan(inTurn!.seq)
+    expect(session.snapshotEvents().find(event => event.type === 'turn/end')!.seq).toBeGreaterThan(inTurnSeq)
 
     startTurn(session, 2)
     await settle(ctx, session)
@@ -272,6 +274,7 @@ describe('workspace-changes in a repository', () => {
   it('keeps an interrupted turn’s record when the next turn starts before it settles', async () => {
     const cwd = await repository()
     const { ctx } = await boot()
+    const warn = vi.spyOn(ctx.logger, 'warn')
     const session = await createLiveSession(ctx, { id: brandString<SessionId>('interleaved'), meta: { cwd } })
     startTurn(session, 1)
     await settle(ctx, session)
@@ -280,6 +283,7 @@ describe('workspace-changes in a repository', () => {
     endTurn(session, 1, 'blocked')
     startTurn(session, 2)
     await settle(ctx, session)
+    expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/^workspace-changes:/u))
     await writeFile(join(cwd, 'two.txt'), '2\n')
     toolCall(session, 2, 'bash', { command: 'x' })
     endTurn(session, 2)
@@ -320,6 +324,45 @@ describe('workspace-changes in a repository', () => {
     expect(changes(ctx, session)).toMatchObject([{ files: [{ display: 'y.txt', added: 1 }] }])
     expect(changes(ctx, session)[0]?.snapshot).toBeUndefined()
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('Git filters'))
+  })
+
+  it('discards a timed-out snapshot without changing the working files or the user’s index', async () => {
+    const cwd = await repository()
+    const index = join(cwd, '.git', 'index')
+    await writeFile(join(cwd, 'a.txt'), 'staged\n')
+    git(cwd, 'add', 'a.txt')
+    const staged = await readFile(index)
+    const objects = looseObjects(cwd)
+    await writeFile(join(cwd, 'a.txt'), 'unstaged\n')
+    const { ctx } = await boot(WorkspaceChanges.Config())
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => undefined)
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('deadline'), meta: { cwd } })
+    // Expire the default command deadline after Git writes the private index but before the recorder accepts it.
+    const deadline = new AbortController()
+    const spawn = ctx.subprocess.spawn.bind(ctx.subprocess)
+    vi.spyOn(ctx.subprocess, 'spawn').mockImplementation((spec) => {
+      const child = spawn(spec)
+      if (!spec.argv.includes('add')) return child
+      return { ...child, done: child.done.finally(() => { deadline.abort() }) }
+    })
+    const timeout = AbortSignal.timeout.bind(AbortSignal)
+    const timer = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => ms === 3_000 ? deadline.signal : timeout(ms))
+    try {
+      startTurn(session, 1)
+      await settle(ctx, session)
+    } finally {
+      timer.mockRestore()
+    }
+    await writeFile(join(cwd, 'one.txt'), '1\n')
+    toolCall(session, 1, 'bash', { command: 'x' })
+    endTurn(session, 1)
+    await settle(ctx, session)
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^workspace-changes: .*git add .*timed out after 3000ms/u))
+    expect(changes(ctx, session)).toEqual([])
+    expect(await readFile(index)).toEqual(staged)
+    expect(looseObjects(cwd)).toBe(objects)
+    expect(await readFile(join(cwd, 'a.txt'), 'utf8')).toBe('unstaged\n')
+    expect(await readFile(join(cwd, 'one.txt'), 'utf8')).toBe('1\n')
   })
 
   it('warns and skips the turn when its git work fails', async () => {

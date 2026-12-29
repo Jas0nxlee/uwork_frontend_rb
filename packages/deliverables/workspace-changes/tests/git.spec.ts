@@ -9,7 +9,7 @@ import { TurnRecorder } from '../src/recorder.ts'
 import { type SessionId } from '@deepseek-ai/dsh-session'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { git, scratchDir, startTurn, toolCall } from './support.ts'
+import { git, scratchDir, startTurn, TEST_GIT_TIMEOUT_MS, toolCall } from './support.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
 /** An object directory factory under a scratch root. */
@@ -21,7 +21,7 @@ afterEach(async () => {
   cleanups.length = 0
 })
 
-async function runner(limits = { timeoutMs: 30_000, outputMaxBytes: 1024 * 1024 }, executable = 'git') {
+async function runner(limits = { timeoutMs: TEST_GIT_TIMEOUT_MS, outputMaxBytes: 1024 * 1024 }, executable = 'git') {
   const ctx = new Context()
   cleanups.push(() => ctx.fiber.dispose())
   await ctx.plugin(SessionStore)
@@ -255,7 +255,7 @@ describe('snapshots and diffs', () => {
     const after = await snapshotTree(runnerGit, workspace, signal)
     assert.isNotNull(before)
     assert.isNotNull(after)
-    const { git: tiny } = await runner({ timeoutMs: 30_000, outputMaxBytes: 16 })
+    const { git: tiny } = await runner({ timeoutMs: TEST_GIT_TIMEOUT_MS, outputMaxBytes: 16 })
     await expect(diffTrees(tiny, workspace, before, after, signal)).rejects.toThrow('exceeded')
     expect((await diffTrees(runnerGit, workspace, before, after, signal)).length).toBe(21)
   })
