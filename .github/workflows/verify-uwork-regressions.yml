@@ -4,63 +4,60 @@ on:
     branches: ['codex/uwork-rc1-race-check-1229']
 permissions:
   contents: read
+  actions: read
 env:
+  PRIMARY_NODE_VERSION: '^24.22.3'
   DSH_TELEMETRY_DISABLED: '1'
-  DSH_SNAPSHOT: replay
-  DSH_COVERAGE_TEST_TIMEOUT_MS: '90000'
-  UWORK_VERSION: '0.4.0-rc.1.20261229.4'
 jobs:
-  compare:
+  merge:
     if: github.repository == 'Jas0nxlee/uwork_frontend_rb'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-24.04
-            node: '24.22.3'
-            suffix: linux-x64-unsigned.AppImage
-    runs-on: ${{ matrix.runner }}
+    runs-on: >-
+      ${{ vars.DSH_CI_FAILOVER_WINDOWS == 'blacksmith' && 'blacksmith-8vcpu-windows-2025'
+          || vars.DSH_CI_FAILOVER_WINDOWS == 'selfhosted'
+          && github.event.pull_request.user.login != 'dependabot[bot]'
+          && fromJSON('["self-hosted", "dsh-win-ci", "windows"]')
+          || github.event.repository.fork && 'windows-2025'
+          || 'dsh-windows-2025-8core' }}
+    name: windows node 24 / coverage report
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          fetch-depth: 8
+          ref: 52cf8a1b6b6af074db85893d9c6eb2d56128a697
           persist-credentials: false
+      - name: Enable Developer Mode (symlink support)
+        shell: pwsh
+        run: >-
+          reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock"
+          /t REG_DWORD /f /v "AllowDevelopmentWithoutDevLicense" /d "1"
       - uses: pnpm/action-setup@v5.0.0
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm-js-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
       - uses: actions/setup-node@v7.0.0
         with:
-          node-version: ${{ matrix.node }}
-      - name: Check source identity and runner versions
-        run: |
-          git version
-          node --version
-          git diff --exit-code 52cf8a1b6b6af074db85893d9c6eb2d56128a697 HEAD -- packages/ptc-runtime/ptc-runtime-node/src packages/deliverables/workspace-changes/src
-      - name: Prepare and verify the Linux sandbox as in CI master
-        run: bash scripts/prepare-ci-bubblewrap.sh
-      - name: Install the locked dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Reproduce old failures and compare the patched fixtures
-        run: node .github/diagnostics/controlled.mjs
-      - name: Run the two affected packages under V8 coverage
-        if: always() && !cancelled()
-        env:
-          DSH_COVERAGE_PARTITION_MODE: '1'
+          node-version: ${{ env.PRIMARY_NODE_VERSION }}
+      - name: Install (immutable)
+        shell: pwsh
+        # See 2026-08-30-windows-refs-store-block-clone-install for the
+        # ReFS block-clone rationale; detect the workspace filesystem and
+        # pass --package-import-method=clone only on ReFS.
         run: >-
-          pnpm exec vitest run --coverage --coverage.reportsDirectory=coverage/uwork-focused
-          packages/ptc-runtime/ptc-runtime-node/tests
-          packages/deliverables/workspace-changes/tests
-      - name: Fetch the published installer for a read-only comparison
-        if: always() && !cancelled()
+          $drive = (Split-Path -Qualifier $env:GITHUB_WORKSPACE).TrimEnd(':');
+          $fs = (Get-Volume -DriveLetter $drive).FileSystem;
+          if ($fs -eq 'ReFS') {
+            corepack pnpm install --frozen-lockfile --package-import-method=clone
+          } else {
+            pnpm install --frozen-lockfile
+          }
+      - name: Download coverage shard blobs
+        uses: actions/download-artifact@v8.0.1
+        with:
+          pattern: coverage-blobs-windows-*
+          run-id: 52538206141
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/coverage-shards
+      - name: Merge coverage shards and check thresholds
+        shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release download uwork-v0.4.0-rc.1.20261229.4
-          --repo Jas0nxlee/uwork_frontend_rb
-          --pattern uwork-next-0.4.0-rc.1.20261229.4-${{ matrix.suffix }}
-          --dir .artifacts/diagnose
-      - name: Check isolated behavior of the published application
-        if: always() && !cancelled()
-        run: node .github/diagnostics/installed.mjs
-      - name: Verify tests and product sources were restored
-        if: always() && !cancelled()
-        run: git diff --exit-code 61eb849fe408444c7e842ea4188f028b51b76efa -- packages
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm run test:coverage:merge-shards "$env:RUNNER_TEMP/coverage-shards"
