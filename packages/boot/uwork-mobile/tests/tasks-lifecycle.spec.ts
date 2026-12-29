@@ -296,7 +296,7 @@ describe('MobileTasks refresh and write lifecycle', () => {
     const f = fixture({ sessions: [summary('one', '/w/a', { running: true })] })
     const live = { ...f.agent, status: 'running' }
     f.agents.get = () => live
-    f.agents.turnBoundaryOf = () => ({ openTurnStartSeq: 1 })
+    f.agents.turnBoundaryOf = () => ({ openTurnStartSeq: 1, lastTurn: 1 })
     f.controller.events = async () => ({ records: [
       { type: 'event', event: { seq: 1, time: 1, type: 'user/message', data: {
         role: 'user', id: 'prompt', source: { kind: 'user' }, content: [{ type: 'text', text: 'Hello' }],

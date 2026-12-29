@@ -654,6 +654,7 @@ async function main(): Promise<void> {
           const signedOut = authenticated && state.status === 'signed-out'
           authenticated = state.status === 'signed-in'
           if (quitting || nativeState === null || !signedOut || !enteredWorkspace) return
+          if (state.sessionExpired) pendingWelcomeNotice = 'session-expired'
           enteredWorkspace = false
           void nativeAuthorization.withdraw().then(() => showWelcome()).catch((error: unknown) => { console.error('Native authorization entry unavailable', error) })
         })

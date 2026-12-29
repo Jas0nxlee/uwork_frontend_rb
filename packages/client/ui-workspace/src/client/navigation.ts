@@ -39,6 +39,12 @@ export interface StartSessionOptions extends DraftInitializationOptions {
   readonly agentPreset?: string
 }
 
+interface ExpertFolders {
+  readonly workspaceId: WorkspaceId
+  readonly agentPreset: string
+  readonly drafts: Map<string, SessionId>
+}
+
 interface WorkspaceOpenOptions {
   readonly agentPreset?: string
   /** Carry a main expert conversation into the selected Workspace. */
@@ -201,6 +207,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     {}, { persist: { name: 'dsh.sessions.current' } },
   )
   private mainReference: SessionReference | undefined
+  /** Explicit expert launches can have several blanks in one folder. Keep only this navigation's drafts. */
+  private expertFolders: ExpertFolders | undefined
   private readonly recentViews: RecentSessionViews
   private restorationNavigation: AbortSignal | undefined
 
@@ -235,6 +243,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
         this.lifetime.abort()
         const reference = this.mainReference
         this.mainReference = undefined
+        this.expertFolders = undefined
         reference?.release()
         stopRecentViews()
       }
@@ -263,8 +272,37 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     if (summary === undefined || !summary.blank || workspace?.sessionIds.includes(summary.id) !== true) return
     if (summary.cwd === this.mainFolder(workspace)) return
     const listed = summary.projectionValues?.agentPreset
-    void this.openWorkspace(workspaceId, undefined, typeof listed === 'string' ? { agentPreset: listed } : {})
-      .catch((reason: unknown) => { console.warn('new session realignment failed:', reason) })
+    const options = typeof listed === 'string' ? { agentPreset: listed } : {}
+    const opening = listed?.startsWith('uwork-expert-')
+      ? this.realignExpert(workspace, summary, listed)
+      : this.openWorkspace(workspaceId, undefined, options)
+    void opening.catch((reason: unknown) => { console.warn('new session realignment failed:', reason) })
+  }
+
+  private async realignExpert(workspace: WorkspaceView, source: SessionSummary, agentPreset: string): Promise<void> {
+    const { workspaceId } = workspace
+    const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
+    const previous = this.expertFolders
+    const drafts = previous?.workspaceId === workspaceId && previous.agentPreset === agentPreset
+      ? previous.drafts : new Map<string, SessionId>()
+    if (source.cwd !== undefined) drafts.set(source.cwd, source.id)
+    const folder = this.mainFolder(workspace)
+    const id = drafts.get(folder)
+    const candidate = id === undefined ? undefined : this.sessions.list.getSnapshot().byId[id]
+    try {
+      let sessionId: SessionId
+      if (candidate?.blank && candidate.cwd === folder && candidate.projectionValues?.agentPreset === agentPreset
+        && workspace.sessionIds.includes(candidate.id) && !this.workspaces.list.getSnapshot().archivedSessionIds.includes(candidate.id)) {
+        sessionId = await this.createNamed({ workspaceId, sessionId: candidate.id, agentPreset })
+      } else {
+        sessionId = await this.createFresh(workspaceId, source, agentPreset)
+      }
+      if (navigation.aborted || this.mainFolder(workspace) !== folder) return
+      this.replaceMain(sessionId, navigation, 'reveal', undefined, { workspaceId, agentPreset, drafts })
+    } catch (error: unknown) {
+      if (!navigation.aborted) this.notify({ kind: 'createFailed', message: creationFailureMessage(error) })
+      throw error
+    }
   }
 
   /**
@@ -373,16 +411,20 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     return id === undefined ? undefined : this.sessions.list.getSnapshot().byId[id]
   }
 
-  private async openFresh(
-    navigation: AbortSignal, workspaceId: WorkspaceId, source: SessionSummary | undefined,
-    agentPreset: string, beforeOpen?: (sessionId: SessionId) => void,
-  ): Promise<void> {
+  private createFresh(workspaceId: WorkspaceId, source: SessionSummary | undefined, agentPreset: string): Promise<SessionId> {
     const initialModel = source?.projectionValues?.modelSelection?.next
-    const sessionId = await this.sessions.create({
+    return this.sessions.create({
       workspaceId,
       agentPreset,
       ...(initialModel ? { initialModel } : {}),
     })
+  }
+
+  private async openFresh(
+    navigation: AbortSignal, workspaceId: WorkspaceId, source: SessionSummary | undefined,
+    agentPreset: string, beforeOpen?: (sessionId: SessionId) => void,
+  ): Promise<void> {
+    const sessionId = await this.createFresh(workspaceId, source, agentPreset)
     if (navigation.aborted) return
     this.replaceMain(sessionId, navigation, 'reveal', beforeOpen)
   }
@@ -667,6 +709,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   private clearMain(): void {
     const previous = this.mainReference
     this.mainReference = undefined
+    this.expertFolders = undefined
     this.selection.set({})
     this.recentViews.show(undefined)
     previous?.release()
@@ -678,6 +721,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     signal: AbortSignal,
     panel: 'reveal' | 'preserve',
     beforeOpen?: (sessionId: SessionId) => void,
+    expertFolders?: ExpertFolders,
   ): void {
     signal.throwIfAborted()
     const reference = this.sessions.retain(target, { source: 'mainView', facets: { conversation: true } })
@@ -701,6 +745,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     }
     const previous = this.mainReference
     this.mainReference = reference
+    this.expertFolders = expertFolders
     // Both main references are held here, so the previous Session moves to the recent views without a gap.
     this.recentViews.show(reference.sessionId)
     previous?.release()

@@ -55,8 +55,9 @@ afterEach(async () => { await ctx.fiber.dispose() })
 
 function idleAgent(): AgentState { return { id: brandString<SessionId>('update-task-owner'), status: 'idle', inbox: { nextTurn: [], nextStep: [] } } }
 
-function request(next: () => Promise<void>) {
+function request(method: string, next: () => Promise<void>) {
   const incoming = Readable.from([]) as IncomingMessage
+  incoming.method = method
   const response = { writeHead: vi.fn(), end: vi.fn() }
   return { response, done: ctx.waterfall('connection/request', incoming, response as unknown as ServerResponse, next) }
 }
@@ -149,13 +150,13 @@ describe('Desktop Host update task protection', () => {
     const entered = Promise.withResolvers<undefined>()
     const finish = Promise.withResolvers<undefined>()
     const next = vi.fn(async () => { entered.resolve(undefined); await finish.promise })
-    const pending = request(next)
+    const pending = request('GET', next)
     try {
       await entered.promise
       expect(await inspect('inspect')).toBeNull()
       let drained = false
       const locking = inspect('lock').then((active) => { drained = true; return active })
-      const refused = request(next)
+      const refused = request('GET', next)
       await refused.done
       expect(refused.response.writeHead).toHaveBeenCalledWith(503)
       expect(refused.response.end).toHaveBeenCalledOnce()
@@ -165,7 +166,7 @@ describe('Desktop Host update task protection', () => {
       expect(await locking).toBeNull()
       expect(await inspect('unlock')).toBeNull()
       const admitted = vi.fn(async () => {})
-      await request(admitted).done
+      await request('POST', admitted).done
       expect(admitted).toHaveBeenCalledOnce()
     } finally {
       finish.resolve(undefined)
@@ -181,7 +182,7 @@ describe('Desktop Host update task protection', () => {
   ])('allows $graceMs ms when request duration is $requestMs ms', async ({ requestMs, graceMs }) => {
     vi.useFakeTimers()
     const finish = Promise.withResolvers<undefined>()
-    const pending = requestMs === 0 ? undefined : request(() => finish.promise)
+    const pending = requestMs === 0 ? undefined : request('GET', () => finish.promise)
     try {
       if (requestMs > 0 && requestMs <= graceMs) setTimeout(() => { finish.resolve(undefined) }, requestMs)
       const settled = vi.fn()
@@ -192,7 +193,7 @@ describe('Desktop Host update task protection', () => {
       expect(settled).toHaveBeenCalledWith(null)
       await locking
       expect(vi.getTimerCount()).toBe(0)
-      const refused = request(async () => {})
+      const refused = request('POST', async () => {})
       await refused.done
       expect(refused.response.writeHead).toHaveBeenCalledWith(503)
     } finally {
@@ -202,10 +203,47 @@ describe('Desktop Host update task protection', () => {
     }
   })
 
+  it.each(['GET', 'HEAD'])('defers a restart for a slow POST but allows an outstanding %s after it finishes', async (method) => {
+    vi.useFakeTimers()
+    const finishRead = Promise.withResolvers<undefined>()
+    const finishPost = Promise.withResolvers<undefined>()
+    const entered = Promise.withResolvers<undefined>()
+    const read = request(method, () => finishRead.promise)
+    const post = request('POST', async () => { entered.resolve(undefined); await finishPost.promise })
+    try {
+      await entered.promise
+      expect(await inspect('inspect')).toBeNull()
+      const locking = inspect('lock')
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(await locking).toBe('session')
+      const refused = request('POST', async () => {})
+      await refused.done
+      expect(refused.response.writeHead).toHaveBeenCalledWith(503)
+      await inspect('unlock')
+      const resumed = vi.fn(async () => {})
+      await request('POST', resumed).done
+      expect(resumed).toHaveBeenCalledOnce()
+      const stillWriting = inspect('lock')
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(await stillWriting).toBe('session')
+      await inspect('unlock')
+      finishPost.resolve(undefined)
+      await post.done
+      const retry = inspect('lock')
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(await retry).toBeNull()
+    } finally {
+      finishRead.resolve(undefined)
+      finishPost.resolve(undefined)
+      await Promise.all([read.done, post.done])
+      vi.useRealTimers()
+    }
+  })
+
   it('detects task creation by an admitted write before handing off the lock', async () => {
     const entered = Promise.withResolvers<undefined>()
     const finish = Promise.withResolvers<undefined>()
-    const pending = request(async () => {
+    const pending = request('POST', async () => {
       entered.resolve(undefined)
       await finish.promise
       const agent = idleAgent()
@@ -224,7 +262,7 @@ describe('Desktop Host update task protection', () => {
   it.each(['unlock', 'dispose'] as const)('rejects a draining lock invalidated by %s', async (action) => {
     const entered = Promise.withResolvers<undefined>()
     const finish = Promise.withResolvers<undefined>()
-    const pending = request(async () => { entered.resolve(undefined); await finish.promise })
+    const pending = request('POST', async () => { entered.resolve(undefined); await finish.promise })
     try {
       await entered.promise
       const locking = inspect('lock')
@@ -237,15 +275,22 @@ describe('Desktop Host update task protection', () => {
   })
 
   it('releases request accounting when the bridge rejects', async () => {
-    await expect(request(async () => { throw new Error('disconnected') }).done).rejects.toThrow('disconnected')
-    expect(await inspect('inspect')).toBeNull()
+    vi.useFakeTimers()
+    try {
+      await expect(request('POST', async () => { throw new Error('disconnected') }).done).rejects.toThrow('disconnected')
+      const settled = vi.fn()
+      const locking = inspect('lock').then(settled)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(settled).toHaveBeenCalledWith(null)
+      await locking
+    } finally { vi.useRealTimers() }
   })
 
   it('removes admission on disposal and refuses further inspection', async () => {
     expect(await inspect('lock')).toBeNull()
     await ctx.fiber.dispose()
     const next = vi.fn(async () => {})
-    await request(next).done
+    await request('GET', next).done
     expect(next).toHaveBeenCalledOnce()
     await expect(inspect('inspect')).rejects.toThrow('Host is stopping')
   })

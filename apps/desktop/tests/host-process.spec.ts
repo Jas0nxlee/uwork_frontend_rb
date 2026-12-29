@@ -146,6 +146,25 @@ describe('desktop host process', () => {
     dispose()
   })
 
+  it('accepts session expiry on a signed-out event without persisting it on status reads', async () => {
+    const source = HTTP_HOST.replace("if (message.type === 'native-authorization') {", `
+      if (message.type === 'native-authorization' && message.action === 'state') {
+        const state = { status: 'signed-out', choices: [] }
+        process.send({ type: 'native-authorization-state', state: { ...state, sessionExpired: true } })
+        process.send({ type: 'native-authorization', requestId: message.requestId, value: state })
+        return
+      }
+      if (message.type === 'native-authorization') {
+    `)
+    const host = hostProcess(projectWithHost(source))
+    await host.start()
+    const changed = vi.fn()
+    const dispose = host.onNativeAuthorizationState(changed)
+    expect(await host.nativeAuthorizationState()).toEqual({ status: 'signed-out', choices: [] })
+    expect(changed).toHaveBeenCalledExactlyOnceWith({ status: 'signed-out', choices: [], sessionExpired: true })
+    dispose()
+  })
+
   it('keeps native descriptors on private correlated IPC and validates safe responses', async () => {
     const runtime = projectWithHost()
     const host = hostProcess(runtime)
@@ -523,6 +542,8 @@ process.send({ type: 'starting', runId: randomUUID() })
     ["process.send({ type: 'fatal', message: 'startup failed' }); process.disconnect()", 'startup failed'],
     ["process.send({ type: 'ready', url: 4 })", 'invalid IPC event'],
     ["process.send({ type: 'fatal', message: 'startup failed', diagnostic: 42 })", 'invalid IPC event'],
+    ["process.send({ type: 'native-authorization-state', state: { status: 'offline', choices: [], sessionExpired: true } })", 'invalid IPC event'],
+    ["process.send({ type: 'native-authorization-state', state: { status: 'signed-out', choices: [], error: 'expired', sessionExpired: true } })", 'invalid IPC event'],
     ["process.send({ type: 'shared-texture', requestId: 1, request: { op: 'probe' } })", 'invalid IPC event'],
     ['process.exit(0)', 'host stopped'],
   ])('rejects startup when the child fails before readiness: %s', async (source, message) => {

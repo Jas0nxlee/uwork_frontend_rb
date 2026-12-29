@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, test } from 'vitest'
 import { Command } from '../src/commands.ts'
+import { Conversation, createConversation } from '../src/conversation.ts'
 import { MobileError } from '../src/protocol.ts'
 import { fixture, model, project, provider, sid, summary, wid } from './mobile-tasks-fixture.ts'
 
@@ -23,7 +24,93 @@ async function twoProjects() {
   return { ...f, reassign, send }
 }
 
+async function disconnectedDraft() {
+  const f = await twoProjects()
+  const draft = await f.send(Command.Create, null, { workspaceId: '/w/a' })
+  const { sessionId } = draft.result as { sessionId: string }
+  const connect = (signal: AbortSignal) => {
+    const connection = createConversation(f.tasks.data, f.tasks.commands, () => {})
+    connection.call('/w/a', Conversation.Connect, [{ kind: 'clientHello', protocolVersion: 3, clientId: 'phone' }], signal)
+    const send = (commandId: string, text = 'Hello') => connection.call('/w/a', Conversation.Send, [{
+      envelope: { commandId, clientId: 'phone', sessionId, type: Command.Send, payload: { text } },
+    }], signal)
+    return { send, dispose: () => { connection.dispose() } }
+  }
+  const terminal = new AbortController()
+  const initial = connect(terminal.signal)
+  const create = f.controller.create
+  f.controller.create = async (request) => {
+    const result = await create(request)
+    f.items.push(summary(request.sessionId, '/w/a', { blank: true }))
+    terminal.abort()
+    return result
+  }
+  const failed = randomUUID()
+  await expect(initial.send(failed)).rejects.toMatchObject({ name: 'AbortError' })
+  initial.dispose()
+  await f.tasks.refresh()
+  expect(f.tasks.commands.read('/w/a', sessionId).draft).toBe(true)
+  expect(f.queued).toEqual([])
+  return { ...f, failed, id: sid(sessionId), reconnect: () => connect(new AbortController().signal) }
+}
+
 describe('UWork mobile tasks', () => {
+  test('retries a disconnected first prompt only on a new command and admits it once', async () => {
+    const f = await disconnectedDraft()
+    const next = f.reconnect()
+    await expect(next.send(f.failed)).resolves.toMatchObject({ status: 'failed' })
+    expect(f.queued).toEqual([])
+    const commandId = randomUUID()
+    const receipt = await next.send(commandId)
+    expect(receipt).toMatchObject({ status: 'accepted', result: { inputId: commandId } })
+    await expect(next.send(commandId)).resolves.toEqual(receipt)
+    await expect(next.send(commandId, 'Other')).resolves.toMatchObject({ status: 'rejected' })
+    expect(f.tasks.commands.read('/w/a', f.id).draft).toBe(false)
+    await expect(f.tasks.data.submit('/w/a', f.id, true, { submissionId: 'reuse', prompt: 'Again' }, model, () => {}))
+      .rejects.toThrow(MobileError)
+    expect(f.created).toEqual([{ sessionId: f.id, workspaceId: wid('first'), agentPreset: 'standard' }])
+    expect(f.queued).toEqual([{ id: f.id, requestId: 'desktop-' + commandId, text: 'Hello' }])
+    next.dispose()
+  })
+
+  type Draft = Awaited<ReturnType<typeof disconnectedDraft>>
+  test.each<[string, (f: Draft) => void | Promise<void>]>([
+    ['the project changes', f => f.reassign()],
+    ['the login changes', (f) => { f.identityService.withSession = async run => run({ generation: 'other' }) }],
+    ['ownership is lost', (f) => { f.experts.mobileTask.mockResolvedValueOnce(undefined) }],
+    ['the Session is archived', (f) => { f.archived.push(f.id) }],
+    ['the Session is unloaded', (f) => { f.registered.delete(f.id) }],
+    ['the Session is replaced', (f) => { f.registered.set(f.id, { ...f.agent.session }) }],
+    ['the Agent has another Session', (f) => {
+      f.controller.resolveAgent = async () => ({ agent: { ...f.agent, session: { ...f.agent.session } } })
+    }],
+    ['a turn finished', (f) => { f.agents.turnBoundaryOf = () => ({ openTurnStartSeq: null, lastTurn: 1 }) }],
+    ['a turn opened', (f) => { f.agents.turnBoundaryOf = () => ({ openTurnStartSeq: 1, lastTurn: 0 }) }],
+    ['input is queued', (f) => { f.agent.inbox.nextTurn.push('desktop prompt') }],
+    ['the project loses the Session before admission', (f) => {
+      const queue = f.controller.queueText
+      f.controller.queueText = async (...args) => {
+        f.records.set('first', project('first', 'env-a', 'Work'))
+        return queue(...args)
+      }
+    }],
+    ['the Session detaches during admission', (f) => {
+      const queue = f.controller.queueText
+      f.controller.queueText = async (...args) => {
+        f.registered.delete(f.id)
+        return queue(...args)
+      }
+    }],
+  ])('refuses to retry a disconnected draft when %s', async (_reason, invalidate) => {
+    const f = await disconnectedDraft()
+    const next = f.reconnect()
+    await invalidate(f)
+    await expect(next.send(randomUUID())).resolves.toMatchObject({ status: 'failed' })
+    expect(f.created).toHaveLength(1)
+    expect(f.queued).toEqual([])
+    next.dispose()
+  })
+
   test('lists projects and conversations from the environment main directory', async () => {
     const f = fixture()
     await f.tasks.refresh()
@@ -103,6 +190,19 @@ describe('UWork mobile tasks', () => {
     expect(f.created).toEqual([{ sessionId: sid(draftId), workspaceId: wid('ws'), agentPreset: 'standard' }])
     expect(f.queued).toEqual([{ id: sid(draftId), requestId: 'desktop-submission-one', text: 'Hello' }])
     expect(f.agent.model.current()).toEqual({ provider, model, reasoningEffort: undefined })
+  })
+
+  test('refuses a Session that disappears while the Host is creating the draft', async () => {
+    const f = await twoProjects()
+    const create = f.controller.create
+    f.controller.create = async (request) => {
+      const result = await create(request)
+      f.registered.delete(sid(request.sessionId))
+      return result
+    }
+    await expect(f.send(Command.Create, null, { workspaceId: '/w/a', firstInput: { text: 'Hello' } }))
+      .resolves.toMatchObject({ status: 'failed' })
+    expect(f.queued).toEqual([])
   })
 
   test('refuses a new task when the workspace directory becomes unavailable before admission', async () => {

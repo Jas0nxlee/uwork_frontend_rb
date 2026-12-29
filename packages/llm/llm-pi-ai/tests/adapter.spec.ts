@@ -658,14 +658,24 @@ describe('PiAiAdapter provider routing', () => {
     expect(result.finish).toMatchObject({ kind: 'error', failure: { code, status: 403 } })
   })
 
-  it('keeps a gateway 429 classified as RATE_LIMIT', async () => {
+  it.each([
+    [{ message: 'rate limit exceeded', type: 'rate_limit_error', retryable: true, code: 'rate_limit_exceeded' }, 'RATE_LIMIT'],
+    [{ message: '每分钟的请求额度不足，请稍后重试' }, 'RATE_LIMIT'],
+    [{ message: '请求额度不足，每分钟最多 60 次，请稍后重试' }, 'RATE_LIMIT'],
+    [{ message: '模型调用额度不足，每秒不超过 5 次' }, 'RATE_LIMIT'],
+    [{ message: '令牌额度不足（每小时限 1000 个）' }, 'RATE_LIMIT'],
+    [{ message: '预付费额度不足，每分钟最多充值一次，请充值后重试' }, 'QUOTA'],
+  ] as const)('classifies a gateway 429 with %j as %s for default retries', async (error, code) => {
     const server = await mockServer([{
       status: 429,
-      body: JSON.stringify({ error: { message: 'rate limit exceeded', type: 'rate_limit_error', retryable: true, code: 'rate_limit_exceeded' } }),
+      body: JSON.stringify({ error }),
     }])
-    const ctx = await harness(server.url)
+    const ctx = await harness(server.url, { api: 'openai-completions' })
+    onTestFinished(() => ctx.fiber.dispose())
     const result = await assemble(ctx, { model: 'deepseek-flash', messages: [] })
-    expect(result.finish).toMatchObject({ kind: 'error', failure: { code: 'RATE_LIMIT', status: 429 } })
+    expect(result.finish).toMatchObject({ kind: 'error', failure: { code, status: 429 } })
+    const policy = ctx.llm.providerRetryPolicy('deepseek')
+    expect(policy.mode === 'normal' && policy.retryableCodes.includes(code)).toBe(code === 'RATE_LIMIT')
   })
 
   it('leaves a stored credential intact on a 403 quota rejection', async () => {

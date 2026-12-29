@@ -154,7 +154,9 @@ const QUOTA_PERMISSION_SUFFIX = /^[\s_-]+(?:permissions?|access|scopes?|privileg
 
 /** A short time window qualifies the adjacent request limit, even without a provider code. */
 const RATE_WINDOW_PREFIX = /\bper[ -](?:second|minute|hour)(?:\s+(?:request|token)s?)?\s+$/i
-const RATE_WINDOW_SUFFIX = /^\s+(?:for\s+(?:request|token)s?\s+)?per[ -](?:second|minute|hour)\b/i
+const RATE_WINDOW_SUFFIX = /^(?:\s+|\s*\(\s*)(?:for\s+(?:request|token)s?\s+)?per[ -](?:second|minute|hour)\b/i
+const CHINESE_RATE_WINDOW_PREFIX = /每(?:秒钟?|分钟|小时)的?(?:模型)?(?:请求|调用|令牌)?\s*$/
+const CHINESE_RATE_WINDOW_SUFFIX = /^\s*[，,（(：:]?\s*每(?:秒钟?|分钟|小时)(?:最多|限|不超过|\s*\d)/
 
 /**
  * Recognize the context-overflow wording used by OpenAI-compatible providers
@@ -205,17 +207,20 @@ function hasQuotaWording(detail: string): boolean {
 }
 
 /**
- * Whether the detail states an exhausted quota in Chinese without a preceding
- * or following negation, such as "并非额度不足" or "额度不足不成立".
+ * A trailing time window qualifies a request, call or token limit. A top-up limit can also follow a depleted balance.
+ * An independent account balance failure in the same message still counts.
  * @param detail - provider error text.
  * @returns true only for an affirmative Chinese quota-exhaustion wording.
  */
 function hasChineseQuotaWording(detail: string): boolean {
   for (const match of detail.matchAll(/(?:用户|订阅|账户|账号)?(?:额度不足|余额不足)/g)) {
     const before = detail.slice(Math.max(0, match.index - 12), match.index)
-    if (/(?:并非|不是|非|无|没有|不存在|未)\s*$/.test(before)) continue
-    if (/每(?:秒钟?|分钟|小时)(?:请求|调用|令牌)?\s*$/.test(before)) continue
-    if (/^\s*(?:不成立|为假|不适用|不属实)/.test(detail.slice(match.index + match[0].length))) continue
+    const end = match.index + match[0].length
+    const after = detail.slice(end, end + 32)
+    if (/(?:并非|不是|非|无|没有|不存在|未)(?:因为|由于)?\s*$/.test(before)) continue
+    if (/^\s*(?:不成立|为假|不适用|不属实)/.test(after)) continue
+    if (CHINESE_RATE_WINDOW_PREFIX.test(before)) continue
+    if (match[0] === '额度不足' && /(?:请求|调用|令牌)\s*$/.test(before) && CHINESE_RATE_WINDOW_SUFFIX.test(after)) continue
     return true
   }
   return false

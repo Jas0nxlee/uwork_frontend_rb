@@ -23,40 +23,41 @@ export function desktopActiveWork(liveAgents: ReturnType<Context['agents']['list
   return background ? 'background' : null
 }
 
+type RequestKind = 'read' | 'write' | 'mobile'
+
 const REQUEST_DRAIN_MS = 2_000
 const IDLE_GRACE_MS = 500
 
 /**
  * Register update admission on the owning Host context.
  * @param ctx - Booted Desktop profile context; disposal removes the request listener.
- * @returns Task inspector that refuses new requests on lock and treats pending mobile writes as active Session work.
+ * @returns Inspector that counts mobile writes as Session work. Locking also
+ * refuses new requests and counts unfinished HTTP writes after the drain deadline.
  */
 export function installDesktopUpdateTaskControl(ctx: Context): (action: 'inspect' | 'lock' | 'unlock') => Promise<ReturnType<typeof desktopActiveWork>> {
   let locked = false
   let lockGeneration = 0
   let stopped = false
   ctx.effect(() => () => { stopped = true })
-  let pendingMobileWrites = 0
-  const pendingRequests = new Set<Promise<void>>()
-  const track = async (next: () => Promise<void>) => {
+  const pendingRequests = new Map<Promise<void>, RequestKind>()
+  const track = async (kind: RequestKind, next: () => Promise<void>) => {
     const finished = Promise.withResolvers<void>()
-    pendingRequests.add(finished.promise)
+    pendingRequests.set(finished.promise, kind)
     try { await next() }
     finally { pendingRequests.delete(finished.promise); finished.resolve() }
   }
   ctx.on('uwork-mobile/write', async (next) => {
     if (locked || stopped) throw new HarnessError('desktop update: mobile task admission is closed', 'DESKTOP_UPDATE_LOCKED')
-    pendingMobileWrites++
-    try { await track(next) }
-    finally { pendingMobileWrites-- }
+    await track('mobile', next)
   })
-  ctx.on('connection/request', async (_request, response, next) => {
+  ctx.on('connection/request', async (request, response, next) => {
     if (locked) {
       response.writeHead(503)
       response.end()
       return
     }
-    await track(next)
+    // A POST RPC can enqueue a prompt after the deadline. Only GET and HEAD are read-only.
+    await track(request.method === 'GET' || request.method === 'HEAD' ? 'read' : 'write', next)
   })
   return async (action) => {
     if (stopped) throw new Error('desktop update: Host is stopping')
@@ -73,7 +74,7 @@ export function installDesktopUpdateTaskControl(ctx: Context): (action: 'inspect
       const timer = setTimeout(() => { deadline.resolve(undefined) }, idle ? IDLE_GRACE_MS : REQUEST_DRAIN_MS)
       try {
         if (idle) await deadline.promise
-        else await Promise.race([Promise.all(pendingRequests), deadline.promise])
+        else await Promise.race([Promise.all(pendingRequests.keys()), deadline.promise])
       } finally {
         clearTimeout(timer)
       }
@@ -81,6 +82,9 @@ export function installDesktopUpdateTaskControl(ctx: Context): (action: 'inspect
       if (stopped) throw new Error('desktop update: Host is stopping')
       if (generation !== lockGeneration) throw new Error('desktop update: admission lock was superseded')
     }
-    return pendingMobileWrites > 0 ? 'session' : desktopActiveWork(agents.list(), jobs)
+    for (const kind of pendingRequests.values()) {
+      if (kind === 'mobile' || (locked && kind === 'write')) return 'session'
+    }
+    return desktopActiveWork(agents.list(), jobs)
   }
 }

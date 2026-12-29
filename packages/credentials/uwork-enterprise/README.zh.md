@@ -43,7 +43,7 @@ Desktop 通过私有 native-authorization 提供者发起登录、完成回调�
 
 发行方的 `state` 固定为配置中的组织 ID。随机尝试绑定通过准确配置的回调地址中的 `uwork_nonce` 传递。Main 回调接收器在单次提交 code 前验证 origin、路径、nonce、state、有效期、参数唯一性和 code 长度。登录和成功 claim 都必须经发行方 refresh 验证同一组织及用户。JWT 到期时间仅用于本地过期调度，不构成认证证据。
 
-本服务仅通过凭据 grant API 写入 `uwork-enterprise/identity`。退出写入带新代际的持久化空 grant，阻止旧写入者恢复被撤销的会话。恢复期间，凭据锁覆盖服务端 token 轮换，使其他 Host 使用最新 token 刷新。本地切换和退出立即取消身份能力；定期观察检测其他进程的撤销或 token 轮换。取消和插件卸载会中止所属请求并等待其结束。状态通知在持久化或安全撤下后发布，并隔离监听器失败。通用 `native-authorization/changed` 事件向私有 Desktop 桥传递相同的不含凭据的原生提供者投影。
+本服务仅通过凭据 grant API 写入 `uwork-enterprise/identity`。退出写入带新代际的持久化空 grant，阻止旧写入者恢复被撤销的会话。恢复期间，凭据锁覆盖服务端 token 轮换，使其他 Host 使用最新 token 刷新。本地切换和退出立即取消身份能力；定期观察检测其他进程的撤销或 token 轮换。取消和插件卸载会中止所属请求并等待其结束。状态通知在持久化或安全撤下后发布，并隔离监听器失败。私有 Desktop 桥接收不含凭据的 `native-authorization/changed` 事件。已验证的会话到期时，只有保存的代际和令牌仍匹配，事件才标记过期。撤销和令牌轮换优先。
 
 <a id="further-exploration"></a>
 ## 进一步探索

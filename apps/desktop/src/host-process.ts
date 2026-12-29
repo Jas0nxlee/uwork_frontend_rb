@@ -96,6 +96,8 @@ const nativeStateSchema = z.object({
   attempt: z.object({ id: z.string().max(256), expiresAt: z.number() }).strict().optional(),
   error: z.enum(['expired', 'failed']).optional(),
 }).strict()
+const nativeStateEventSchema = nativeStateSchema.extend({ sessionExpired: z.literal(true).optional() })
+  .refine(state => !state.sessionExpired || (state.status === 'signed-out' && state.attempt === undefined && state.error === undefined))
 const nativeAttemptSchema = z.object({
   id: z.string().max(256), authorizationUrl: z.url().max(16384), callbackUrl: z.url().max(16384),
   allowedNavigationOrigins: z.array(z.url().max(2048)).max(256), expiresAt: z.number(),
@@ -118,7 +120,7 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
   const candidate = message as Record<string, unknown>
   switch (candidate.type) {
     case 'native-authorization-state':
-      return nativeStateSchema.safeParse(candidate.state).success
+      return nativeStateEventSchema.safeParse(candidate.state).success
     case 'native-authorization':
       return Number.isSafeInteger(candidate.requestId) && (candidate.error === undefined || typeof candidate.error === 'string')
     case 'starting':

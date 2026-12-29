@@ -11844,7 +11844,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NativeAuthorizationState',
-    declaration: 'export interface NativeAuthorizationState {\n    readonly status: \'signed-out\' | \'pending\' | \'signed-in\' | \'offline\';\n    readonly choices: readonly NativeAuthorizationChoice[];\n    readonly selectedChoiceId?: string;\n    readonly attempt?: {\n        readonly id: NativeAuthorizationAttemptId;\n        readonly expiresAt: number;\n    };\n    readonly error?: \'expired\' | \'failed\';\n}',
+    declaration: 'export interface NativeAuthorizationState {\n    readonly status: \'signed-out\' | \'pending\' | \'signed-in\' | \'offline\';\n    readonly choices: readonly NativeAuthorizationChoice[];\n    readonly selectedChoiceId?: string;\n    readonly attempt?: {\n        readonly id: NativeAuthorizationAttemptId;\n        readonly expiresAt: number;\n    };\n    readonly error?: \'expired\' | \'failed\';\n    readonly sessionExpired?: true;\n}',
   },
   {
     name: 'NativeFileApplication',

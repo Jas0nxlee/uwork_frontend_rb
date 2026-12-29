@@ -590,7 +590,11 @@ export default class EnterpriseIdentity extends TypertRemoteService {
         ? await this.ctx.credentials.modifyRecord(key, () => Promise.resolve(undefined))
         : await this.ctx.credentials.readRecord(key)
       const stored = grant(record)
-      if (this.active === active && (stored?.state !== 'session' || stored.generation !== active.generation || stored.token !== active.value.token || active.value.expiresAt <= Date.now())) { this.invalidate(); this.publish() }
+      if (this.active !== active) return
+      const withdrawn = stored?.state !== 'session' || stored.generation !== active.generation || stored.token !== active.value.token
+      if (!withdrawn && active.value.expiresAt > Date.now()) return
+      this.invalidate()
+      this.publish(withdrawn ? undefined : 'session-expired')
     } catch (error) {
       if (this.active === active) { this.invalidate(); this.publish() }
       throw error
@@ -628,10 +632,11 @@ export default class EnterpriseIdentity extends TypertRemoteService {
     }
   }
   private state(): IdentityState { return this.restoring ? { status: 'restoring' } : this.stateWithoutRestoring() }
-  private publish(): void {
+  private publish(notice?: 'session-expired'): void {
+    const native = this.nativeState()
     const notices = [
       ['uwork-identity/changed', this.stateWithoutRestoring()],
-      ['native-authorization/changed', this.nativeState()],
+      ['native-authorization/changed', notice === 'session-expired' ? { ...native, sessionExpired: true as const } : native],
     ] as const
     for (const [event, state] of notices) {
       const listeners = this.ctx.events.dispatch('emit', [event, state]) as Array<(state: IdentityState | NativeAuthorizationState) => unknown>

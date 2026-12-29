@@ -184,9 +184,9 @@ const harness = await vi.hoisted(async () => {
       this.nativeListener = listener
       return () => { this.nativeListener = undefined }
     }
-    publishNative(status: NativeAuthorizationState['status']) {
+    publishNative(status: NativeAuthorizationState['status'], sessionExpired?: true) {
       this.nativeState = { status, choices: [] }
-      this.nativeListener?.(this.nativeState)
+      this.nativeListener?.(sessionExpired ? { ...this.nativeState, sessionExpired } : this.nativeState)
     }
     readonly updateTasks = vi.fn(async (_action: 'inspect' | 'lock' | 'unlock'): Promise<'session' | 'background' | null> => null)
     readonly inspectQuit = vi.fn(async () => ({ activeTasks: false, scheduledTasks: false }))
@@ -599,6 +599,16 @@ describe('desktop main startup', () => {
     host.publishNative('signed-out')
     await vi.waitFor(() => { expect(main.hide).toHaveBeenCalledOnce() })
     expect(harness.windows[1]!.show).toHaveBeenCalledOnce()
+  })
+
+  it.each(['sign-out', 'expiry'] as const)('sends the native Welcome notice once and only for session expiry (%s)', async (cause) => {
+    const host = await startNative('signed-in')
+    host.publishNative('signed-out', cause === 'expiry' ? true : undefined)
+    await vi.waitFor(() => { expect(harness.windows[0]!.hide).toHaveBeenCalledOnce() })
+    const sender = harness.windows[1]!.webContents
+    const read = () => harness.handlers.get(WELCOME_IPC.takeNotice)!({ sender, senderFrame: sender.mainFrame })
+    expect(await read()).toBe(cause === 'expiry' ? 'session-expired' : undefined)
+    expect(await read()).toBeUndefined()
   })
 
   it('keeps local work open when the issuer rejects a session after offline entry', async () => {

@@ -7,7 +7,7 @@ import type { SessionRequestId, SessionSummary } from '@deepseek-ai/dsh-api-sess
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-permission-presets'
-import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-title'
 import type {} from '@deepseek-ai/dsh-uwork-experts'
 import type {} from '@deepseek-ai/dsh-uwork-model-provisioning'
@@ -118,6 +118,8 @@ export class MobileTasks {
   private route: ModelRoute = { provider: '', models: [] }
   private refreshTail: Promise<void> = Promise.resolve()
   private readonly reads = new Set<string>()
+  /** Only the live Session created by this opt-in may receive a retried first prompt. */
+  private readonly pendingDrafts = new WeakMap<Session, WorkspaceId>()
   private readonly desktop: MobileDesktop
   /** Strict adapter presented to the existing WeCom protocol. */
   readonly data: ReturnType<typeof createMobileData>
@@ -318,6 +320,20 @@ export class MobileTasks {
     }, this.signal))
   }
 
+  private async prepareDraft(sessionId: SessionId, project: Workspace): Promise<Session> {
+    const live = this.ctx.sessions.get(sessionId)
+    if (live) {
+      if (this.pendingDrafts.get(live) !== project.id) denied()
+      return live
+    }
+    if (project.sessionIds.includes(sessionId) || this.ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)) denied()
+    const created = await this.ctx.sessionController.create({ sessionId, workspaceId: project.id, agentPreset: this.primary })
+    if (created.sessionId !== sessionId) denied()
+    const session = this.ctx.sessions.get(sessionId) ?? denied()
+    this.pendingDrafts.set(session, project.id)
+    return session
+  }
+
   private async submit(turn: Submit, permit: Permit): Promise<{ success: boolean }> {
     // The identity check can yield while a different project takes the same directory.
     const creating = 'cwd' in turn
@@ -340,11 +356,7 @@ export class MobileTasks {
       permit.assertCurrent()
       if (phoneProjects(this.ctx).get(path)?.id !== project.id) denied()
       const sessionId = task?.sessionId ?? brandString<SessionId>(permit.draftId ?? denied())
-      if (creating) {
-        if (this.ctx.sessions.get(sessionId)) denied()
-        const created = await this.ctx.sessionController.create({ sessionId, workspaceId: project.id, agentPreset: this.primary })
-        if (created.sessionId !== sessionId) denied()
-      }
+      const draft = creating ? await this.prepareDraft(sessionId, project) : undefined
       const result = await this.ctx.sessionController.resolveAgent(sessionId)
       if ('error' in result) denied()
       const { agent } = result
@@ -354,8 +366,14 @@ export class MobileTasks {
       const verify = (target: Agent) => {
         this.check()
         permit.assertCurrent()
-        if (agent !== target || phoneProjects(this.ctx).get(path)?.id !== project.id
-          || !workspaceContains(this.ctx, project, sessionId) || agent.session.header.cwd !== path
+        if (draft) {
+          if (agent.session !== draft || this.ctx.sessions.get(sessionId) !== draft) denied()
+          const boundary = this.ctx.agents.turnBoundaryOf(draft)
+          if (boundary.openTurnStartSeq !== null || boundary.lastTurn !== 0) denied()
+        }
+        const current = phoneProjects(this.ctx).get(path)
+        if (agent !== target || current?.id !== project.id
+          || !workspaceContains(this.ctx, current, sessionId) || agent.session.header.cwd !== path
           || agent.status === 'running' || agent.inbox.nextStep.length || agent.inbox.nextTurn.length
           || this.ctx.agentPresets.composedPreset(agent.ctx) !== preset
           || safePermission(this.ctx, this.ctx.permissionPresets.current(agent.session)) === Permission.Blocked) denied()
@@ -368,6 +386,7 @@ export class MobileTasks {
           const current = target.model.current()
           if (current?.provider !== selected.provider || current.model !== model || current.reasoningEffort !== effort) denied()
         })
+      if (draft) this.pendingDrafts.delete(draft)
       this.reads.add(sessionId)
       // Admission is final. A failed subsequent display read must not invite a second submission.
       await this.refresh().catch(() => {

@@ -13,6 +13,8 @@ export interface NativeAuthorizationState {
   readonly selectedChoiceId?: string
   readonly attempt?: { readonly id: NativeAuthorizationAttemptId; readonly expiresAt: number }
   readonly error?: 'expired' | 'failed'
+  /** Only the signed-out event for an expired verified session carries this flag. A QR timeout uses `error`. */
+  readonly sessionExpired?: true
 }
 /** Private attempt navigation, transferred only over Host/Main IPC. */
 export interface NativeAuthorizationAttempt {

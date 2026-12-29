@@ -89,6 +89,7 @@ export function fixture(options: FixtureOptions = {}) {
     expiresAt: options.expiresAt ?? Date.now() + 60_000, name: 'Employee',
   }
   const grant: MobileGrant = { identity, generation: 'generation-a', signal: owner.signal }
+  const registered = new Map<SessionId, unknown>()
   const created: unknown[] = []
   const queued: unknown[] = []
   const cancelled: unknown[] = []
@@ -136,13 +137,14 @@ export function fixture(options: FixtureOptions = {}) {
     events: async () => ({ records: options.history ?? [], hasMore: false }),
     create: async (request) => {
       created.push(request)
+      registered.set(sid(request.sessionId), agent.session)
       records.get(request.workspaceId)?.sessionIds.push(sid(request.sessionId))
       return { sessionId: sid(request.sessionId) }
     },
     resolveAgent: async () => ({ agent }),
     queueText: async (id, requestId, text, admit) => {
-      queued.push({ id, requestId, text })
       admit(agent)
+      queued.push({ id, requestId, text })
       return {}
     },
     cancel: (request) => { cancelled.push(request); return {} },
@@ -152,10 +154,10 @@ export function fixture(options: FixtureOptions = {}) {
       if (options.liveAgent) return options.liveAgent(id)
       return options.live ? agent : undefined
     },
-    turnBoundaryOf: () => ({ openTurnStartSeq: options.openTurnStartSeq ?? null }),
+    turnBoundaryOf: () => ({ openTurnStartSeq: options.openTurnStartSeq ?? null, lastTurn: 0 }),
   }
   const presets = { composedPreset: options.composedPreset ?? (() => 'standard') }
-  const sessions = { get: (id: SessionId) => options.sessionExists === undefined ? options.liveSession : options.sessionExists(id) }
+  const sessions = { get: (id: SessionId) => registered.get(id) ?? options.sessionExists?.(id) ?? options.liveSession }
   const identityService: { withSession: (run: (session: unknown) => Promise<unknown>, signal?: AbortSignal) => Promise<unknown> } = {
     withSession: async (run, signal) => await run({
       orgId: identity.orgId, userId: identity.userId, generation: grant.generation, token: identity.token,
@@ -182,6 +184,6 @@ export function fixture(options: FixtureOptions = {}) {
   const tasks = new MobileTasks(ctx, grant, owner.signal, 'standard')
   return {
     tasks, ctx, records, directories, unavailable, archived, items, created, queued, cancelled, agent, owner, experts,
-    provisioning, llm, controller, projectionsMock, agents, identityService,
+    provisioning, llm, controller, projectionsMock, agents, identityService, registered,
   }
 }

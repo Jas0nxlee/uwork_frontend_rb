@@ -27,7 +27,7 @@ Load this service before the product identity provider. The provider registers t
 
 The provider owns credential storage, session verification, attempt generations, expiry and cancellation. `getState`, `poll`, `cancel` and successful `complete` return token-free display state. `start` returns private navigation only to the Desktop Host/Main bridge. Callback URLs and authorization codes never pass through application renderer IPC. Cancelling must settle owned work and prevent late results from restoring a withdrawn credential.
 
-Only `signed-in` confirms a verified identity. A provider can report `offline` when a temporary outage prevents verification of a saved session. This allows local workspace entry while protected operations remain unavailable. The provider publishes `signed-in` after successful verification or `signed-out` after rejection.
+Only `signed-in` confirms a verified identity. A provider can report `offline` when a temporary outage prevents verification of a saved session. This allows local workspace entry while protected operations remain unavailable. The provider publishes `signed-in` after successful verification or `signed-out` after rejection. Only a `signed-out` event for an expired verified session may carry `sessionExpired: true`. Status reads omit the flag.
 
 ## Understand the Implementation
 

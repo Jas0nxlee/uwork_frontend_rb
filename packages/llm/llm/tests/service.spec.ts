@@ -148,6 +148,10 @@ describe('LlmRuntime', () => {
       '用户额度不足, 剩余额度: 0',
       '账户额度不足，需先充值',
       '每分钟请求额度不足，且账户余额不足',
+      '每分钟的请求额度不足，且账户余额不足',
+      '账户额度不足，每分钟可刷新一次余额',
+      '预付费额度不足，每分钟最多充值一次，请充值后重试',
+      '额度不足，每小时限 1 次充值',
       'Quota exceeded per minute. Account balance depleted.',
       '用户额度不足, 剩余额度: ＄0.000000',
       '订阅额度不足或未配置订阅: no active subscription',
@@ -174,7 +178,14 @@ describe('LlmRuntime', () => {
       'per-minute request quota exceeded',
       'Quota exceeded for requests per minute',
       'Quota exceeded per second',
+      'API quota exceeded (per minute).',
       '每分钟请求额度不足，请稍后重试',
+      '每分钟的请求额度不足，请稍后重试',
+      '每分钟模型调用额度不足，请稍后重试',
+      '请求额度不足，每分钟最多 60 次，请稍后重试',
+      '模型调用额度不足，每秒不超过 5 次',
+      '令牌额度不足（每小时限 1000 个）',
+      '本次错误不是因为账户额度不足，而是模型权限不足',
       '每秒调用额度不足',
       '并非账户额度不足，而是权限不足',
       '不是账号余额不足',
@@ -194,6 +205,7 @@ describe('LlmRuntime', () => {
 
   it('keeps quota identifiers separate from permission wording and rate-limit details', () => {
     expect(isQuotaExceededError({ code: 'insufficient_user_quota', message: 'Access denied' })).toBe(true)
+    expect(isQuotaExceededError({ code: 'insufficient_user_quota', message: '每分钟的请求额度不足' })).toBe(true)
     expect(isQuotaExceededError({ type: 'quota_exceeded', message: 'Access denied' })).toBe(true)
     expect(isQuotaExceededError({ code: 'insufficient_quota', type: 'rate_limit_error' })).toBe(true)
     expect(isQuotaExceededError({ type: 'insufficient_quota', code: 'rate_limit_error' })).toBe(true)

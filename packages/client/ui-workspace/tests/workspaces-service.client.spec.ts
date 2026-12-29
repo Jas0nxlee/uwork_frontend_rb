@@ -1770,6 +1770,103 @@ describe('UiWorkspaceService', () => {
       expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('a'), agentPreset: 'ptc' })
     })
 
+    const agentPreset = 'uwork-expert-one'
+    const initialModel = { provider: 'route', model: 'model' }
+    const expert = summary('original', {
+      blank: true, cwd: '/w/a', projectionValues: { agentPreset, modelSelection: { next: initialModel, lastUsed: null } },
+    })
+
+    async function movedExpert(original: SessionSummary = expert, archived: SessionId[] = [], member = true) {
+      const b = realignBench(expert)
+      b.uiWorkspace.realignBlank(wid('a'))
+      await setImmediate()
+      expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('a'), agentPreset, initialModel })
+      const moved = summary('created-a', { blank: true, cwd: '/w/moved', projectionValues: { agentPreset } })
+      const other = { ...expert, id: sid('unrelated') }
+      b.sessions.list.set(sessionState([other, original, moved], 'pending'))
+      const members = member ? [other.id, original.id, moved.id] : [other.id, moved.id]
+      b.workspaces.list.set(workspaceState([workspace('a', members)], archived))
+      b.workspaces.environments.set([environment('env-a', ['/w/a'])])
+      return b
+    }
+
+    it('returns to the original expert draft across folder changes even with another blank for that expert', async () => {
+      const b = await movedExpert()
+      b.uiWorkspace.realignBlank(wid('a'))
+      await setImmediate()
+      expect(b.sessions.create).toHaveBeenLastCalledWith({ workspaceId: wid('a'), agentPreset, sessionId: expert.id })
+      b.workspaces.environments.set([environment('env-a', ['/w/moved'])])
+      b.uiWorkspace.realignBlank(wid('a'))
+      await setImmediate()
+      expect(b.sessions.retain.mock.calls.map(([id]) => id)).toEqual([sid('created-a'), expert.id, sid('created-a')])
+      expect(b.moveDraft).not.toHaveBeenCalled()
+      await b.uiWorkspace.openWorkspace(wid('a'), undefined, { agentPreset })
+      expect(b.sessions.create).toHaveBeenLastCalledWith({ workspaceId: wid('a'), agentPreset })
+    })
+
+    it.each<[string, SessionSummary, SessionId[], boolean]>([
+      ['used', { ...expert, blank: false }, [], true],
+      ['in another directory', { ...expert, cwd: '/w/elsewhere' }, [], true],
+      ['bound to another expert', { ...expert, projectionValues: { agentPreset: 'uwork-expert-other' } }, [], true],
+      ['missing its preset', { ...expert, projectionValues: {} }, [], true],
+      ['archived', expert, [expert.id], true],
+      ['outside the Workspace', expert, [], false],
+    ])('starts fresh if the original expert blank is %s', async (_case, original, archived, member) => {
+      const b = await movedExpert(original, archived, member)
+      b.uiWorkspace.realignBlank(wid('a'))
+      await setImmediate()
+      expect(b.sessions.create).toHaveBeenLastCalledWith({ workspaceId: wid('a'), agentPreset })
+      expect(b.moveDraft).not.toHaveBeenCalled()
+    })
+
+    it('keeps later navigation when the Host finishes opening an earlier expert draft', async () => {
+      const b = await movedExpert()
+      const choice = Promise.withResolvers<SessionId>()
+      b.sessions.create.mockReturnValueOnce(choice.promise)
+      b.uiWorkspace.realignBlank(wid('a'))
+      b.uiWorkspace.openSession(sid('unrelated'))
+      choice.resolve(expert.id)
+      await setImmediate()
+      expect(b.sessions.retain.mock.calls.map(([id]) => id)).toEqual([sid('created-a'), sid('unrelated')])
+    })
+
+    it('keeps the original draft if the main folder changes back before the new blank opens', async () => {
+      const b = realignBench(expert)
+      const choice = Promise.withResolvers<SessionId>()
+      b.sessions.create.mockReturnValueOnce(choice.promise)
+      b.uiWorkspace.realignBlank(wid('a'))
+      b.workspaces.environments.set([environment('env-a', ['/w/a'])])
+      b.uiWorkspace.realignBlank(wid('a'))
+      choice.resolve(sid('other-folder'))
+      await setImmediate()
+      expect(b.sessions.retain).not.toHaveBeenCalled()
+    })
+
+    it('suppresses an obsolete expert creation notice when the source directory was unknown', async () => {
+      const b = realignBench(summary('blank', { blank: true, projectionValues: { agentPreset } }))
+      const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const failure = new Error('host offline')
+      b.sessions.create.mockRejectedValueOnce(failure)
+      b.uiWorkspace.realignBlank(wid('a'))
+      b.uiWorkspace.openSession(sid('history'))
+      await setImmediate()
+      expect(warning).toHaveBeenCalledExactlyOnceWith('new session realignment failed:', failure)
+      expect(b.notify).not.toHaveBeenCalled()
+      expect(b.sessions.retain.mock.calls.map(([id]) => id)).toEqual([sid('history')])
+    })
+
+    it('keeps the original expert draft and reports a failed folder change', async () => {
+      const b = realignBench(expert)
+      const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const failure = new Error('host offline')
+      b.sessions.create.mockRejectedValueOnce(failure)
+      b.uiWorkspace.realignBlank(wid('a'))
+      await setImmediate()
+      expect(warning).toHaveBeenCalledExactlyOnceWith('new session realignment failed:', failure)
+      expect(b.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'createFailed', message: 'host offline' })
+      expect(b.sessions.retain).not.toHaveBeenCalled()
+    })
+
     it('reports a failed replacement through the Workspace notice and the console', async () => {
       const b = realignBench(summary('blank', { blank: true, cwd: '/w/a' }))
       const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)

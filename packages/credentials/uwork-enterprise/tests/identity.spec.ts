@@ -312,6 +312,27 @@ it('reports mismatched identities and permanent HTTP failures without retrying',
   expect(fetcher).toHaveBeenCalledTimes(2)
 })
 
+it.each(['expiry', 'sign-out', 'revocation'] as const)('marks only an active account reaching its deadline as expired (%s)', async (cause) => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  issuer()
+  const ctx = await harness()
+  const provider = ctx.nativeAuthorization.getProvider()!
+  const signal = new AbortController().signal
+  const attempt = await provider.start('org', signal)
+  expect(await provider.complete(attempt.id, callback(attempt), signal)).toMatchObject({ status: 'signed-in' })
+  const changed = vi.fn()
+  ctx.on('native-authorization/changed', changed)
+  if (cause === 'sign-out') await ctx.uworkIdentity.signOut()
+  if (cause === 'revocation') await ctx.credentials.deleteRecord(key)
+  vi.setSystemTime(tokenExpiry * 1000)
+  await vi.advanceTimersByTimeAsync(config.observationIntervalMs * 2)
+  expect(ctx.uworkIdentity.verifiedAccount).toBeUndefined()
+  expect(changed).toHaveBeenCalledExactlyOnceWith({
+    status: 'signed-out', choices: [{ id: 'org', label: 'Organization' }], selectedChoiceId: 'org',
+    ...(cause === 'expiry' ? { sessionExpired: true } : {}),
+  })
+})
+
 it('observes cross-process tombstones and revokes old capabilities', async () => {
   issuer()
   const ctx = await harness()

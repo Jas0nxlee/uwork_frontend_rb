@@ -59,6 +59,7 @@ An accepted prompt appends to the original Session. Browsing or connecting adds 
 <a id="known-limitations-and-deferred-work"></a>
 
 - Opening a project binds the phone connection and any drafts to that project and its directory. If another project takes the directory, the old connection closes. The phone cannot open the old draft or send a pending message to the new project, even before saving the first draft. Select the intended project and start a new draft. Use the desktop when a workspace has several directories, shares its main directory with another workspace, or starts in a different directory from the conversation.
+- If the phone disconnects after the desktop creates a Session but before it accepts the first message, reconnect and resend the draft with a new command id. The original command keeps its receipt. The same desktop opt-in must still own the live blank Session in the original project.
 - At the 32-draft limit, a new draft can replace one whose directory now belongs to another project. The desktop keeps drafts that are being sent or whose directory is temporarily unavailable.
 - Tasks without employee ownership, archived tasks and delegated children are unavailable on the phone. New expert conversations, file attachments and permission decisions require the desktop.
 - Each phone snapshot carries at most 98,304 UTF-16 code units of conversation text, with at most 32,768 per row. For a longer reply the phone marks the omission and shows the end when safe. Read the full reply on the desktop.
