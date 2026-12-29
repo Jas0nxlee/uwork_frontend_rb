@@ -1,6 +1,6 @@
 /** Persistent manager behavior through a real profile Include and Loader. */
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { realpath } from 'node:fs/promises'
+import { realpath, rm } from 'node:fs/promises'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import type { Socket } from 'node:net'
@@ -50,7 +50,11 @@ afterAll(() => { restoreGitCommandLineConfig() })
 async function fixture(reload: 'live' | 'startup' = 'live', overlay = false, prepare?: (ctx: Context) => void, config: Config = {}, packageManager?: ProfileContext['packageManager'], prepareFiles?: (dir: string) => void, sourceInstallation = false) {
   const temporaryHome = mkdtempSync(join(tmpdir(), 'plugin-manager-'))
   let owner: Context | undefined
-  onTestFinished(async () => { await owner?.fiber.dispose(); rmSync(temporaryHome, { recursive: true, force: true }) })
+  onTestFinished(async () => {
+    await owner?.fiber.dispose()
+    // Windows may still hold directory handles after the profile's watchers close.
+    await rm(temporaryHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  })
   // pnpm resolves workspace roots through native realpath, including Windows 8.3 aliases.
   const home = await realpath(temporaryHome)
   const dir = join(home, 'profiles', 'test')

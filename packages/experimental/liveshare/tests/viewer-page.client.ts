@@ -15,9 +15,10 @@
  * @module @deepseek-ai/dsh-experimental-liveshare/tests/viewer-page
  */
 
-import { readFileSync, writeFileSync } from 'node:fs'
+import { execFile } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import type { Context } from '@deepseek-ai/cordis'
 import { AppWebEntry } from '@deepseek-ai/dsh-client-web'
 import { createClientModuleSystem } from '@deepseek-ai/dsh-client-modules/client'
@@ -26,7 +27,7 @@ import type {
 } from '@deepseek-ai/dsh-client-modules/client'
 import { installViewerCarrier } from '../../liveshare-protocol/src/viewer-carrier.ts'
 import { act } from '@testing-library/react'
-import { afterAll, vi } from 'vitest'
+import { afterAll, onTestFinished, vi } from 'vitest'
 import type { ViewerPageRosterRow } from './viewer-page-roster.client.ts'
 import { allocateViewerStaging, disposeViewerStaging } from './viewer-staging.client.ts'
 
@@ -37,15 +38,8 @@ const testsDir = dirname(fileURLToPath(import.meta.url))
 const workspaceRoot = resolve(testsDir, '../../../..')
 /** Staging parent for generated faces; inside the workspace so their `zod` import resolves. */
 const stagingParent = resolve(testsDir, '../lib')
-/** Package whose Client plugin mounts its own generated Remote face rather than the assembly's. */
-const REMOTE_ACCESS_PACKAGE = '@deepseek-ai/dsh-api-remote-access'
 /** Read budget the carrier receives; production pages receive the Relay's configured value. */
 const READ_TIMEOUT_MS = 30_000
-
-/** Host-face module that writes the generated Remote faces; see viewer-remote-faces.ts. */
-interface RemoteFaceGenerator {
-  readonly generateViewerRemoteFaces: (workspaceRoot: string, dir: string) => ReadonlyMap<string, string>
-}
 
 let preparing: Promise<void> | undefined
 let stagingDir: string | undefined
@@ -56,7 +50,7 @@ afterAll(() => {
 })
 
 /**
- * Generate every Host package's `./remote` face from source, then answer the Remote assembly
+ * Generate the viewer's `./remote` faces from source, then answer the Remote assembly
  * (`@deepseek-ai/dsh-api-remotes/client`) and the self-mounting remote-access Client plugin
  * (`@deepseek-ai/dsh-api-remote-access/client`) with their own sources whose `/remote` imports name
  * the generated faces.
@@ -65,37 +59,19 @@ afterAll(() => {
 async function generateRemoteFaces(): Promise<void> {
   const dir = allocateViewerStaging(stagingParent, 'viewer-remote-faces-')
   stagingDir = dir
-  // The generator is Host-face Node code, so this jsdom module loads it by path rather than by a
-  // static import the client program would have to type.
-  const generatorModule = join(testsDir, 'viewer-remote-faces.ts')
-  const { generateViewerRemoteFaces } = await import(/* @vite-ignore */ generatorModule) as RemoteFaceGenerator
-  const faces = generateViewerRemoteFaces(workspaceRoot, dir)
-  const assembly = readFileSync(join(workspaceRoot, 'packages/api/remotes/src/client/index.ts'), 'utf8')
-    .replace(/^(import \w+ from )'(@deepseek-ai\/[^']+)\/remote'$/gmu, (_line, head: string, name: string) => {
-      const file = faces.get(name)
-      if (file === undefined) throw new Error(`viewer page: no generated Remote face for ${name}`)
-      return `${head}${JSON.stringify(file)}`
-    })
+  // Keep the Host compiler and its workspace graph out of the jsdom process.
+  const generation = promisify(execFile)(process.execPath, [
+    '--import', 'tsx/esm', join(testsDir, 'viewer-remote-faces.ts'), dir,
+  ], { cwd: workspaceRoot })
+  onTestFinished(async () => {
+    if (generation.child.exitCode === null && generation.child.signalCode === null) generation.child.kill()
+    await Promise.allSettled([generation])
+  })
+  await generation
   const assemblyFile = join(dir, 'api-remotes-client.ts')
-  writeFileSync(assemblyFile, assembly)
-  vi.doMock('@deepseek-ai/dsh-api-remotes/client', () => import(/* @vite-ignore */ assemblyFile))
-  const accessFace = faces.get(REMOTE_ACCESS_PACKAGE)
-  if (accessFace === undefined) throw new Error(`viewer page: no generated Remote face for ${REMOTE_ACCESS_PACKAGE}`)
-  // The plugin's own `/remote` import must name the generated face in its source: module resolution
-  // runs while the entry is transformed, before a mock of that specifier could answer it. The staged
-  // copy keeps its relative imports on the plugin's own modules.
-  const accessClientDir = join(workspaceRoot, 'packages/api/remote-access/src/client')
-  const accessClientSource = readFileSync(join(accessClientDir, 'index.ts'), 'utf8')
-  const accessRemoteImport = `from '${REMOTE_ACCESS_PACKAGE}/remote'`
-  if (!accessClientSource.includes(accessRemoteImport)) {
-    throw new Error(`viewer page: ${REMOTE_ACCESS_PACKAGE}/client no longer imports its Remote face`)
-  }
-  const accessClient = accessClientSource
-    .replace(accessRemoteImport, `from ${JSON.stringify(accessFace)}`)
-    .replace(/from '(\.\.?\/[^']+)'/gu, (_clause, path: string) => `from ${JSON.stringify(resolve(accessClientDir, path))}`)
   const accessClientFile = join(dir, 'api-remote-access-client.ts')
-  writeFileSync(accessClientFile, accessClient)
-  vi.doMock(`${REMOTE_ACCESS_PACKAGE}/client`, () => import(/* @vite-ignore */ accessClientFile))
+  vi.doMock('@deepseek-ai/dsh-api-remotes/client', () => import(/* @vite-ignore */ assemblyFile))
+  vi.doMock('@deepseek-ai/dsh-api-remote-access/client', () => import(/* @vite-ignore */ accessClientFile))
 }
 
 /**
