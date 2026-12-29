@@ -65,6 +65,12 @@ jobs:
           apps/desktop/tests/macos-signature.spec.ts
           apps/desktop/tests/package-macos.spec.ts
           apps/desktop/tests/main-startup.spec.ts
+          apps/desktop/tests/host-process.spec.ts
+          packages/client/ui-workspace/tests
+          packages/llm/llm/tests/service.spec.ts
+          packages/llm/llm-deepseek/tests/stream.spec.ts
+          packages/llm/llm-pi-ai/tests/adapter.spec.ts
+          packages/session-search/session-search-sqlite/tests
           apps/desktop/tests/uwork-updates.spec.ts
           apps/desktop/tests/uwork-release-isolation.spec.ts
           apps/desktop/tests/host-update-tasks.spec.ts
@@ -94,7 +100,7 @@ jobs:
       - name: Verify UWork integrations in Chromium
         run: |
           pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium
-          pnpm exec vitest run --config vitest.web.config.ts apps/web/tests/uwork-*.e2e.ts
+          pnpm exec vitest run --config vitest.web.config.ts apps/web/tests/uwork-*.e2e.ts apps/web/tests/chat-long-interactions.e2e.ts
       - run: pnpm run doc-sync
 
   package:
@@ -199,9 +205,47 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Rehearse upgrade and rollback with both native installers
+        if: inputs.build_only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/uwork-preview-rehearsal.mjs
+
+  regression:
+    if: inputs.build_only
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5.0.0
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+      - run: pnpm install --frozen-lockfile
+      - name: Check Windows plugin teardown and viewer privacy under coverage
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          DSH_COVERAGE_PARTITION_MODE: '1'
+        run: >-
+          pnpm exec vitest run --coverage --coverage.reportsDirectory=coverage/win-focused
+          packages/boot/plugin-manager/tests/manager.spec.ts
+          packages/experimental/liveshare/tests/viewer-global-privacy-artifact.client.spec.tsx
+      - name: Measure cold search over 1000 sessions
+        if: runner.os == 'Linux'
+        run: |
+          pnpm run build:bench
+          pnpm exec vitest run --config vitest.bench.config.ts benchmarks/session-corpus/session-corpus.bench.ts -t 'searches 1000 Sessions'
+
   verify-only:
     if: inputs.build_only
-    needs: [validate, package]
+    needs: [validate, package, regression]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
