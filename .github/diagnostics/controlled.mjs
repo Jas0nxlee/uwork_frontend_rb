@@ -8,7 +8,7 @@ import { join, delimiter, resolve } from 'node:path'
 const base = '52cf8a1b6b6af074db85893d9c6eb2d56128a697'
 const windows = process.platform === 'win32' || process.argv.includes('windows')
 const spec = windows ? 'packages/ptc-runtime/ptc-runtime-node/tests/persistent.spec.ts' : 'packages/deliverables/workspace-changes/tests/plugin.spec.ts'
-const pattern = windows ? 'terminates after unacknowledged' : 'records inside the turn|keeps an interrupted turn'
+const pattern = windows ? 'terminates after unacknowledged' : 'places files above the working directory|records inside the turn|keeps an interrupted turn'
 const fixed = readFileSync(spec, 'utf8')
 const original = execFileSync('git', ['show', base + ':' + spec], { encoding: 'utf8' })
 const dir = mkdtempSync(join(tmpdir(), 'uwork-check-'))
@@ -46,7 +46,7 @@ function check(label, source, negative) {
       '#!/bin/sh',
       'case "$PWD:$*" in',
       '  *dsh-workspace-changes-repo-*:*"rev-parse --show-toplevel --absolute-git-dir --git-path objects")',
-      '    if mkdir .git/delay-once 2>/dev/null; then',
+      '    if mkdir "$(/usr/bin/git rev-parse --absolute-git-dir)/delay-once" 2>/dev/null; then',
       '      echo started >> "$CHECK_TRACE"',
       '      sleep 3.4',
       '      echo resumed >> "$CHECK_TRACE"',
@@ -70,8 +70,9 @@ function check(label, source, negative) {
     .filter(t => ['passed', 'failed'].includes(t.status))
   const failed = cases.filter(t => t.status === 'failed')
   console.log(label, JSON.stringify(cases.map(t => [t.title, t.status, t.failureMessages?.[0]?.split('\n')[0] ?? ''])))
-  assert.equal(cases.length, windows ? 4 : 2)
-  assert.equal(failed.length, negative ? 2 : 0)
+  assert.equal(cases.length, windows ? 4 : 3)
+  const expectedFailures = windows ? 2 : 3
+  assert.equal(failed.length, negative ? expectedFailures : 0)
   assert.equal(run.status, negative ? 1 : 0)
   if (windows) {
     for (const t of failed) {
@@ -81,12 +82,13 @@ function check(label, source, negative) {
   } else {
     const trace = readFileSync(env.CHECK_TRACE, 'utf8')
     console.log('Git delay events', label, trace.trim().split('\n'))
-    assert.equal(trace.match(/started/g)?.length, 2)
+    assert.equal(trace.match(/started/g)?.length, 3)
     if (negative) {
       const msg = failed.map(t => t.failureMessages.join(' ')).join('\n')
       assert.match(msg, /undefined.*seq/)
+      assert.match(msg, /undefined.*files/)
       assert.match(msg, /two\.txt.*one\.txt/)
-    } else assert.equal(trace.match(/resumed/g)?.length, 2)
+    } else assert.equal(trace.match(/resumed/g)?.length, 3)
   }
 }
 try {

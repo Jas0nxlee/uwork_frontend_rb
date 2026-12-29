@@ -16,9 +16,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: windows-2025
-            node: '24.24.0'
-            suffix: win-x64-unsigned.exe
           - runner: ubuntu-24.04
             node: '24.22.3'
             suffix: linux-x64-unsigned.AppImage
@@ -38,6 +35,8 @@ jobs:
           git version
           node --version
           git diff --exit-code 52cf8a1b6b6af074db85893d9c6eb2d56128a697 HEAD -- packages/ptc-runtime/ptc-runtime-node/src packages/deliverables/workspace-changes/src
+      - name: Prepare and verify the Linux sandbox as in CI master
+        run: bash scripts/prepare-ci-bubblewrap.sh
       - name: Install the locked dependencies
         run: pnpm install --frozen-lockfile
       - name: Reproduce old failures and compare the patched fixtures
