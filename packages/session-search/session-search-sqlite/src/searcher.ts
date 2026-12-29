@@ -7,7 +7,7 @@
  * @module @deepseek-ai/dsh-session-search-sqlite/searcher
  */
 
-import type { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync, StatementSync } from 'node:sqlite'
 import { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import type {
   SessionSearchNumberRange,
@@ -102,8 +102,21 @@ function rank(left: SessionMatches, right: SessionMatches): number {
   return right.best.score - left.best.score || right.best.time - left.best.time || left.session.session_key - right.session.session_key
 }
 
+/** A query's candidates in recency order. Rows are absent until the candidate is verified. */
+interface Candidate extends RecencyCursor {
+  rows?: MatchRow[]
+}
+
+/** The most recent incomplete posting search on this connection. */
+interface PendingPostings {
+  readonly key: string
+  readonly through: number
+  readonly candidates: Candidate[]
+}
+
 /** Executes ranked reads; owns no transaction and never writes. */
 export class SessionSearcher {
+  private pending: PendingPostings | undefined
   private query: CompiledQuery | undefined
   private readonly weightByCode: readonly number[]
 
@@ -124,6 +137,7 @@ export class SessionSearcher {
    * @param spec - resolved request.
    * @param query - compiled query.
    * @param predicate - compiled Session predicate.
+   * @param building - retain candidates for the next poll while this index is incomplete.
    * @param preferContent - show a verified body match even when the title ranks higher.
    * @returns a generator of hit batches whose return value says whether more Sessions match.
    */
@@ -131,6 +145,7 @@ export class SessionSearcher {
     spec: ResolvedSessionSearchQuery,
     query: CompiledQuery,
     predicate: CompiledSessionPredicate,
+    building: boolean,
     preferContent = false,
   ): Generator<SessionSearchSessionHit[], boolean> {
     const found = new Map<number, SessionMatches>()
@@ -140,19 +155,27 @@ export class SessionSearcher {
     if (spec.eventFields.length === 0) return yield* this.ranked(found, query, spec.limit)
     const postings = postingsQuery(query)
     if (postings !== undefined) {
-      // Traverse the ordered posting list once, not once per verification window.
-      const { candidateLimit, candidateDepth } = this.config
-      const sql = this.sql.text('search/postings').replaceAll('{{table}}', postings.table)
-      const candidates = this.db.prepare(sql).iterate(postings.match, candidateDepth)
-      const batch: number[] = []
+      const candidates = this.postingCandidates(spec, predicate, postings, building)
+      const batch: Candidate[] = []
       const verify = (): void => {
-        const rows = this.bound(query, () => this.verify(spec, predicate, batch))
-        for (const row of rows) this.collect(found, row, preferContent)
+        const missing = batch.filter(candidate => candidate.rows === undefined)
+        if (missing.length > 0) {
+          const rows = this.bound(query, () => this.verify(spec, predicate, missing.map(candidate => candidate.doc_id)))
+          const verified = new Map<number, MatchRow[]>()
+          for (const candidate of missing) {
+            candidate.rows = []
+            verified.set(candidate.doc_id, candidate.rows)
+          }
+          for (const row of rows) (verified.get(row.doc_id) as MatchRow[]).push(row)
+        }
+        for (const candidate of batch) {
+          for (const row of candidate.rows as MatchRow[]) this.collect(found, row, preferContent)
+        }
         batch.length = 0
       }
       for (const candidate of candidates) {
-        batch.push(readOne(candidate, { doc_id: 'int' }).doc_id)
-        if (batch.length < candidateLimit) continue
+        batch.push(candidate)
+        if (batch.length < this.config.candidateLimit) continue
         verify()
         if (found.size > spec.limit) break
       }
@@ -181,6 +204,41 @@ export class SessionSearcher {
     }
     // The depth bound ended the scan before another Session matched; none is known beyond those sent.
     return false
+  }
+
+  /** Discard verified matches when local writes change existing documents or their Session membership. */
+  invalidatePostings(): void {
+    this.pending = undefined
+  }
+
+  /** Read new postings for one repeated search. Peer writes change data_version; local appends use increasing ids. */
+  private postingCandidates(
+    spec: ResolvedSessionSearchQuery,
+    predicate: CompiledSessionPredicate,
+    postings: Postings,
+    building: boolean,
+  ): Iterable<Candidate> {
+    const sql = this.sql.text('search/postings').replaceAll('{{table}}', postings.table)
+    const statement = this.db.prepare(sql)
+    const depth = this.config.candidateDepth
+    const pending = this.pending
+    this.pending = undefined
+    if (!building) return this.readCandidates(statement.iterate(postings.match, 0, depth))
+    const version = readOne(this.db.prepare('PRAGMA data_version').get(), { data_version: 'int' })
+    const key = JSON.stringify([version, spec.query, spec.eventFields, spec.eventTime, spec.eventSeq, predicate])
+    const previous = pending?.key === key ? pending : undefined
+    const { through } = readOne(this.sql.prepare(this.db, 'search/high-water').get(), { through: 'int' })
+    const added = this.readCandidates(statement.iterate(postings.match, previous?.through ?? 0, depth))
+    const candidates = previous?.candidates ?? []
+    for (const candidate of added) candidates.push(candidate)
+    candidates.sort((a, b) => b.time - a.time || b.doc_id - a.doc_id)
+    if (candidates.length > depth) candidates.length = depth
+    this.pending = { key, through, candidates }
+    return candidates
+  }
+
+  private *readCandidates(rows: ReturnType<StatementSync['iterate']>): Generator<Candidate> {
+    for (const row of rows) yield readOne(row, { doc_id: 'int', time: 'int' })
   }
 
   /**

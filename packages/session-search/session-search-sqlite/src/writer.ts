@@ -69,6 +69,7 @@ export class IndexWriter {
     private readonly sql: SearchSqlFiles,
     private readonly folder: TextFolder,
     private readonly compressFromBytes: number,
+    private readonly invalidatePostings: () => void,
   ) {}
 
   /**
@@ -89,6 +90,8 @@ export class IndexWriter {
    * @param paths - owners and exclusive sequence ends of its history.
    */
   setPaths(sessionKey: number, paths: readonly IndexPath[]): void {
+    // A fork can make existing documents visible in a new Session.
+    if (paths.some(path => path.owner !== sessionKey)) this.invalidatePostings()
     const insert = this.sql.prepare(this.db, 'index/write-path')
     for (const path of paths) runStatement(insert, path.owner, sessionKey, path.endSeq)
     this.refreshTitle(sessionKey)
@@ -132,6 +135,8 @@ export class IndexWriter {
    * @param endSeq - exclusive end, or the rest of the owner when omitted.
    */
   removeDocs(owner: number, fromSeq: number, endSeq = Number.MAX_SAFE_INTEGER): void {
+    // SQLite may reuse a removed rowid, even for an unrelated Session.
+    this.invalidatePostings()
     const removed = readRows(this.sql.prepare(this.db, 'index/removed-docs').all(owner, fromSeq, endSeq),
       { doc_id: 'int', field: 'int' })
     const deletePosting = this.sql.prepare(this.db, 'index/delete-trigrams')

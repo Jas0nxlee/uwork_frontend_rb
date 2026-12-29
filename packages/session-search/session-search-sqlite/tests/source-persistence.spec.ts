@@ -35,7 +35,7 @@ async function indexed(persistence: SessionPersistence, buildSessions: number, i
   })
   const db = await openSearchDatabase(indexPath, 'delete', sql, 5_000)
   onTestFinished(() => { db.close() })
-  const writer = new IndexWriter(db, sql, new TextFolder(), 2048)
+  const writer = new IndexWriter(db, sql, new TextFolder(), 2048, () => {})
   source.attach(db, writer)
   const sessions = (): string[] => readRows(db.prepare('SELECT session_id FROM sessions ORDER BY session_id').all(), { session_id: 'text' })
     .map(row => row.session_id)

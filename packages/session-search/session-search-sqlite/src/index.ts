@@ -323,7 +323,7 @@ export class SqliteSessionSearch extends SessionSearchService {
       progress = await this.ready(signal, !options?.continuation)
       index = await this.acquire()
     } while (progress.index !== undefined && progress.index !== index)
-    const batches = index.searcher.sessions(spec, compiled, predicate, options?.preferContentExcerpt)
+    const batches = index.searcher.sessions(spec, compiled, predicate, !progress.complete, options?.preferContentExcerpt)
     for (;;) {
       assertNotAborted(signal)
       // The stream reads the index lazily between frames; closing may have released it since the last one.
@@ -496,8 +496,8 @@ export class SqliteSessionSearch extends SessionSearchService {
       if (!current()) {
         throw new SessionSearchError('the Session store changed while opening its index; search again', 'SESSION_SEARCH_INDEX_FAILED')
       }
-      const writer = new IndexWriter(db, this.sql, this.folder, compressDocBytes)
       const searcher = new SessionSearcher(db, this.sql, this.resolved, this.folder)
+      const writer = new IndexWriter(db, this.sql, this.folder, compressDocBytes, () => { searcher.invalidatePostings() })
       transaction(db, () => {
         // An index of another store, or with other extraction settings, is rebuilt; an unidentified store keeps a private index.
         const tag = persistence.persistenceId ?? source.instance

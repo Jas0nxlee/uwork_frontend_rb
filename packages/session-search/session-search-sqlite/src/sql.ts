@@ -43,6 +43,7 @@ export const SEARCH_SQL_FILES = [
   'persistence/session-state',
   'search/excerpt',
   'search/header',
+  'search/high-water',
   'search/postings',
   'search/recent',
   'search/titles',
