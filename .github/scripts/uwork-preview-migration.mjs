@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const workspaceId = '00000000-0000-4000-8000-000000000040'
@@ -34,9 +34,9 @@ function installation(root) {
   }
 }
 
-function migrate(previous, candidate) {
+function migrate(previous, candidate, storage) {
   assert.notEqual(previous.archive, candidate.archive, 'Expected two different application packages')
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'uwork-migration-')))
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'uwork-migration-')))
   const home = join(root, 'home')
   const backup = join(root, 'backup')
   try {
@@ -55,7 +55,7 @@ function migrate(previous, candidate) {
       env.SystemDrive = process.env.SystemDrive
     }
     function run(app, phase) {
-      const output = execFileSync(app.executable, ['--expose-internals', script, phase, app.archive], {
+      const output = execFileSync(app.executable, ['--expose-internals', script, phase, app.archive, storage], {
         cwd: root, env, windowsHide: true, timeout: 60_000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
       })
       const result = JSON.parse(output)
@@ -143,15 +143,16 @@ async function check(ctx, workspace, schedule, folder, legacy, phase, load) {
   return project.defaultEnvironmentId
 }
 
-async function fixture(phase, archive) {
+async function fixture(phase, archive, storage) {
   const home = join(process.cwd(), 'home')
   assert.equal(homedir(), home)
   assert.equal(process.env.DSH_DESKTOP_HOME, home)
-  const folder = realpathSync(projectDirectory)
   const version = JSON.parse(readFileSync(join(archive, 'package.json'), 'utf8')).version
   const load = name => import(pathToFileURL(join(archive, 'dsh', 'node_modules', '@deepseek-ai', name, 'lib', 'index.js')))
   const { Context } = await load('cordis')
   const workspace = await load('dsh-workspace')
+  // On Windows the runner's temporary path can use a short name. Seed the same path the registry stores.
+  const folder = await workspace.realpathNormalize(resolve(projectDirectory))
   const schedule = await load('dsh-schedule')
   const session = await load('dsh-session')
   const domainVersion = workspace.workspaceDomainSpec.version
@@ -164,7 +165,13 @@ async function fixture(phase, archive) {
     await ctx.plugin((await load('dsh-storage')).default)
     await ctx.plugin(await load('dsh-storage-json'), { root: join(home, 'storages') })
     await ctx.plugin(await load('dsh-storage-domain'), { backend: 'json' })
-    await ctx.plugin(await load('dsh-session-persistence-jsonl'), { root: join(home, 'sessions') })
+    const root = join(home, 'sessions')
+    if (storage === 'sqlite') {
+      await ctx.plugin(await load('dsh-session-persistence-sqlite'), { root, recovery: 'report' })
+    } else {
+      assert.equal(storage, 'jsonl')
+      await ctx.plugin(await load('dsh-session-persistence-jsonl'), { root })
+    }
     if (phase === 'seed') {
       await seed(ctx, workspace, schedule, folder, legacy, session.SESSION_FORMAT_VERSION)
     } else {
@@ -187,8 +194,11 @@ async function fixture(phase, archive) {
 }
 
 if (process.versions.electron) {
-  await fixture(process.argv[2], process.argv[3])
+  await fixture(process.argv[2], process.argv[3], process.argv[4])
 } else {
   assert.equal(process.argv.length, 4, 'Usage: node uwork-preview-migration.mjs <previous root> <candidate root>')
-  migrate(installation(process.argv[2]), installation(process.argv[3]))
+  for (const storage of ['jsonl', 'sqlite']) {
+    console.log('Checking packaged session storage', storage)
+    migrate(installation(process.argv[2]), installation(process.argv[3]), storage)
+  }
 }
