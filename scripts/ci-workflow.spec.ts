@@ -935,7 +935,7 @@ describe('CI workflow', () => {
     for (const [file, expected, jobs] of [
       ['ci.yml', 'ubuntu-24.04', ['node-24', 'node-24-coverage', 'node-24-coverage-report',
         'node-24-lint', 'node-24-build', 'node-24-consumers', 'node-24-web-snapshot']],
-      ['ci-windows.yml', 'windows-2025', ['windows-publisher', 'windows-native-tests', 'windows-build', 'windows-coverage']],
+      ['ci-windows.yml', 'windows-2025', ['windows-publisher', 'windows-native-tests', 'windows-build', 'windows-coverage', 'windows-coverage-report']],
     ] as const) {
       const workflow = loadWorkflow(`.github/workflows/${file}`)
       for (const name of jobs) expect(evaluateRunsOn(workflowJob(workflow, name)['runs-on'], fork), name).toBe(expected)
