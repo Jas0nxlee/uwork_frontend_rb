@@ -1,0 +1,67 @@
+name: UWork native regression checks
+on:
+  push:
+    branches: ['codex/uwork-rc1-race-check-1229']
+permissions:
+  contents: read
+env:
+  DSH_TELEMETRY_DISABLED: '1'
+  DSH_SNAPSHOT: replay
+  DSH_COVERAGE_TEST_TIMEOUT_MS: '90000'
+  UWORK_VERSION: '0.4.0-rc.1.20261229.4'
+jobs:
+  compare:
+    if: github.repository == 'Jas0nxlee/uwork_frontend_rb'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            node: '24.24.0'
+            suffix: win-x64-unsigned.exe
+          - runner: ubuntu-24.04
+            node: '24.22.3'
+            suffix: linux-x64-unsigned.AppImage
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 8
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5.0.0
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Check source identity and runner versions
+        run: |
+          git version
+          node --version
+          git diff --exit-code 52cf8a1b6b6af074db85893d9c6eb2d56128a697 HEAD -- packages/ptc-runtime/ptc-runtime-node/src packages/deliverables/workspace-changes/src
+      - name: Install the locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Reproduce old failures and compare the patched fixtures
+        run: node .github/diagnostics/controlled.mjs
+      - name: Run the two affected packages under V8 coverage
+        if: always() && !cancelled()
+        env:
+          DSH_COVERAGE_PARTITION_MODE: '1'
+        run: >-
+          pnpm exec vitest run --coverage --coverage.reportsDirectory=coverage/uwork-focused
+          packages/ptc-runtime/ptc-runtime-node/tests
+          packages/deliverables/workspace-changes/tests
+      - name: Fetch the published installer for a read-only comparison
+        if: always() && !cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release download uwork-v0.4.0-rc.1.20261229.4
+          --repo Jas0nxlee/uwork_frontend_rb
+          --pattern uwork-next-0.4.0-rc.1.20261229.4-${{ matrix.suffix }}
+          --dir .artifacts/diagnose
+      - name: Check isolated behavior of the published application
+        if: always() && !cancelled()
+        run: node .github/diagnostics/installed.mjs
+      - name: Verify tests and product sources were restored
+        if: always() && !cancelled()
+        run: git diff --exit-code 61eb849fe408444c7e842ea4188f028b51b76efa -- packages
