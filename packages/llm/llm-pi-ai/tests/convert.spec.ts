@@ -6,6 +6,7 @@ import type { ContentBlock, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { AssistantMessage, AssistantMessageEvent, Usage } from '@earendil-works/pi-ai'
 import { transformMessages } from '@earendil-works/pi-ai/api/transform-messages'
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all'
+import { calculateContextTokens } from '@earendil-works/pi-ai/utils/estimate'
 import { toPiContext } from '../src/context.ts'
 import { toPiReplayState } from '../src/replay.ts'
 import { mapStopReason, mapUsage, toStreamChunks } from '../src/stream.ts'
@@ -508,6 +509,102 @@ describe('toPiContext', () => {
     expect(context.messages[0]).not.toHaveProperty('providerThinkingLevel')
   })
 
+  it('records and restores the provider usage that anchors pi-ai context estimates', () => {
+    const state = toPiReplayState(assistant({
+      content: [{ type: 'text', text: 'done' }],
+      usage: usage(60, 20, 30, 10),
+    }))
+    expect(state).toEqual({
+      response: {
+        kind: 'pi-ai',
+        version: 2,
+        api: 'openai-completions',
+        provider: 'deepseek',
+        model: 'deepseek-v4-flash',
+        stopReason: 'stop',
+        usage: { input: 60, output: 20, cacheRead: 30, cacheWrite: 10, totalTokens: 120 },
+      },
+      blocks: [{ type: 'text' }],
+    })
+    const replayState: unknown = JSON.parse(JSON.stringify(state))
+    const onDegrade = vi.fn()
+    const context = toPiContext({
+      provider: 'deepseek',
+      model: 'deepseek-v4-flash',
+      messages: [createMessage({
+        role: 'assistant',
+        content: [{ type: 'text', text: 'done' }],
+        source: { kind: 'model', provider: 'deepseek', model: 'deepseek-v4-flash', replayState },
+      })],
+    }, undefined, onDegrade)
+    expect(onDegrade).not.toHaveBeenCalled()
+    expect((context.messages[0] as AssistantMessage).usage).toEqual({
+      input: 60,
+      output: 20,
+      cacheRead: 30,
+      cacheWrite: 10,
+      totalTokens: 120,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    })
+  })
+
+  it('replays zero usage for a legacy replay state without usage counts', () => {
+    const replayState = {
+      response: validResponse,
+      blocks: [{ type: 'text' }],
+    }
+    const onDegrade = vi.fn()
+    const context = toPiContext({
+      provider: 'deepseek',
+      model: 'deepseek-v4-flash',
+      messages: [createMessage({
+        role: 'assistant',
+        content: [{ type: 'text', text: 'done' }],
+        source: { kind: 'model', provider: 'deepseek', model: 'deepseek-v4-flash', replayState },
+      })],
+    }, undefined, onDegrade)
+    expect(onDegrade).not.toHaveBeenCalled()
+    expect((context.messages[0] as AssistantMessage).usage).toEqual(usage())
+  })
+
+  it('replays usage counts that reproduce the original pi-ai context total', () => {
+    const original = usage(60, 20, 30, 10)
+    const state = toPiReplayState(assistant({ content: [{ type: 'text', text: 'done' }], usage: original }))
+    const replayState: unknown = JSON.parse(JSON.stringify(state))
+    const context = toPiContext({
+      provider: 'deepseek',
+      model: 'deepseek-v4-flash',
+      messages: [createMessage({
+        role: 'assistant',
+        content: [{ type: 'text', text: 'done' }],
+        source: { kind: 'model', provider: 'deepseek', model: 'deepseek-v4-flash', replayState },
+      })],
+    })
+    const restored = (context.messages[0] as AssistantMessage).usage
+    expect(calculateContextTokens(restored)).toBe(calculateContextTokens(original))
+    expect(calculateContextTokens(restored)).toBe(120)
+  })
+
+  it('records no usage when any provider count cannot be persisted', () => {
+    for (const malformed of [
+      { ...usage(10, 5), input: -1 },
+      { ...usage(10, 5), output: 1.5 },
+      { ...usage(10, 5), cacheRead: Number.POSITIVE_INFINITY },
+      { ...usage(10, 5), totalTokens: Number.MAX_SAFE_INTEGER + 1 },
+    ]) {
+      const state = toPiReplayState(assistant({ content: [{ type: 'text', text: 'done' }], usage: malformed }))
+      expect(state.response).not.toHaveProperty('usage')
+    }
+    // A reported total keeps the anchor even when the fields alone hold no context count.
+    const totalOnly = toPiReplayState(assistant({
+      content: [{ type: 'text', text: 'done' }],
+      usage: { ...usage(0, 0), totalTokens: 7 },
+    }))
+    expect(totalOnly.response).toMatchObject({
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 7 },
+    })
+  })
+
   it('degrades unsupported replay-state versions to provider-neutral history', () => {
     const onDegrade = vi.fn()
     const context = toPiContext({
@@ -671,6 +768,25 @@ describe('toPiContext', () => {
     ['non-string provider thinking level', { ...validReplay, response: { ...validResponse, providerThinkingLevel: 1 } }, 'providerThinkingLevel must be a string'],
     ['null provider thinking level', { ...validReplay, response: { ...validResponse, providerThinkingLevel: null } }, 'providerThinkingLevel must be a string'],
     ['non-string prefix digest', { ...validReplay, response: { ...validResponse, prefixDigest: 1 } }, 'prefixDigest must be a string'],
+    ['null usage', { ...validReplay, response: { ...validResponse, usage: null } }, 'usage must be an object'],
+    ['array usage', { ...validReplay, response: { ...validResponse, usage: [] } }, 'usage must be an object'],
+    ['number usage', { ...validReplay, response: { ...validResponse, usage: 1 } }, 'usage must be an object'],
+    ['negative usage input', {
+      ...validReplay,
+      response: { ...validResponse, usage: { input: -1, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 } },
+    }, 'usage input must be a non-negative safe integer'],
+    ['fractional usage output', {
+      ...validReplay,
+      response: { ...validResponse, usage: { input: 0, output: 1.5, cacheRead: 0, cacheWrite: 0, totalTokens: 0 } },
+    }, 'usage output must be a non-negative safe integer'],
+    ['missing usage cache read', {
+      ...validReplay,
+      response: { ...validResponse, usage: { input: 0, output: 0, cacheWrite: 0, totalTokens: 0 } },
+    }, 'usage cacheRead must be a non-negative safe integer'],
+    ['unsafe usage total', {
+      ...validReplay,
+      response: { ...validResponse, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: Number.MAX_SAFE_INTEGER + 1 } },
+    }, 'usage totalTokens must be a non-negative safe integer'],
     ['missing blocks', { response: validResponse }, 'blocks must be an array'],
     ['non-array blocks', { ...validReplay, blocks: 'text' }, 'blocks must be an array'],
     ['number block', { ...validReplay, blocks: [1] }, 'block 0 must be an object'],
@@ -758,6 +874,7 @@ describe('toStreamChunks', () => {
             provider: 'deepseek',
             model: 'deepseek-v4-flash',
             stopReason: 'stop',
+            usage: { input: 3, output: 2, cacheRead: 0, cacheWrite: 0, totalTokens: 5 },
           },
           blocks: [{ type: 'text' }],
         },

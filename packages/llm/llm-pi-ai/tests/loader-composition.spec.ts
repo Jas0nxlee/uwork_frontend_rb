@@ -219,6 +219,7 @@ describe('llm-pi-ai real dormant composition', () => {
           provider: 'deepseek',
           model: 'deepseek-flash',
           stopReason: 'length',
+          usage: { input: 3, output: 4, cacheRead: 0, cacheWrite: 0, totalTokens: 7 },
         },
         blocks: [{ type: 'text' }],
       },
