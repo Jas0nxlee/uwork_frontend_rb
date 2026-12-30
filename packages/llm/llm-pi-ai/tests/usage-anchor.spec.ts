@@ -86,6 +86,12 @@ interface UsageCounts {
   totalTokens: number
 }
 
+function replayBlockType(type: ContentBlock['type']): 'text' | 'reasoning' | 'tool-call' {
+  if (type === 'reasoning') return 'reasoning'
+  if (type === 'tool-call') return 'tool-call'
+  return 'text'
+}
+
 /** One historical assistant message with an optional recorded usage anchor. */
 function historicalAssistant(
   model: string,
@@ -108,7 +114,7 @@ function historicalAssistant(
           stopReason,
           ...usage === undefined ? {} : { usage },
         },
-        blocks: content.map(block => ({ type: block.type === 'reasoning' ? 'reasoning' : block.type === 'tool-call' ? 'tool-call' : 'text' })),
+        blocks: content.map(block => ({ type: replayBlockType(block.type) })),
       },
     },
   })
