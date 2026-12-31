@@ -96,7 +96,8 @@ export async function employeeFixture(issuer = 'https://issuer.uwork.example.com
         const { model } = request
         const reply = replies.shift()
         const low = reply !== 'wait' && reply?.expectLowEffort
-        expect(request.reasoning_effort).toBe(low ? 'low' : model === 'synthetic-model' ? 'high' : 'xhigh')
+        const chatEffort = model === 'synthetic-model' ? 'high' : 'xhigh'
+        expect(request.reasoning_effort).toBe(low ? 'low' : chatEffort)
         expect(request.thinking).toEqual(model === 'synthetic-model' ? { type: 'enabled' } : undefined)
         requestedModels.push(model)
         requests.push(request)

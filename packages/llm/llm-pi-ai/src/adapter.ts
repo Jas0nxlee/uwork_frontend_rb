@@ -507,12 +507,13 @@ export class PiAiAdapter extends LlmAdapter {
       }
       // streamSimple prices replayed thinking again, even when the endpoint excludes it from input usage.
       const { reasoning: effort, ...common } = streamOptions
+      const effortOptions = effort === undefined ? {} : { reasoningEffort: effort }
       const events = runtimeCap === undefined
         ? snapshot.models.streamSimple(model, context, streamOptions)
         : snapshot.models.stream(model as Model<'openai-completions'>, context, {
           ...common,
           maxTokens: runtimeCap,
-          ...effort === undefined ? {} : { reasoningEffort: effort },
+          ...effortOptions,
         })
       const chunks = toStreamChunks(events, model.contextWindow, upstream, model.id, digest, () => lastResponse)
       const iterator = chunks[Symbol.asyncIterator]()
