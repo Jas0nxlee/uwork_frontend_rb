@@ -914,6 +914,8 @@ The synchronous `llm-pi-ai/discovery-signal` waterfall authorizes a model-discov
 
 The synchronous `llm-pi-ai/request-signal` waterfall runs before credential resolution for a captured inference route. Its optional lifetime signal composes with caller cancellation; see the [adapter contract](../../packages/llm/llm-pi-ai/README.md#request-headers).
 
+The synchronous `llm-pi-ai/chat-completions-policy` waterfall returns a `PiAiChatCompletionsPolicy` for the authorized call. It selects output fitting and optional reasoning effort using only [route metadata](../../packages/llm/llm-pi-ai/README.md#request-headers).
+
 `PiAiRequestHeaderContext` contains the prepared call's provider, model, resolved model `baseURL`, and optional Session id and auxiliary purpose. It is immutable, contains no messages or authentication fields, and accompanies a request-owned `Headers` object in the synchronous `llm-pi-ai/request-headers` waterfall. The [adapter's request-header documentation](../../packages/llm/llm-pi-ai/README.md#request-headers) defines contribution ownership, attribution precedence, and failure behavior. This extension point is specific to pi-ai inference requests.
 
 ## Pi-ai provider rows
@@ -1496,6 +1498,25 @@ Source: [`packages/llm/llm/src/index.ts`](../../packages/llm/llm/src/index.ts)
 <a id="llm-pi-ai-events"></a>
 
 ### `llm-pi-ai/*` events
+
+<a id="llm-pi-aichat-completions-policy--waterfall"></a>
+
+#### `llm-pi-ai/chat-completions-policy` — waterfall
+
+Select Chat Completions controls after route authorization and before credential lookup.
+
+```ts cordis-catalog
+/**
+ * Select Chat Completions controls after route authorization and before credential lookup.
+ * @mode waterfall
+ * @param request - Captured route and auxiliary request purpose.
+ * @param next - Collect controls from the remaining listeners.
+ * @returns Controls for this call. An empty result retains pi-ai defaults.
+ */
+'llm-pi-ai/chat-completions-policy'(request: PiAiRequestHeaderContext, next: () => PiAiChatCompletionsPolicy): PiAiChatCompletionsPolicy
+```
+
+Source: [`packages/llm/llm-pi-ai/src/index.ts`](../../packages/llm/llm-pi-ai/src/index.ts)
 
 <a id="llm-pi-aidiscovery-signal--waterfall"></a>
 

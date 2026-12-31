@@ -100,6 +100,8 @@ export class UworkModelProvisioning extends TypertRemoteService {
     supportsTools: z.boolean().required(), supportsReasoning: z.boolean().required(),
     reasoningLevels: z.array(z.union(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])).required(),
     thinkingFormat: z.const('deepseek'),
+    useRuntimeOutputCap: z.boolean(),
+    compactionReasoningEffort: z.union(['minimal', 'low', 'medium', 'high', 'xhigh', 'max']),
   })).default([]),
   legacyTextCatalog: z.union([z.object({ modelIds: z.array(z.string().required()).required(),
     contextWindow: z.natural().min(1).max(2147483647).required(), maxOutputTokens: z.natural().min(1).max(2147483647).required() }),
@@ -136,6 +138,8 @@ export class UworkModelProvisioning extends TypertRemoteService {
       || catalog.some(model => model.id.trim() === '' || model.id.trim() !== model.id
         || (model.maxOutputTokens ?? 0) >= (model.contextWindow ?? 0)
         || !model.inputModalities?.includes('text')
+        || (model.compactionReasoningEffort !== undefined
+          && (!model.supportsReasoning || !model.reasoningLevels?.includes(model.compactionReasoningEffort)))
         || (model.supportsReasoning && !model.reasoningLevels?.length))) {
       throw new ProvisioningError('INVALID_INPUT', 'Invalid enterprise model capability catalog')
     }
@@ -267,6 +271,17 @@ export class UworkModelProvisioning extends TypertRemoteService {
       const own = this.transaction.requestSignal(request.provider, request.model, request.baseURL, user?.providers?.[request.provider])
       const inherited = next()
       return own && inherited ? AbortSignal.any([own, inherited]) : own ?? inherited
+    }))
+    ctx.effect(() => ctx.on('llm-pi-ai/chat-completions-policy', (request, next) => {
+      const inherited = next()
+      if (request.provider !== this.transaction.activeProvider) return inherited
+      const entry = catalog.find(model => model.id === request.model)
+      const effort = request.purpose === 'compaction' ? entry?.compactionReasoningEffort : undefined
+      return {
+        ...inherited,
+        ...entry?.useRuntimeOutputCap ? { useRuntimeOutputCap: true } : {},
+        ...effort === undefined ? {} : { reasoningEffort: effort },
+      }
     }))
     ctx.effect(() => ctx.on('llm-pi-ai/discovery-signal', (request, next) => {
       if (request.provider?.startsWith('uwork-')) {

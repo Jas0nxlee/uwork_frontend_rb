@@ -589,8 +589,28 @@ it.each([
   [catalogModel, catalogModel], [{ ...catalogModel, id: ' ' }], [{ ...catalogModel, id: 'm ' }],
   [{ ...catalogModel, maxOutputTokens: catalogModel.contextWindow }],
   [{ ...catalogModel, inputModalities: ['image' as const] }], [{ ...catalogModel, reasoningLevels: [] }],
+  [{ ...catalogModel, compactionReasoningEffort: 'max' as const }],
+  [{ ...catalogModel, supportsReasoning: false, compactionReasoningEffort: 'low' as const }],
 ])('rejects inconsistent enterprise model declarations at plugin startup: %j', async (...modelCatalog) => {
   await expect(fixture({ catalogs: { modelCatalog } })).rejects.toThrow('Invalid enterprise model capability catalog')
+})
+
+it('applies the catalog output cap and checkpoint effort only on the active enterprise route', async () => {
+  const f = await fixture({ catalogs: { modelCatalog: [
+    { ...catalogModel, useRuntimeOutputCap: true, compactionReasoningEffort: 'low' },
+  ] } })
+  const request = { provider: 'uwork-gen', model: 'm', baseURL: 'https://gateway.example/v1' }
+  const policy = (change: Partial<typeof request> & { purpose?: string } = {}) =>
+    f.ctx.waterfall('llm-pi-ai/chat-completions-policy', { ...request, ...change }, () => ({}))
+  expect(policy()).toEqual({})
+  await f.ctx.uworkModelProvisioning.provision(input())
+  expect(policy()).toEqual({ useRuntimeOutputCap: true })
+  expect(policy({ purpose: 'compaction' })).toEqual({ useRuntimeOutputCap: true, reasoningEffort: 'low' })
+  expect(policy({ purpose: 'title' })).toEqual({ useRuntimeOutputCap: true })
+  expect(policy({ provider: 'personal' })).toEqual({})
+  expect(policy({ model: 'other' })).toEqual({})
+  f.ctx.uworkModelProvisioning.revoke()
+  expect(policy({ purpose: 'compaction' })).toEqual({})
 })
 
 it('applies a configured model declaration when the authorized endpoint returns only an ID', async () => {

@@ -914,6 +914,8 @@ interface LlmCallConfigAdapterDefaults {
 
 同步 `llm-pi-ai/request-signal` waterfall 在解析凭据前处理已捕获的推理路由。可选生命周期 signal 与调用方取消组合；参见[适配器约定](../../packages/llm/llm-pi-ai/README.zh.md#request-headers)。
 
+同步 `llm-pi-ai/chat-completions-policy` waterfall 为已授权的调用返回 `PiAiChatCompletionsPolicy`，仅根据[路由元数据](../../packages/llm/llm-pi-ai/README.zh.md#request-headers)选择输出额度的计算方式和可选的思考档位。
+
 `PiAiRequestHeaderContext` 包含已准备调用的 provider、model、解析后的模型 `baseURL`，以及可选 Session id 和辅助用途。它不可变且不含消息或认证字段，与本次请求独有的 `Headers` 一起传入同步的 `llm-pi-ai/request-headers` waterfall。[适配器的请求头文档](../../packages/llm/llm-pi-ai/README.zh.md#request-headers)定义贡献的所有权、应用标识的优先级与失败行为。此扩展点仅适用于 pi-ai 推理请求。
 
 ## Pi-ai 提供方条目
@@ -1496,6 +1498,25 @@ Source: [`packages/llm/llm/src/index.ts`](../../packages/llm/llm/src/index.ts)
 <a id="llm-pi-ai-events"></a>
 
 ### `llm-pi-ai/*` events
+
+<a id="llm-pi-aichat-completions-policy--waterfall"></a>
+
+#### `llm-pi-ai/chat-completions-policy` — waterfall
+
+Select Chat Completions controls after route authorization and before credential lookup.
+
+```ts cordis-catalog
+/**
+ * Select Chat Completions controls after route authorization and before credential lookup.
+ * @mode waterfall
+ * @param request - Captured route and auxiliary request purpose.
+ * @param next - Collect controls from the remaining listeners.
+ * @returns Controls for this call. An empty result retains pi-ai defaults.
+ */
+'llm-pi-ai/chat-completions-policy'(request: PiAiRequestHeaderContext, next: () => PiAiChatCompletionsPolicy): PiAiChatCompletionsPolicy
+```
+
+Source: [`packages/llm/llm-pi-ai/src/index.ts`](../../packages/llm/llm-pi-ai/src/index.ts)
 
 <a id="llm-pi-aidiscovery-signal--waterfall"></a>
 

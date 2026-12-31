@@ -3293,6 +3293,45 @@ describe('built-in conversation node Definitions', () => {
     expect(assistantText(turn, turn.data.get('turn-tail')!.closing!)).toBe('abcdef')
   })
 
+  it.each([
+    { name: 'no blocks', content: [], continued: true, empty: true },
+    { name: 'whitespace', content: [{ type: 'text', text: '  \n' }], continued: true, empty: true },
+    { name: 'only reasoning', content: [{ type: 'reasoning', text: 'thinking' }], continued: true, empty: true },
+    { name: 'a partial answer', content: [{ type: 'text', text: 'partial' }], continued: true, empty: false },
+    { name: 'unrelated progress', content: [{ type: 'text', text: 'working' }], continued: false, empty: true },
+  ])('recognizes an empty final segment after $name on replay, append and prepend', ({ content, continued, empty }) => {
+    const entries = [
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'step/start', { turn: 1, step: 1 }),
+      at(3, 'assistant/message', {
+        turn: 1, step: 1, message: { ...assistantMessage('a1', ''), content },
+      }, { surfaceOp: 'append' }),
+      at(4, 'step/end', { turn: 1, step: 1 }),
+      at(5, 'step/start', { turn: 1, step: 2 }),
+      at(6, 'user/message', {
+        ...textMessage('input', 'Next step'), source: { kind: continued ? 'output-continuation' : 'user' },
+      }, { surfaceOp: 'append' }),
+      at(7, 'assistant/message', {
+        turn: 1, step: 2, message: { ...assistantMessage('a2', ''), content: [] },
+      }, { surfaceOp: 'append' }),
+      at(8, 'step/end', { turn: 1, step: 2 }),
+      at(9, 'turn/end', { turn: 1, reason: { kind: 'max-tokens' } }),
+    ]
+    const notice = (value: ConversationNodeAssembler) => node(snapshot(value), 'turn-max-tokens')?.data
+    const live = assembler(entries.slice(0, 4))
+    for (const entry of entries.slice(4)) live.append(entry)
+    live.flush()
+    const paged = assembler(entries.slice(4), true)
+    if (continued) expect(notice(paged)).not.toHaveProperty('emptyReply')
+    paged.prepend(entries.slice(0, 4), false)
+    paged.flush()
+    for (const result of [assembler(entries), live, paged]) {
+      expect(notice(result)).toMatchObject({ turn: 1, step: 2 })
+      if (empty) expect(notice(result)).toHaveProperty('emptyReply', true)
+      else expect(notice(result)).not.toHaveProperty('emptyReply')
+    }
+  })
+
   it('materializes a max-tokens notice and keeps completed and error turns clean', () => {
     const value = assembler([
       at(1, 'turn/start', { turn: 1 }),
@@ -3305,6 +3344,7 @@ describe('built-in conversation node Definitions', () => {
     ])
     const notice = node(snapshot(value), 'turn-max-tokens')
     expect(notice?.data).toMatchObject({ kind: 'turn-max-tokens', seq: 5, turn: 1, step: 1 })
+    expect(notice?.data).not.toHaveProperty('emptyReply')
     expect(node(snapshot(value), 'turn-error')).toBeUndefined()
     // The tail stays the turn's last node so its branch action survives; the
     // notice slots between the truncated closing Assistant and the tail.
@@ -3335,6 +3375,7 @@ describe('built-in conversation node Definitions', () => {
     ], true)
     const notice = node(snapshot(value), 'turn-max-tokens')
     expect(notice?.data).toMatchObject({ kind: 'turn-max-tokens', seq: 9, turn: 3 })
+    expect(notice?.data).not.toHaveProperty('emptyReply')
   })
 
   it('pins the max-tokens Definition edges the engine cannot reach', () => {

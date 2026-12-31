@@ -472,21 +472,22 @@ function ContinueReply({
   )
 }
 
-/** Only the latest truncated turn of a writable conversation offers another prompt. */
+/** The latest writable cutoff offers a prompt unless the reply is known to be empty. */
 export const TurnMaxTokensNodeView = memo(function TurnMaxTokensNodeView(props: MaxTokensProps) {
   const { node, t, useSession, useProjection, useAccess } = props
   const allowed = useAccess('session/prompt')
   const writable = useSession(session => session.openState === 'open' && !session.removed && session.subagent === null)
   const latest = useProjection('turnOutline', turns => turns?.at(-1)?.turn === node.data.turn)
-  const canContinue = latest && allowed && writable
+  const showHint = latest && allowed && writable
+  const hint = node.data.emptyReply ? 'message.maxTokens.empty' : 'message.maxTokens.hint'
   return (
     <div className={css.turnErrorRow}>
       <StateDot state="warning" className={css.turnErrorDot} />
       <div className={css.turnErrorCopy} role="status">
         <span className={css.maxTokensTitle}>{t('message.maxTokens')}</span>
-        {canContinue && <span className={css.turnErrorMessage}>{t('message.maxTokens.hint')}</span>}
+        {showHint && <span className={css.turnErrorMessage}>{t(hint)}</span>}
       </div>
-      {canContinue && <ContinueReply {...props} />}
+      {showHint && !node.data.emptyReply && <ContinueReply {...props} />}
     </div>
   )
 })

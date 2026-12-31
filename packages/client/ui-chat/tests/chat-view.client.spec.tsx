@@ -2832,6 +2832,15 @@ describe('ChatView', () => {
     expect(view.queryByRole('alert')).toBeNull()
   })
 
+  it('suggests a smaller task or another model when the cutoff left no reply to continue', () => {
+    const notice: ChatNode<'turn-max-tokens'>['data'] = { ...turnMaxTokens(3), emptyReply: true }
+    const h = makeHarness({ nodes: [user(1, 'try'), notice] })
+    h.setOutline([{ turn: 1, seq: 1, prompt: 'try', response: '' }])
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByRole('status').textContent).toBe('已达到输出上限未返回正文，请缩小任务范围或切换模型后重试')
+    expect(view.queryByRole('button', { name: '继续生成' })).toBeNull()
+  })
+
   it('continues the latest truncated answer through the composer and preserves drafts', async () => {
     const h = makeHarness({ nodes: [user(1, 'try'), assistant(2, 'truncated'), turnMaxTokens(3)] })
     h.setOutline([{ turn: 1, seq: 1, prompt: 'try', response: 'truncated' }])

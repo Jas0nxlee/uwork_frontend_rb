@@ -35,6 +35,7 @@ export const phoneCopy = {
   locale: 'zh-CN',
   continuing: '已达到单次输出上限，正在自动续写…',
   outputLimit: '已达到输出上限，发送“继续”可让模型接着输出',
+  outputLimitNoText: '已达到输出上限，未返回正文，请缩小任务范围或在电脑上切换模型后重试',
   partialReply: '手机仅显示部分回复，请在电脑上查看完整内容',
 } as const
 /** Direct chats share one mobile assistant channel, including existing expert chats. */

@@ -1504,6 +1504,36 @@ describe('agent loop', () => {
       expect(endings).toEqual([{ kind: 'max-tokens' }, { kind: 'completed' }])
     })
 
+    it.each<[string, StreamChunk[]]>([
+      ['empty', []],
+      ['whitespace', [{ type: 'text-delta', index: 0, text: ' \n\t' }]],
+      ['reasoning only', [{ type: 'reasoning-delta', index: 0, text: 'thinking' }]],
+      ['unfinished tool call', toolCallResponse('cut', 'echo', {}).slice(0, -2)],
+    ])('stops after one unsuccessful recovery from a cutoff without reply text (%s)', async (_name, chunks) => {
+      const cutoff: StreamChunk[] = [...chunks, { type: 'finish', reason: { kind: 'max-tokens' } }]
+      const { agent, adapter, endings } = await setup([cutoff, cutoff, textResponse('new answer')])
+      send(agent, 'start')
+      await agent.whenIdle()
+      expect(adapter.requests).toHaveLength(2)
+      expect(endings).toEqual([{ kind: 'max-tokens' }])
+      expect(agent.session.snapshotEvents().filter(event => event.type === 'assistant/message')).toHaveLength(2)
+      expect(agent.session.snapshotEvents().some(event => event.type === 'tool/call')).toBe(false)
+      send(agent, 'summarize only')
+      await agent.whenIdle()
+      expect(endings).toEqual([{ kind: 'max-tokens' }, { kind: 'completed' }])
+      expect(adapter.requests).toHaveLength(3)
+    })
+
+    it('allows recovery again after a continuation returns reply text', async () => {
+      const { agent, adapter, endings } = await setup([
+        maxTokensResponse(''), maxTokensResponse('part'), maxTokensResponse(''), textResponse('end'),
+      ])
+      send(agent, 'start')
+      await agent.whenIdle()
+      expect(adapter.requests).toHaveLength(4)
+      expect(endings).toEqual([{ kind: 'completed' }])
+    })
+
     it('does not continue a normal response to fresh steering after a cutoff', async () => {
       const { agent, adapter, endings, ctx } = await setup([maxTokensResponse('cut'), textResponse('replacement')])
       ctx.on('agent/turn-stopping', () => {

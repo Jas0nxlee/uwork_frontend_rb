@@ -190,6 +190,8 @@ Config 更新严格验证发生变化的 provider。初始加载将已存储的�
 
 同步 `llm-pi-ai/request-signal` waterfall 在解析凭据前授权已捕获的路由。返回路由生命周期 signal，可在撤权时取消附件准备和原生推理；匹配路由时与 `next()` 的结果组合，无关路由返回 `next()`。抛出异常会在访问凭据前拒绝请求。调用方取消仍然有效。
 
+对于 OpenAI Chat Completions，路由授权后会执行同步的 `llm-pi-ai/chat-completions-policy` waterfall。监听器须调用 `next()` 并保留无关选项，可为本次请求指定模型支持的 `reasoningEffort`。启用 `useRuntimeOutputCap` 且模型明确配置了输出上限时，适配器取该上限与运行时按上下文调整后的额度中较小的值，通过 `Models.stream` 发送。这样可避免 SDK 再次估算时计入端点未计费为输入的历史思考。其他请求仍由 SDK 调整额度。
+
 插件可通过同步的 `llm-pi-ai/request-headers` waterfall 贡献模型不可见的传输元数据。每次推理调用提供不可变的路由元数据（`PiAiRequestHeaderContext`）和从 profile 标头复制出的独立 `Headers`；配置名称仅大小写不同时，以最后一个条目为准。端点来自已准备的模型，因此并发调用与配置变更不会交换请求头状态。监听器修改该副本、调用 `next()`，并在返回时释放对它的引用；所属插件卸载时，`ctx.on()` 会移除注册。Harness 的应用标识在所有贡献器之后写入，pi-ai 接收独立的标头记录。
 
 该事件覆盖有无 Session id 的推理调用及辅助调用，不用于模型发现。贡献器异常或无效 HTTP 标头会在推理发送前以 `REQUEST_HEADERS` 使调用失败，不发送部分准备好的请求。失败信息包含 provider 和贡献器的顶层错误消息，该消息必须排除凭据与标头值。原生标头校验可能在 `TypeError` 中回显值，因此 TypeError 详情与非 Error 抛出值改用安全的排查提示；嵌套 cause 仍附在抛出的错误上，但不会复制到公开失败信息中。贡献不会改变消息、工具 schema 或 Session 日志。直接使用 `PiAiAdapter` 的调用方可提供等效的 `prepareHeaders` 回调。

@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 
 from deepseek_harness import DeepSeekHarness, Notification
-import test_commands_runtime as runtime_helpers
 from test_commands_runtime import _Completion, _ModelServer, _dsh_bin, _of_type, _read_events
 
 
@@ -31,15 +30,8 @@ def test_plan_example_reports_truncation_and_accepts_explicit_dismissal(
         "- id: session-persistence-jsonl\n  config:\n    root: " + json.dumps(str(logs))
         + "\n    compression: none\n", encoding="utf-8",
     )
-    completion = (_Completion("PARTIAL_PLAN") if outcome == "max-tokens"
+    completion = (_Completion("PARTIAL_PLAN", truncated=True) if outcome == "max-tokens"
                   else _Completion("", tool_call=("exit_plan_mode", {"plan": _PLAN})))
-    if outcome == "max-tokens":
-        response = runtime_helpers._messages_response
-
-        def truncated_response(*args: object) -> bytes:
-            return response(*args).replace(b'"stop_reason": "end_turn"', b'"stop_reason": "max_tokens"')
-
-        monkeypatch.setattr(runtime_helpers, "_messages_response", truncated_response)
     terminal_input = tmp_path / "stdin.txt"
     terminal_input.write_text("d\n", encoding="utf-8")
     monkeypatch.setenv("DSH_TELEMETRY_DISABLED", "1")

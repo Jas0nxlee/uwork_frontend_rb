@@ -35,7 +35,8 @@ function textOf(blocks: readonly unknown[]): string {
 
 /**
  * Select human turns and visible text. Continued segments share the original reply id.
- * Phone status rows belong to the display only and never enter model history.
+ * Output-limit guidance uses the last joined reply after filtering. A page without
+ * that reply keeps the manual continuation hint. Status rows never enter model history.
  * @param records - A message-aligned page for one authorized direct Session.
  * @returns Sanitized, sequence-addressed display messages.
  */
@@ -44,13 +45,13 @@ export function phoneHistory(records: readonly SessionHistoryRecord[]): CoworkMe
   let active: CoworkMessage | undefined
   let reply: CoworkMessage | undefined
   let continuing: CoworkMessage | undefined
-  function finishReply(): void {
-    if (reply) {
-      const content = phoneReplyText(reply.content, MOBILE_MESSAGE_CHARS)
-      if (content) rows.push({ ...reply, content })
-    }
-    reply = undefined
+  function finishReply(): string | undefined {
     continuing = undefined
+    if (!reply) return undefined
+    const content = phoneReplyText(reply.content, MOBILE_MESSAGE_CHARS)
+    if (content) rows.push({ ...reply, content })
+    reply = undefined
+    return content
   }
   for (const { event } of records) {
     if (event.type === 'turn/start') {
@@ -86,7 +87,7 @@ export function phoneHistory(records: readonly SessionHistoryRecord[]): CoworkMe
       reply ??= { type: 'assistant', id, ordinal: event.seq, timestamp: event.time, content: '' }
       reply.content += textOf(content)
     } else if (active && event.type === 'turn/end') {
-      finishReply()
+      const finalText = finishReply()
       const kind = ending.safeParse(event.data).data?.reason.kind
       const stopped = kind === 'aborted' || kind === 'interrupted' || kind === 'max-tokens'
       const failure = stopped ? Outcome.Stopped : Outcome.Failed
@@ -96,7 +97,7 @@ export function phoneHistory(records: readonly SessionHistoryRecord[]): CoworkMe
       if (last?.type === 'assistant') last.metadata = { turnOutcome }
       if (kind === 'max-tokens') {
         rows.push({ type: 'assistant', id: `output-limit:${event.seq}`, ordinal: event.seq,
-          timestamp: event.time, content: phoneCopy.outputLimit })
+          timestamp: event.time, content: finalText === '' ? phoneCopy.outputLimitNoText : phoneCopy.outputLimit })
       }
       active = undefined
     }
