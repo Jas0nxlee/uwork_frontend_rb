@@ -137,6 +137,8 @@
           - id: ucas-deepseek-flash
             contextWindow: 1048576
             maxOutputTokens: 65536
+            useRuntimeOutputCap: true
+            compactionReasoningEffort: low
             inputModalities: [text, image]
             supportsTools: true
             supportsReasoning: true

@@ -116,7 +116,7 @@ The completed-turn action footer follows the recorded Turn end. Its action row s
 <a id="turn-process-folding"></a>
 ## Turn Process Folding
 
-Chat displays an automatic continuation status during each `output-continuation` Step. Stop remains available in the composer. The footer copies the loaded text from consecutive continuation Steps together with the original reply. If the Turn still ends with `max-tokens`, its summary reads **Stopped**. Only the latest Turn in a writable main Session offers **Continue generating**. It sends “Continue” in the current locale through the ordinary composer. Running work, queued messages, a draft, attachments, or a submission block disable the button.
+Chat displays an automatic continuation status during each `output-continuation` Step. Stop remains available in the composer. The footer copies the loaded text from consecutive continuation Steps together with the original reply. If the Turn still ends with `max-tokens`, its summary reads **Stopped**. Only the latest Turn in a writable main Session offers **Continue generating**. If the entire truncated reply is loaded and neither the original nor its continuations contain an answer, Chat hides the button and suggests a smaller task or another model. Reasoning and whitespace alone do not count as an answer. The button sends “Continue” in the current locale through the ordinary composer. Running work, queued messages, a draft, attachments, or a submission block disable the button.
 
 Empty `user/message` records with `source.kind: 'retry'` remain in Session history while Chat renders a compact continuation-request receipt instead of a user bubble. Ordinary empty user messages and retry messages containing content retain their normal presentation.
 

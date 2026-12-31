@@ -27,11 +27,11 @@ import { registerPiAiFlows } from './login.ts'
 import { providerDefaultsOf } from './provider-data.ts'
 import { PiAiProviderRegistry, routesInEffect } from './registry.ts'
 import type { PiAiRowRoutes } from './registry.ts'
-import type { PiAiDiscoveryContext, PiAiRequestHeaderContext } from './types.ts'
+import type { PiAiChatCompletionsPolicy, PiAiDiscoveryContext, PiAiRequestHeaderContext } from './types.ts'
 
 export { PiAiAdapter } from './adapter.ts'
 export type { PiAiAdapterOptions } from './adapter.ts'
-export type { PiAiDiscoveryContext, PiAiRequestHeaderContext } from './types.ts'
+export type { PiAiChatCompletionsPolicy, PiAiDiscoveryContext, PiAiRequestHeaderContext } from './types.ts'
 export { Config } from './config.ts'
 export type {
   Options,
@@ -74,6 +74,14 @@ declare module '@deepseek-ai/cordis' {
      * @returns Optional lifetime signal combined with caller cancellation.
      */
     'llm-pi-ai/request-signal'(request: PiAiRequestHeaderContext, next: () => AbortSignal | undefined): AbortSignal | undefined
+    /**
+     * Select Chat Completions controls after route authorization and before credential lookup.
+     * @mode waterfall
+     * @param request - Captured route and auxiliary request purpose.
+     * @param next - Collect controls from the remaining listeners.
+     * @returns Controls for this call. An empty result retains pi-ai defaults.
+     */
+    'llm-pi-ai/chat-completions-policy'(request: PiAiRequestHeaderContext, next: () => PiAiChatCompletionsPolicy): PiAiChatCompletionsPolicy
     /**
      * Prepare headers for one pi-ai inference call, excluding model discovery.
      * Listeners run synchronously and must call next(); they may edit only the
@@ -241,6 +249,7 @@ export function apply(ctx: Context, config: Config): void {
     auth,
     prepareHeaders: (request, headers) => ctx.waterfall('llm-pi-ai/request-headers', request, headers, () => headers),
     prepareSignal: request => ctx.waterfall('llm-pi-ai/request-signal', request, () => undefined),
+    chatCompletionsPolicy: request => ctx.waterfall('llm-pi-ai/chat-completions-policy', request, () => ({})),
     resolveAttachments: () => ctx.get('attachments'),
     resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(
       attachments,

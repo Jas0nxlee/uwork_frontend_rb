@@ -162,6 +162,9 @@ interface SdkAssertions {
 }
 
 const SDK_ASSERTIONS: Readonly<Record<string, SdkAssertions>> = {
+  'max-tokens-no-text': {
+    patches: [fileURLToPath(new URL('./max-tokens-no-text/runtime.cordis.yml', import.meta.url))],
+  },
   'session-resume': {
     resume: {
       model: 'deepseek-v4-pro',
@@ -1813,6 +1816,9 @@ describe('TypeScript SDK snapshots over the jsonrpc runtime', () => {
 
       // Genuine SDK protocol cases retain their secondary wire projections.
       const finalResult = results.at(-1)
+      if (scenario.name === 'max-tokens-no-text') {
+        expect(results).toMatchObject([{ finishReason: 'max-tokens', finalResponse: '' }])
+      }
       if (hasWireGoldens) {
         if (finalResult === undefined) throw new Error(`${scenario.name}: SDK wire golden has no run result`)
         const normalizedNotifications = normalizeNotifications(notifications, actualContext)

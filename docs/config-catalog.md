@@ -6757,6 +6757,10 @@ export interface LegacyTextCatalog {
 export interface ModelCatalogEntry extends GatewayModel {
   /** Explicit request dialect for providers requiring a thinking object. */
   readonly thinkingFormat?: 'deepseek'
+  /** Use the runtime's fitted cap without another character estimate in pi-ai. */
+  readonly useRuntimeOutputCap?: boolean
+  /** Reasoning level reserved for generating conversation checkpoints. */
+  readonly compactionReasoningEffort?: 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-uwork-model-provisioning -->

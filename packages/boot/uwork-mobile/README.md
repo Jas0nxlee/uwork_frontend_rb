@@ -25,7 +25,7 @@ Connect a phone only after the desktop owner opts in. The desktop checks both or
 
 Mount with the [desktop bundle](../../bundle/uwork-desktop/README.md). `deviceName` optionally replaces the local hostname, `primary` selects the installed main assistant template and `refreshMs` controls the connected task refresh interval. `getState` returns the safe desktop status. `setEnabled` requires the employee generation shown to the user. The setting does not survive a restart.
 
-During automatic continuation, the phone shows progress and keeps the original turn available to stop. The phone joins the completed segments into one reply. If the turn ends at the output limit, send “继续” in the same conversation to request more text.
+During automatic continuation, the phone shows progress and keeps the original turn available to stop. The phone joins the completed segments into one reply. If the turn reaches the output limit with visible reply text, send “继续” in the same conversation to request more text. If the joined reply has no visible text, the phone suggests narrowing the task or switching models on the desktop before retrying.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

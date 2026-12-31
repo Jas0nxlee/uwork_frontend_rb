@@ -29,7 +29,7 @@ kind: "package-reference"
 
 `maxParallelToolCalls` 是 volatile 正整数 Config 字段，默认值为 `10`；`1` 表示串行执行。循环在每个批次调用 `execute()` 时传入当前值，其优先级高于根注册表自身的上限。实时修改从下一个批次生效。生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-agent-loop) 列出所有接受的字段。
 
-将 `maxOutputContinuations` 设为非负整数可限制每轮自动续写次数，默认值为 `0`。模型返回 `max-tokens` 且 `agent/turn-stopping` 后没有插话时，下一步可通过 `agent/pre-step` 接纳 `output-continuation` 提示。每接纳一条提示就消耗一次续写机会，后续步骤决定本轮结果。整轮共用同一个取消信号。次数用尽后再次截断，本轮以 `max-tokens` 结束。
+将 `maxOutputContinuations` 设为非负整数可限制每轮自动续写次数，默认值为 `0`。模型返回 `max-tokens` 且 `agent/turn-stopping` 后没有插话时，下一步可通过 `agent/pre-step` 接纳 `output-continuation` 提示。每接纳一条提示就消耗一次续写机会，后续步骤决定本轮结果。整轮共用同一个取消信号。次数用尽后再次截断，或截断时没有正文且自动续写也在返回正文前截断，本轮以 `max-tokens` 结束。思考内容、空白字符和丢弃的工具调用不算正文。
 
 循环会忽略旧版 `agents` 设置。省略该字段、传入空数组或传入假值（如 `null`、`false`、`0` 或 `""`）时，循环会静默启动。其他值会在每次加载插件时产生一条警告。请通过 `ctx.agents` 创建和恢复 Agent。
 

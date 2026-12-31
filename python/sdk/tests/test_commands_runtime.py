@@ -45,6 +45,7 @@ class _Completion:
     blocked: bool = False
     tool_call: tuple[str, dict] | Callable[[dict], tuple[str, dict]] | None = None
     allow_disconnect: bool = False
+    truncated: bool = False
     entered: threading.Event = field(default_factory=threading.Event)
     release: threading.Event = field(default_factory=threading.Event)
 
@@ -53,14 +54,18 @@ class _Completion:
             self.release.set()
 
 
-def _messages_response(text: str, model: str, ordinal: int, tool_call: tuple[str, dict] | None = None) -> bytes:
+def _messages_response(completion: _Completion, model: str, ordinal: int, tool_call: tuple[str, dict] | None) -> bytes:
     if tool_call is None:
         block = {"type": "text", "text": ""}
-        delta = {"type": "text_delta", "text": text}
+        delta = {"type": "text_delta", "text": completion.text}
+        stop_reason = "end_turn"
     else:
         name, arguments = tool_call
         block = {"type": "tool_use", "id": f"commands-tool-{ordinal}", "name": name, "input": {}}
         delta = {"type": "input_json_delta", "partial_json": json.dumps(arguments)}
+        stop_reason = "tool_use"
+    if completion.truncated:
+        stop_reason = "max_tokens"
     events = [
         {"type": "message_start", "message": {
             "id": f"commands-response-{ordinal}", "type": "message", "role": "assistant",
@@ -70,7 +75,7 @@ def _messages_response(text: str, model: str, ordinal: int, tool_call: tuple[str
         {"type": "content_block_start", "index": 0, "content_block": block},
         {"type": "content_block_delta", "index": 0, "delta": delta},
         {"type": "content_block_stop", "index": 0},
-        {"type": "message_delta", "delta": {"stop_reason": "end_turn" if tool_call is None else "tool_use", "stop_sequence": None},
+        {"type": "message_delta", "delta": {"stop_reason": stop_reason, "stop_sequence": None},
          "usage": {"output_tokens": 32}},
         {"type": "message_stop"},
     ]
@@ -122,7 +127,7 @@ class _ModelServer:
                 # The test owns release. This larger bound only contains a failed test.
                 assert completion.release.wait(_WAIT_SECONDS * 2), "model barrier was not released"
                 tool_call = completion.tool_call(body) if callable(completion.tool_call) else completion.tool_call
-                payload = _messages_response(completion.text, body["model"], ordinal, tool_call)
+                payload = _messages_response(completion, body["model"], ordinal, tool_call)
                 try:
                     self.send_response(200)
                     self.send_header("Content-Type", "text/event-stream")
@@ -375,6 +380,23 @@ def _wait_command_done(next_notification: Callable[[], Notification]) -> dict:
         event = notification.payload.get("event")
         if isinstance(event, dict) and event.get("type") == "command/done":
             return event["data"]
+
+
+def test_empty_output_continuation_stops_and_accepts_a_new_prompt(tmp_path: Path) -> None:
+    patch = tmp_path / "continuation.yml"
+    patch.write_text("- id: agent-loop\n  config:\n    maxOutputContinuations: 3\n", encoding="utf-8")
+    replies = [_Completion("", truncated=True), _Completion("", truncated=True), _Completion("DONE")]
+    with _runtime(tmp_path, replies, capture_patch=patch) as runtime:
+        session = runtime.harness.start_session(_SESSION_ID)
+        first = runtime.call(session.run, "Describe every step.")
+        assert len(runtime.model.captured()) == 2
+        assert (first.finish_reason, first.final_response) == ("max-tokens", "")
+        sources = [event["data"]["source"]["kind"] for event in _of_type(first.events, "user/message")]
+        assert sources.count("output-continuation") == 1
+
+        following = runtime.call(session.run, "Give only the first step.")
+        assert (following.finish_reason, following.final_response) == ("completed", "DONE")
+        assert len(runtime.model.captured()) == 3
 
 
 def test_compact_without_history_returns_without_a_model_turn(tmp_path: Path) -> None:

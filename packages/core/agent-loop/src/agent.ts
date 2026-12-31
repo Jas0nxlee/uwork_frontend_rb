@@ -60,7 +60,7 @@ type Phase =
   }
   | { kind: 'running'; abort: AbortController; turn: number; step: number; wakeRequested: boolean }
 
-type StepEndReason = Extract<TurnEndReason, { kind: 'completed' | 'max-tokens' }>
+type StepEndReason = { kind: 'completed' } | { kind: 'max-tokens'; hasText: boolean }
 
 type PreparedStep =
   | { kind: 'reject' }
@@ -339,13 +339,13 @@ export class ReactLoopAgent implements Agent {
     phase.turn = turn
     let turnEnds: TurnEndReason | null = null
     let target: InboxTarget = 'next-turn'
-    let continuation: UserMessage | undefined
+    let continuation: { message: UserMessage; retryingEmpty: boolean } | undefined
     let remaining = this.loopCtx.agentLoop.config.maxOutputContinuations
     try {
       while (true) {
         signal.throwIfAborted()
         const step = phase.step + 1
-        const decision = await this.preStep(target, { turn, step }, continuation)
+        const decision = await this.preStep(target, { turn, step }, continuation?.message)
         if (decision.kind === 'reject') {
           turnEnds = { kind: 'blocked' }
           return false
@@ -354,10 +354,9 @@ export class ReactLoopAgent implements Agent {
         if (continuation !== undefined) {
           // A pre-step policy can remove the proposal. Never retry the original
           // request with only incidental runtime context in place of the reminder.
-          const { id } = continuation
+          const { id } = continuation.message
           if (!decision.messages.some(message => message.id === id)) break
           remaining--
-          continuation = undefined
           turnEnds = null
         }
         // A removed waking message or an enter decision rewritten to empty
@@ -377,7 +376,7 @@ export class ReactLoopAgent implements Agent {
         try {
           stepEnd = await this.step(decision)
           // Ordinary steering cannot resolve a prior truncation.
-          if (turnEnds?.kind !== 'max-tokens') turnEnds = stepEnd
+          if (turnEnds?.kind !== 'max-tokens') turnEnds = stepEnd && { kind: stepEnd.kind }
         } catch (error: unknown) {
           try {
             for (const event of toolRecovery.results()) {
@@ -401,7 +400,12 @@ export class ReactLoopAgent implements Agent {
         }
         if (turnEnds && this.inbox.nextStep.length === 0) {
           if (stepEnd?.kind !== 'max-tokens' || remaining === 0) break
-          continuation = outputContinuation()
+          // Give a cut-off tool call a chance to recover. Repeating the reminder
+          // without intervening reply text gives the model nothing new to resume.
+          if (continuation?.retryingEmpty && !stepEnd.hasText) break
+          continuation = { message: outputContinuation(), retryingEmpty: !stepEnd.hasText }
+        } else {
+          continuation = undefined
         }
         target = 'next-step'
       }
@@ -603,7 +607,10 @@ export class ReactLoopAgent implements Agent {
             stream: live.stream,
           }, { surfaceOp: 'append' }).seq,
         )
-        if (finish.kind === 'max-tokens') return { kind: 'max-tokens' }
+        if (finish.kind === 'max-tokens') {
+          const hasText = message.content.some(block => block.type === 'text' && /\S/u.test(block.text))
+          return { kind: 'max-tokens', hasText }
+        }
 
         const toolCalls = message.content.filter(block => block.type === 'tool-call')
         if (toolCalls.length === 0) return { kind: 'completed' }

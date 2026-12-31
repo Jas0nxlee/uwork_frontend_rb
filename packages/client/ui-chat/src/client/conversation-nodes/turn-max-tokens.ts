@@ -1,13 +1,14 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {
-  ConversationMatch, ConversationNodeContext, ConversationNodeDefinition, TurnMaxTokensNode,
+  ConversationMatch, ConversationNodeDefinition, TurnLocation, TurnMaxTokensNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { CHAT_SYNTHETIC_SEQ_OFFSETS, chatNode } from './common.ts'
+import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
+import { CHAT_SYNTHETIC_SEQ_OFFSETS, chatNode, contextLocation } from './common.ts'
 
 declare module '../contract/chat-nodes.ts' {
   interface ChatNodeDataMap {
     /** Turn ended by the per-request output-token cap. */
-    'turn-max-tokens': TurnMaxTokensNode
+    'turn-max-tokens': TurnMaxTokensNode & { readonly emptyReply?: true }
   }
 }
 
@@ -17,10 +18,18 @@ interface TurnMaxTokensState {
   readonly time: number
 }
 
-function lastStep(context: ConversationNodeContext<TurnMaxTokensState>): number {
-  const location = context.start?.location ?? context.matches[0]?.location
-  if (location?.kind !== 'turn' && location?.kind !== 'step') return 0
-  return location.turn.steps.at(-1)?.step ?? 0
+/** A partial history page cannot establish that the entire split reply was empty. */
+function emptyReply(turn: TurnLocation): boolean {
+  const steps = turn.steps
+  for (let index = steps.length - 1; index >= 0; index--) {
+    const step = steps[index]
+    if (step?.start === undefined) return false
+    const reply = step.data.get('assistant-step')?.finalNode
+    if (reply === undefined || hasAssistantReplyContent(reply.blocks)) return false
+    if (step.data.get('input-message') !== 'output-continuation') return true
+    if (steps[index - 1]?.step !== step.step - 1) return false
+  }
+  return false
 }
 
 /**
@@ -29,10 +38,8 @@ function lastStep(context: ConversationNodeContext<TurnMaxTokensState>): number 
  * Without a closing text Assistant there is no branch action to protect, and
  * the turn/end seq keeps the notice at the truncation point.
  */
-function noticeAnchor(context: ConversationNodeContext<TurnMaxTokensState>, seq: number): number {
-  const location = context.start?.location ?? context.matches[0]?.location
-  if (location?.kind !== 'turn' && location?.kind !== 'step') return seq
-  const closing = location.turn.data.get('turn-tail')?.closing
+function noticeAnchor(turn: TurnLocation | undefined, seq: number): number {
+  const closing = turn?.data.get('turn-tail')?.closing
   return closing === null || closing === undefined
     ? seq
     : closing.finalNode.seq + CHAT_SYNTHETIC_SEQ_OFFSETS.maxTokensNotice
@@ -62,14 +69,16 @@ export const turnMaxTokensDefinition: ConversationNodeDefinition<TurnMaxTokensSt
   buildViewNode: (context) => {
     const state = context.state
     if (state === undefined) return null
-    const node: TurnMaxTokensNode = {
+    const location = contextLocation(context)
+    const turn = location.kind === 'turn' || location.kind === 'step' ? location.turn : undefined
+    return chatNode(context, 'turn-max-tokens', noticeAnchor(turn, state.seq), {
       kind: 'turn-max-tokens',
       seq: state.seq,
       time: state.time,
       turn: state.turn,
-      step: lastStep(context),
-    }
-    return chatNode(context, 'turn-max-tokens', noticeAnchor(context, state.seq), node, { groupTree: 'turn' })
+      step: turn?.steps.at(-1)?.step ?? 0,
+      ...turn !== undefined && emptyReply(turn) ? { emptyReply: true } : {},
+    }, { groupTree: 'turn' })
   },
 }
 

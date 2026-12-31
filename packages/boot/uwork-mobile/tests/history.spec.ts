@@ -50,8 +50,8 @@ describe('Phone output continuation', () => {
     expect(JSON.stringify([running, done])).not.toContain('private')
   })
 
-  test('shows the manual follow-up after the final limit even when there was no visible text', () => {
-    for (const records of [[human], [...pending, answer(7, '正文')]]) {
+  test('offers continuation for a visible segment or a history page without the reply', () => {
+    for (const records of [[human], [...pending, answer(7, '正文')], [...pending, answer(7, '  ')]]) {
       const limited = snapshot([...records, end('max-tokens')])
       expect(limited.control).toMatchObject({ phase: 'completedInterrupted', sessionEnded: true, canStop: false })
       expect(limited.inputRouting.mode).toBe('startNow')
@@ -60,6 +60,32 @@ describe('Phone output continuation', () => {
       })
       expect(JSON.stringify(limited)).not.toMatch(/正在自动续写|failed/u)
     }
+  })
+
+  test('suggests a smaller task when the final reply has no visible text', () => {
+    const empty = record(2, 'assistant/message', {
+      message: { role: 'assistant', id: 'empty', source: { kind: 'model' }, content: [] },
+    })
+    const reasoning = record(2, 'assistant/message', {
+      message: { role: 'assistant', id: 'thinking', source: { kind: 'model' },
+        content: [{ type: 'reasoning', text: 'private' }] },
+    })
+    for (const replies of [[empty], [reasoning], [answer(2, ' \n\t ')],
+      [answer(2, '<think>private'), internal(3), answer(4, ' thought</think>')]]) {
+      const limited = snapshot([human, ...replies, end('max-tokens')])
+      expect(limited.control).toMatchObject({ phase: 'completedInterrupted', sessionEnded: true, canStop: false })
+      expect(limited.inputRouting.mode).toBe('startNow')
+      expect(limited.rows.window).toMatchObject([
+        { kind: 'turnHeader' }, { kind: 'userInput' },
+        { kind: 'assistantText', text: '已达到输出上限，未返回正文，请缩小任务范围或在电脑上切换模型后重试' },
+      ])
+      expect(JSON.stringify(limited)).not.toMatch(/private|正在自动续写|发送“继续”/u)
+    }
+  })
+
+  test('does not count unrelated text as a segment of the final reply', () => {
+    const history = phoneHistory([human, answer(2, '中间结果'), answer(3, ''), internal(4), answer(5, ''), end('max-tokens')])
+    expect(history.map(row => row.content)).toEqual(['写报告', '中间结果', phoneCopy.outputLimitNoText])
   })
 
   test.each([['aborted', 'completedInterrupted'], ['interrupted', 'completedInterrupted'], ['error', 'error']])(

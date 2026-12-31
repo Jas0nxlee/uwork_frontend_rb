@@ -33,7 +33,7 @@ UWork 桌面版默认关闭[产品统计](../../client/product-analytics/README.
 
 设置里的[帮助与反馈](../../client/ui-uwork-feedback/README.zh.md)把问题描述与可选诊断信息发到你所在组织的 UWork 控制台，并显示工单号。[反馈服务](../../boot/uwork-feedback/README.zh.md)以当前登录员工身份提交。
 
-模型达到单次输出上限后，UWork 会在同一轮最多自动续写三次。可随时在桌面端或已连接的手机上停止。用尽次数后再次截断，可在桌面端点击**继续生成**，或在任一端发送“继续”。每次续写都会再次请求模型并消耗 token。
+模型达到单次输出上限后，UWork 会在同一轮最多自动续写三次。可随时在桌面端或已连接的手机上停止。如果连续两次达到上限都没有返回正文，UWork 会提前停止。整段回答都没有正文时，请缩小任务范围或在电脑上切换模型后重试。已有部分正文时，可在桌面端点击**继续生成**，或在任一端发送“继续”。每次续写都会再次请求模型并消耗 token。
 
 打开[专家广场](../../client/ui-uwork-experts/README.zh.md)，可以召唤六位预置专家或发起项目对话。登录有权限的企业账号后，可从企业专家目录检查更新。主助手可向已召唤的专家委派任务。
 
@@ -59,6 +59,8 @@ UWork 桌面版默认关闭[产品统计](../../client/product-analytics/README.
 <summary>实现内部说明</summary>
 
 补丁关闭 ui-brand-official，加入 UWork 品牌、匿名公司目录及其插件标签页。目录浏览与安装不需要企业身份；已启用安装通过原生技能 provider 提供。原生授权与企业身份负责登录及仅 Host 持有的凭据。网关服务通过 Host 协议客户端提供安全账号与用量投影。托管配置通过原生 llm-pi-ai 安装显式企业路由，保留个人 provider 与默认模型。发行配置按 UWork 目录逐模型声明上下文窗口、文本/图片输入和推理等级。这六个模型的单次请求默认最多输出 65,536 个 token。端点明确声明输出上限时，以端点为准。GPT 和 GLM 的上下文为 1,000,000 个 token，DeepSeek 和 Kimi 为 1,048,576 个。GLM 仅接收文本，另外五个已配置模型也接收图片。GPT 提供 low、medium、high、xhigh 和 max，其余提供 low、high 和 max。GLM 和 DeepSeek 同时发送 `thinking.type: enabled` 与 `reasoning_effort`，GPT 和 Kimi 发送 `reasoning_effort`。默认模型为空时选择首个有授权的偏好模型。企业账号及用量 UI 展示安全投影；会话、权限和工作台仍由前面各层负责。对话、交互及工作台展示通过原生 owner 扩展点接入，不复制会话、composer 决策或 pane 状态。后续 profile 补丁仍可覆盖这些行。 UWork 组合停用内置 DeepSeek API Key 和账号提供商、对应的账号设置界面及依赖它的账号通知。模型设置中的托管提供商为只读，企业同步负责更新。
+
+托管的 `ucas-deepseek-flash` 路由只在运行时按上下文调整一次输出额度。压缩会话时使用低档思考和独立的摘要额度，正常回答时保留用户选择的思考档位。
 
 企业组织与回调 allowlist 来自公开 UWork 发行配置，不含会话 token 或模型 key。真实认证后的能力验证与正式桌面验收仍独立于此组合。
 

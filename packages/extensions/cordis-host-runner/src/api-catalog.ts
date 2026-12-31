@@ -7723,6 +7723,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'message', description: 'the stored record with its per-chat sequence number.' }],
   },
   {
+    name: 'llm-pi-ai/chat-completions-policy',
+    mode: 'waterfall',
+    signature: '\'llm-pi-ai/chat-completions-policy\'(request: PiAiRequestHeaderContext, next: () => PiAiChatCompletionsPolicy): PiAiChatCompletionsPolicy',
+    summary: 'Select Chat Completions controls after route authorization and before credential lookup.',
+    description: 'Select Chat Completions controls after route authorization and before credential lookup.',
+    parameters: [{ name: 'request', description: 'Captured route and auxiliary request purpose.' }, { name: 'next', description: 'Collect controls from the remaining listeners.' }],
+  },
+  {
     name: 'llm-pi-ai/discovery-signal',
     mode: 'waterfall',
     signature: '\'llm-pi-ai/discovery-signal\'(request: PiAiDiscoveryContext, next: () => AbortSignal | undefined): AbortSignal | undefined',
@@ -12073,6 +12081,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PermissionSelection',
     declaration: 'export interface PermissionSelection {\n    currentValue: string;\n}',
+  },
+  {
+    name: 'PiAiChatCompletionsPolicy',
+    declaration: 'export interface PiAiChatCompletionsPolicy {\n    readonly useRuntimeOutputCap?: boolean;\n    readonly reasoningEffort?: ModelThinkingLevel;\n}',
   },
   {
     name: 'PiAiChatTemplateKwarg',

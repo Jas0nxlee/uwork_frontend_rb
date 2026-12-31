@@ -51,7 +51,7 @@ import { conversationUpdates, createModels, getSupportedThinkingLevels } from '.
 import { toStreamChunks } from './stream.ts'
 import { bindThinkingToPrefix } from './prefix-binding.ts'
 import type { PrefixDigests } from './prefix-binding.ts'
-import type { PiAiRequestHeaderContext } from './types.ts'
+import type { PiAiChatCompletionsPolicy, PiAiRequestHeaderContext } from './types.ts'
 
 /**
  * Initially active declaration added to an Anthropic request whose projected
@@ -108,6 +108,8 @@ export interface PiAiAdapterOptions {
   prepareHeaders?: (request: PiAiRequestHeaderContext, headers: Headers) => Headers
   /** Authorize the captured route before resolving credentials; optionally bind its lifetime. */
   prepareSignal?: (request: PiAiRequestHeaderContext) => AbortSignal | undefined
+  /** Select output fitting and reasoning for one authorized Chat Completions request. */
+  chatCompletionsPolicy?: (request: PiAiRequestHeaderContext) => PiAiChatCompletionsPolicy
   /** Resolve the optional durable attachment service at request time. */
   resolveAttachments?: () => AttachmentStore | undefined
   /** Bridge one attachment reference into the current model-tool execution world. */
@@ -445,12 +447,15 @@ export class PiAiAdapter extends LlmAdapter {
     const request = needsPlaceholder
       ? { ...options, tools: [ANTHROPIC_TOOL_UPDATE_PLACEHOLDER, ...tools] }
       : options
-    const reasoning = resolveReasoningLevel(
-      model,
-      options.reasoningEffort ?? profile.reasoning,
-    )
-    const routeSignal = this.config.prepareSignal?.(requestMetadata(options, model.baseUrl))
+    const metadata = requestMetadata(options, model.baseUrl)
+    const routeSignal = this.config.prepareSignal?.(metadata)
     if (routeSignal?.aborted) throw new LlmError('pi-ai route authorization was revoked', 'ABORTED')
+    const policy = model.api === 'openai-completions' ? this.config.chatCompletionsPolicy?.(metadata) : undefined
+    const reasoning = resolveReasoningLevel(model, policy?.reasoningEffort ?? options.reasoningEffort ?? profile.reasoning)
+    const configured = profile.configuredMaxTokens.get(model.id)
+    const runtimeCap = policy?.useRuntimeOutputCap && options.maxTokens !== undefined && configured !== undefined
+      ? Math.min(options.maxTokens, configured)
+      : undefined
     const apiKey = await this.config.resolveApiKey(options.provider, profile)
 
     const consumer = new AbortController()
@@ -491,7 +496,7 @@ export class PiAiAdapter extends LlmAdapter {
       // The last response decides: pi-ai reports each one, and a call it
       // resends ends on the response to the request it sent last.
       let lastResponse: ProviderResponse | undefined
-      const events = snapshot.models.streamSimple(model, context, {
+      const streamOptions: SimpleStreamOptions = {
         ...profileOptions(profile, reasoning, apiKey),
         onResponse: (response) => { lastResponse = response },
         ...options.temperature === undefined ? {} : { temperature: options.temperature },
@@ -499,7 +504,16 @@ export class PiAiAdapter extends LlmAdapter {
         ...options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) },
         signal: watchdog.signal,
         headers: requestHeaders(profile.headers, options, model.baseUrl, this.config.prepareHeaders),
-      })
+      }
+      // streamSimple prices replayed thinking again, even when the endpoint excludes it from input usage.
+      const { reasoning: effort, ...common } = streamOptions
+      const events = runtimeCap === undefined
+        ? snapshot.models.streamSimple(model, context, streamOptions)
+        : snapshot.models.stream(model as Model<'openai-completions'>, context, {
+          ...common,
+          maxTokens: runtimeCap,
+          ...effort === undefined ? {} : { reasoningEffort: effort },
+        })
       const chunks = toStreamChunks(events, model.contextWindow, upstream, model.id, digest, () => lastResponse)
       const iterator = chunks[Symbol.asyncIterator]()
       let exhausted = false
